@@ -26,6 +26,7 @@
 - [ ] No secrets, keystores, `local.properties`, or files > 5 MB committed
 - [ ] Lifecycle hygiene verified (camera, ARCore session, OpenGL surface, and `SensorManager` listeners pause/unregister cleanly)
 - [ ] Tracking stability invariants preserved (no `InstantPlacement` auto-refinement snaps; transparent EGL + CameraX `COMPATIBLE` Z-ordering intact)
+- [ ] Type-level invariants, single-brain state machine, and DRY single source of truth preserved (no scattered mode booleans, bare-float unit leaks, or duplicated landmark/config constants)
 - [ ] Unit tests added or updated for math, coordinate transforms, and state transitions
 
 ## Visual / Device Evidence

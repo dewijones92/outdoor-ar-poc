@@ -64,6 +64,7 @@ All changes land via Pull Requests targeting `main`. Direct pushes, force pushes
 - [docs/adr/0001-hybrid-6dof-and-3dof-sky-dome.md](docs/adr/0001-hybrid-6dof-and-3dof-sky-dome.md) -- Hybrid 6DoF + 3DoF Sky Dome architecture decision.
 - [docs/adr/0002-native-kotlin-arcore-and-camerax.md](docs/adr/0002-native-kotlin-arcore-and-camerax.md) -- Native Kotlin, Jetpack Compose, ARCore, CameraX, and OpenGL ES choice.
 - [docs/adr/0003-pr-only-quality-gates.md](docs/adr/0003-pr-only-quality-gates.md) -- PR-only workflow and automated quality gates.
+- [docs/adr/0004-single-brain-and-type-invariants.md](docs/adr/0004-single-brain-and-type-invariants.md) -- Single-brain state machine, type-level units/frames, and DRY single source of truth.
 - [SECURITY.md](SECURITY.md) -- Privacy stance (on-device processing) and vulnerability reporting.
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -- Community participation standards.
 

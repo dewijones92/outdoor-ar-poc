@@ -83,3 +83,11 @@ The production Dinefwr Park app reuses this runtime through a **localize-then-lo
    - Render nearby fort ditches, timber ramparts, and gatehouse structures (5-40 m) in the Local 6DoF World layer.
    - Render distant horizon silhouettes, hilltop callouts, and sky elements on the 3DoF Sky Dome layer.
    - Offer the Pure 3DoF Overlook Mode for stationary visitors at trail benches.
+
+## 8. Single-Brain State, Type-Level Invariants, and DRY Data
+
+To keep tracking math and session lifecycle reliable across both Pixel 7 garden experiments and Dinefwr Park, this codebase enforces core invariants at compile time (see [ADR 0004](adr/0004-single-brain-and-type-invariants.md)):
+
+- **One Brain (`ArSessionMode` + `ArEngineReducer`):** Runtime session state (`Pure3DoF`, `ArCoreLive(recording)`, `ArCoreReplay(datasetUri, playback)`) and tracking inputs (`LiveTrackingInput` vs `ReplayFrameInput` with no live IMU field) are modeled as exhaustive sealed types driven by a pure reducer. Illegal combinations (recording during replay, desk IMU leaking into MP4 replay, competing UI effects) are unrepresentable.
+- **Zero-Cost Value Units and Refined Math:** Physical units (`Degrees`, `Radians`, `Meters`, `PositiveMeters`, `Opacity`, `Seconds`), normalized math types (`UnitQuaternion`, `UnitVec3`), and coordinate-frame tags (`SensorWorldRotation` vs `DisplayAlignedRotation`) prevent silent unit swaps, degenerate vectors, and unremapped sensor matrices at compile time.
+- **DRY Single Source of Truth:** Shared domain definitions such as 360-degree landmark metadata live in a single canonical manifest (`app/src/main/assets/garden_landmarks.json`) consumed by asset generation scripts, runtime Kotlin code, and regression tests.

@@ -48,6 +48,7 @@ Every PR must pass automated CI checks (`pr-quality` and `android-ci`) and meet 
 - **Complete PR description:** Fill out every applicable section of [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md) with real verification output.
 - **Genuine unit tests:** Pure math, coordinate transforms, triangulation, and tracking state transitions must have deterministic JUnit tests covering edge cases, not tautological assertions.
 - **Lifecycle and sensor hygiene:** Every camera, ARCore session, OpenGL surface, and `SensorManager` listener must pause and release cleanly with the Android lifecycle.
+- **Single-brain state, type-level invariants, and DRY:** Make illegal states unrepresentable with exhaustive sealed state machines and a pure reducer, enforce physical units and coordinate frames via zero-cost value/refined types, and keep shared configuration/landmark data in a single canonical source of truth (see [docs/adr/0004-single-brain-and-type-invariants.md](docs/adr/0004-single-brain-and-type-invariants.md)).
 - **No secrets or oversized assets:** Never commit signing keystores, `local.properties`, credentials, or binary files exceeding 5 MB.
 
 ## Code Comment Discipline
