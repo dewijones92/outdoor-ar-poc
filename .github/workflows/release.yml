@@ -84,15 +84,64 @@ jobs:
       - name: Ensure gradlew is executable
         run: chmod +x ./gradlew
 
-      - name: Run quality checks, unit tests, lint, and build debug APK
+      - name: Run quality checks, unit tests, and lint
         env:
           VERSION_NAME: ${{ steps.meta.outputs.version_name }}
           VERSION_CODE: ${{ steps.meta.outputs.version_code }}
         run: |
-          ./gradlew ktlintCheck detekt testDebugUnitTest lintDebug assembleDebug \
+          ./gradlew ktlintCheck detekt testDebugUnitTest lintDebug \
             -PversionName="${VERSION_NAME}" \
             -PversionCode="${VERSION_CODE}" \
             --stacktrace
+
+      - name: Restore signing key
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/release-signing.p12
+        run: |
+          if [[ -z "${RELEASE_KEYSTORE_BASE64}" ]]; then
+            echo "::error::Secret RELEASE_KEYSTORE_BASE64 is empty. Refusing to publish with a throwaway key."
+            exit 1
+          fi
+          umask 077
+          printf '%s' "${RELEASE_KEYSTORE_BASE64}" | base64 --decode > "${RELEASE_KEYSTORE_PATH}"
+
+      - name: Build signed debug APK
+        env:
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/release-signing.p12
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          if [[ -z "${RELEASE_KEYSTORE_PASSWORD}" ]]; then
+            echo "::error::Secret RELEASE_KEYSTORE_PASSWORD is empty. Refusing to publish with a throwaway key."
+            exit 1
+          fi
+          ./gradlew assembleDebug \
+            -PversionName="${VERSION_NAME}" \
+            -PversionCode="${VERSION_CODE}" \
+            --stacktrace
+
+      - name: Remove signing key
+        if: always()
+        env:
+          RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/release-signing.p12
+        run: rm -f "${RELEASE_KEYSTORE_PATH}"
+
+      - name: Verify APK signing certificate
+        shell: bash
+        env:
+          APK_PATH: app/build/outputs/apk/debug/app-debug.apk
+          EXPECTED_SHA256: fdad0c10e7c0c98471ca75dca76f91971e3c7ab6ef12f80a6c48208100fc1ea9
+        run: |
+          APKSIGNER=$(printf '%s\n' "${ANDROID_HOME}"/build-tools/*/apksigner | sort -V | tail -n 1)
+          CERTIFICATES=$("${APKSIGNER}" verify --print-certs "${APK_PATH}")
+          ACTUAL_SHA256=$(sed -n 's/^.*certificate SHA-256 digest: //p' <<< "${CERTIFICATES}" | sort -u)
+          if [[ "${ACTUAL_SHA256}" != "${EXPECTED_SHA256}" ]]; then
+            echo "::error::APK signing certificate is '${ACTUAL_SHA256}', expected '${EXPECTED_SHA256}'."
+            exit 1
+          fi
+          echo "APK signing certificate matches ${EXPECTED_SHA256}"
 
       - name: Package release APK and SHA256SUMS
         env:

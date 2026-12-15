@@ -16,6 +16,21 @@ To install directly on Pixel 7 without a USB cable:
 3. Open the downloaded `.apk` and allow "Install unknown apps" for Chrome if prompted.
 4. Check the top HUD card in the app to confirm the installed version and commit SHA (for example `v0.1.0 (abc1234)`).
 
+### Updating an installed build
+
+Release builds are now signed with one permanent key, so a newer build installs over an older one and keeps your saved scenes.
+
+Builds up to and including `v0.2.0`, and `latest-preview` builds from before this change, were each signed with a different throwaway key. Android refuses to update from those (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`), so moving from one of them needs one last uninstall. **Uninstalling deletes your saved scenes, along with any field captures and ARCore recordings still on the phone.** Share or copy off any captures and recordings you want to keep first. Scenes cannot be exported from the app.
+
+To check that an APK came from this repository's release workflow, compare its certificate with the permanent one:
+
+```bash
+apksigner verify --print-certs outdoor-ar-poc-latest-preview.apk
+# SHA-256: fdad0c10e7c0c98471ca75dca76f91971e3c7ab6ef12f80a6c48208100fc1ea9
+```
+
+Builds you make yourself, and the APK artifacts attached to Pull Request checks, still use an ordinary debug key. They do not install over a release build.
+
 ## 2. Field Capture Mode
 
 The **Field Capture** button works in both **3DoF Sphere** mode and **ARCore Hybrid** mode:

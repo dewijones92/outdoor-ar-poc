@@ -28,6 +28,14 @@ val resolvedBuildTimeUtc: String =
         .orElse(Instant.now().truncatedTo(ChronoUnit.SECONDS).toString())
         .get()
 
+val releaseKeystoreFile: File? =
+    providers.environmentVariable("RELEASE_KEYSTORE_PATH").orNull?.let { path ->
+        require(path.isNotBlank()) { "RELEASE_KEYSTORE_PATH is set but empty" }
+        file(path).also { keystore ->
+            require(keystore.isFile) { "RELEASE_KEYSTORE_PATH is set but there is no file at $path" }
+        }
+    }
+
 android {
     namespace = "com.dewijones.outdoorar"
     compileSdk = 35
@@ -44,7 +52,26 @@ android {
         buildConfigField("String", "DEFAULT_CAPTURE_REPO", "\"dewijones92/outdoor-ar-captures\"")
     }
 
+    signingConfigs {
+        if (releaseKeystoreFile != null) {
+            val keystorePassword = providers.environmentVariable("RELEASE_KEYSTORE_PASSWORD").orNull
+            require(!keystorePassword.isNullOrBlank()) {
+                "RELEASE_KEYSTORE_PATH is set but RELEASE_KEYSTORE_PASSWORD is missing"
+            }
+            create("stable") {
+                storeFile = releaseKeystoreFile
+                storeType = "PKCS12"
+                storePassword = keystorePassword
+                keyAlias = "outdoor-ar-poc"
+                keyPassword = keystorePassword
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.findByName("stable") ?: signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(

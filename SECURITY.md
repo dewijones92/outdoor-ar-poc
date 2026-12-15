@@ -13,6 +13,8 @@
 
 Signing keystores (`*.keystore`, `*.jks`, `*.p12`), API keys, `local.properties`, and service credentials must never be committed to this repository. The `pr-quality` CI workflow automatically rejects common secret and keystore file patterns on Pull Requests.
 
+The permanent key that signs published APKs is held in this repository's GitHub Actions secrets, with an offline copy kept by the owner. Only the release workflow reads it. Pull Request checks never receive it. Before publishing, the release workflow checks the APK's certificate and stops if it is not the expected one.
+
 ## Reporting a Vulnerability
 
 If you discover a security or privacy issue in this repository:
