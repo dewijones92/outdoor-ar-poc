@@ -3,68 +3,84 @@ package com.dewijones.outdoorar.ar.state
 import com.dewijones.outdoorar.ar.math.Opacity
 
 sealed interface ArEngineAction {
-    data object LifecycleResumed : ArEngineAction
+    sealed interface Session : ArEngineAction
 
-    data object LifecyclePaused : ArEngineAction
+    sealed interface Recording : ArEngineAction
 
-    data object SelectPure3DoF : ArEngineAction
+    sealed interface Ui : ArEngineAction
 
-    data object SelectArCoreLive : ArEngineAction
+    data object LifecycleResumed : Session
+
+    data object LifecyclePaused : Session
+
+    data object SelectPure3DoF : Session
+
+    data object SelectArCoreLive : Session
 
     data class StartReplayRequested(
         val datasetUri: String,
-    ) : ArEngineAction
+    ) : Session
 
-    data object ExitReplayRequested : ArEngineAction
+    data object ExitReplayRequested : Session
 
-    data object ArCoreSessionResumed : ArEngineAction
+    data object ArCoreSessionResumed : Session
 
     data class ArCoreSessionFailed(
         val reason: String,
-    ) : ArEngineAction
+    ) : Session
 
     data class ReplayStarted(
         val datasetLabel: String,
-    ) : ArEngineAction
+    ) : Session
 
     data class ReplayFinished(
         val datasetLabel: String,
-    ) : ArEngineAction
+    ) : Session
 
     data class ReplayFailed(
         val reason: String,
-    ) : ArEngineAction
+    ) : Session
 
     data class RecordingStarted(
         val datasetName: String,
-    ) : ArEngineAction
+    ) : Recording
 
     data class RecordingStopped(
         val savedDatasetName: String?,
-    ) : ArEngineAction
+    ) : Recording
 
     data class RecordingFailed(
         val reason: String,
-    ) : ArEngineAction
+    ) : Recording
 
     data class SetOpacity(
         val opacity: Opacity,
-    ) : ArEngineAction
+    ) : Ui
 
     data class TextureLoaded(
         val label: String,
         val isCustom: Boolean,
-    ) : ArEngineAction
+    ) : Ui
 
     data class TextureLoadFailed(
         val reason: String,
-    ) : ArEngineAction
+    ) : Ui
 }
 
 object ArEngineReducer {
     fun reduce(
         state: ArEngineState,
         action: ArEngineAction,
+    ): ArEngineState =
+        when (action) {
+            is ArEngineAction.Session -> reduceSession(state, action)
+            is ArEngineAction.Recording -> reduceRecording(state, action)
+            is ArEngineAction.Ui -> reduceUi(state, action)
+        }
+
+    private fun reduceSession(
+        state: ArEngineState,
+        action: ArEngineAction.Session,
     ): ArEngineState =
         when (action) {
             is ArEngineAction.LifecycleResumed -> state.copy(isLifecycleResumed = true)
@@ -84,14 +100,6 @@ object ArEngineReducer {
                 )
             is ArEngineAction.ArCoreSessionResumed -> reduceArCoreSessionResumed(state)
             is ArEngineAction.ArCoreSessionFailed -> reduceArCoreSessionFailed(state, action.reason)
-            else -> reduceSecondaryAction(state, action)
-        }
-
-    private fun reduceSecondaryAction(
-        state: ArEngineState,
-        action: ArEngineAction,
-    ): ArEngineState =
-        when (action) {
             is ArEngineAction.ReplayStarted -> reduceReplayStarted(state, action.datasetLabel)
             is ArEngineAction.ReplayFinished -> reduceReplayFinished(state, action.datasetLabel)
             is ArEngineAction.ReplayFailed ->
@@ -103,9 +111,23 @@ object ArEngineReducer {
                         ),
                     bannerMessage = action.reason,
                 )
+        }
+
+    private fun reduceRecording(
+        state: ArEngineState,
+        action: ArEngineAction.Recording,
+    ): ArEngineState =
+        when (action) {
             is ArEngineAction.RecordingStarted -> reduceRecordingStarted(state, action.datasetName)
             is ArEngineAction.RecordingStopped -> reduceRecordingStopped(state, action.savedDatasetName)
             is ArEngineAction.RecordingFailed -> reduceRecordingFailed(state, action.reason)
+        }
+
+    private fun reduceUi(
+        state: ArEngineState,
+        action: ArEngineAction.Ui,
+    ): ArEngineState =
+        when (action) {
             is ArEngineAction.SetOpacity -> state.copy(opacity = action.opacity)
             is ArEngineAction.TextureLoaded ->
                 state.copy(
@@ -114,7 +136,6 @@ object ArEngineReducer {
                     bannerMessage = null,
                 )
             is ArEngineAction.TextureLoadFailed -> state.copy(bannerMessage = action.reason)
-            else -> state
         }
 
     private fun reduceArCoreSessionFailed(

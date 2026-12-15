@@ -119,11 +119,13 @@ private fun OutdoorArViewport() {
 
     var engineState by remember { mutableStateOf(ArEngineState()) }
     val stateRef = remember { AtomicReference(engineState) }
-    val dispatch: (ArEngineAction) -> Unit = { action ->
-        val next = ArEngineReducer.reduce(engineState, action)
-        engineState = next
-        stateRef.set(next)
-    }
+    val dispatch: (ArEngineAction) -> Unit =
+        remember(stateRef) {
+            { action ->
+                val next = stateRef.updateAndGet { current -> ArEngineReducer.reduce(current, action) }
+                engineState = next
+            }
+        }
 
     val rotationTracker = remember(context) { GameRotationTracker(context) }
     val arCoreController =
