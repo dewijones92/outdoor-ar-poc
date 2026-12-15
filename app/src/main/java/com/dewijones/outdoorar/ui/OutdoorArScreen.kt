@@ -61,10 +61,17 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dewijones.outdoorar.BuildConfig
 import com.dewijones.outdoorar.ar.arcore.ArCoreHybridController
+import com.dewijones.outdoorar.ar.capture.CaptureFrameSample
+import com.dewijones.outdoorar.ar.capture.CaptureTokenStore
+import com.dewijones.outdoorar.ar.capture.TelemetryRecorder
 import com.dewijones.outdoorar.ar.math.Degrees
+import com.dewijones.outdoorar.ar.math.DisplayRotation
 import com.dewijones.outdoorar.ar.math.Opacity
+import com.dewijones.outdoorar.ar.math.Seconds
 import com.dewijones.outdoorar.ar.math.TrackingSource
 import com.dewijones.outdoorar.ar.sensor.GameRotationTracker
+import com.dewijones.outdoorar.ar.sensor.OrientationSample
+import com.dewijones.outdoorar.ar.sphere.LandmarkManifest
 import com.dewijones.outdoorar.ar.sphere.TransparentSphereRenderer
 import com.dewijones.outdoorar.ar.state.ArCoreHardwarePhase
 import com.dewijones.outdoorar.ar.state.ArEngineAction
@@ -72,6 +79,7 @@ import com.dewijones.outdoorar.ar.state.ArEngineReducer
 import com.dewijones.outdoorar.ar.state.ArEngineState
 import com.dewijones.outdoorar.ar.state.ArSessionMode
 import com.dewijones.outdoorar.ar.state.CameraOwner
+import com.dewijones.outdoorar.ar.state.CapturePhase
 import com.dewijones.outdoorar.ar.state.PlaybackPhase
 import com.dewijones.outdoorar.ar.state.RecordingPhase
 import kotlinx.coroutines.delay
@@ -129,9 +137,21 @@ private fun OutdoorArViewport() {
         }
 
     val rotationTracker = remember(context) { GameRotationTracker(context) }
+    val telemetryRecorder = remember { TelemetryRecorder() }
+    val tokenStore = remember(context) { CaptureTokenStore(context) }
+    var uploadConfig by remember(tokenStore) { mutableStateOf(tokenStore.loadConfig()) }
+    var landmarkCount by remember { mutableStateOf(0) }
+    var pendingArchive by remember { mutableStateOf<PendingCaptureArchive?>(null) }
+    var captureNote by remember { mutableStateOf("") }
+    var showSettingsDialog by remember { mutableStateOf(false) }
+
     val arCoreController =
-        remember(context, rotationTracker) {
-            ArCoreHybridController(context = context, rotationTracker = rotationTracker)
+        remember(context, rotationTracker, telemetryRecorder) {
+            ArCoreHybridController(
+                context = context,
+                rotationTracker = rotationTracker,
+                telemetryRecorder = telemetryRecorder,
+            )
         }
 
     val orientationSample by rotationTracker.orientation.collectAsState()
@@ -174,6 +194,8 @@ private fun OutdoorArViewport() {
 
     LaunchedEffect(Unit) {
         arCoreController.checkAvailability()
+        runCatching { LandmarkManifest.loadFromAssets(context).landmarks.size }
+            .onSuccess { count -> landmarkCount = count }
         SphereTextureLoader.loadBundledSample(context)
             .onSuccess { loaded ->
                 renderer.queueTextureBitmap(loaded.bitmap)
@@ -184,11 +206,19 @@ private fun OutdoorArViewport() {
             }
     }
 
+    CollectGyroTelemetryEffect(
+        context = context,
+        orientationSample = orientationSample,
+        active = engineState.isFieldCapturing && engineState.cameraOwner == CameraOwner.CAMERAX,
+        telemetryRecorder = telemetryRecorder,
+    )
+
     BindArLifecycleEffect(
         context = context,
         lifecycleOwner = lifecycleOwner,
         rotationTracker = rotationTracker,
         arCoreController = arCoreController,
+        telemetryRecorder = telemetryRecorder,
         dispatch = dispatch,
     )
 
@@ -298,12 +328,147 @@ private fun OutdoorArViewport() {
             },
             onReplayMp4Click = { replayPickerLauncher.launch(arrayOf("video/mp4")) },
             onExitReplayClick = { dispatch(ArEngineAction.ExitReplayRequested) },
+            onToggleCaptureClick = {
+                if (engineState.isFieldCapturing) {
+                    CaptureFlowActions.stopAndPackCapture(
+                        stopCtx =
+                            CaptureStopContext(
+                                context = context,
+                                state = engineState,
+                                yawNudge = orientationSample.yawNudge,
+                                landmarkCount = landmarkCount,
+                                arCoreController = arCoreController,
+                                telemetryRecorder = telemetryRecorder,
+                                coroutineScope = coroutineScope,
+                            ),
+                        onArchiveReady = { archive ->
+                            captureNote = ""
+                            pendingArchive = archive
+                        },
+                        dispatch = dispatch,
+                    )
+                } else {
+                    CaptureFlowActions.startCapture(
+                        state = engineState,
+                        arCoreController = arCoreController,
+                        telemetryRecorder = telemetryRecorder,
+                        dispatch = dispatch,
+                    )
+                }
+            },
+            onOpenSettingsClick = { showSettingsDialog = true },
             modifier =
                 Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 12.dp)
                     .fillMaxWidth(),
+        )
+    }
+
+    val readyCapture = engineState.capturePhase as? CapturePhase.Ready
+    if (readyCapture != null) {
+        SendCaptureDialog(
+            readyPhase = readyCapture,
+            uploadConfig = uploadConfig,
+            note = captureNote,
+            onNoteChanged = { captureNote = it },
+            onShareClick = {
+                val archive = pendingArchive ?: return@SendCaptureDialog
+                CaptureFlowActions.shareArchive(
+                    context = context,
+                    archive = archive,
+                    note = captureNote,
+                    coroutineScope = coroutineScope,
+                    onArchiveUpdated = { pendingArchive = it },
+                    dispatch = dispatch,
+                )
+            },
+            onUploadGitHubClick = {
+                val archive = pendingArchive ?: return@SendCaptureDialog
+                CaptureFlowActions.uploadArchiveToGitHub(
+                    context = context,
+                    archive = archive,
+                    note = captureNote,
+                    uploadConfig = uploadConfig,
+                    coroutineScope = coroutineScope,
+                    onArchiveUpdated = { pendingArchive = it },
+                    dispatch = dispatch,
+                )
+            },
+            onOpenSettingsClick = { showSettingsDialog = true },
+            onDismiss = {
+                pendingArchive = null
+                dispatch(ArEngineAction.DismissCaptureSheet)
+            },
+        )
+    }
+
+    if (showSettingsDialog) {
+        CaptureSettingsDialog(
+            initialConfig = uploadConfig,
+            onSave = { repoSlug, pat ->
+                tokenStore.saveConfig(repoSlug = repoSlug, pat = pat)
+                uploadConfig = tokenStore.loadConfig()
+                showSettingsDialog = false
+            },
+            onClearPat = {
+                tokenStore.clearPat()
+                uploadConfig = tokenStore.loadConfig()
+            },
+            onDismiss = { showSettingsDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun CollectGyroTelemetryEffect(
+    context: Context,
+    orientationSample: OrientationSample,
+    active: Boolean,
+    telemetryRecorder: TelemetryRecorder,
+) {
+    var startNanos by remember { mutableStateOf(0L) }
+    var lastSampleNanos by remember { mutableStateOf(0L) }
+
+    LaunchedEffect(orientationSample.timestampNanos, active) {
+        if (!active) {
+            startNanos = 0L
+            lastSampleNanos = 0L
+            return@LaunchedEffect
+        }
+        val nowNs = orientationSample.timestampNanos
+        if (nowNs <= 0L) return@LaunchedEffect
+        if (startNanos == 0L || nowNs < startNanos) {
+            startNanos = nowNs
+        }
+        val dtMs =
+            if (lastSampleNanos > 0L && nowNs > lastSampleNanos) {
+                ((nowNs - lastSampleNanos) / 1_000_000f).coerceIn(1f, 250f)
+            } else {
+                16.67f
+            }
+        lastSampleNanos = nowNs
+        val elapsed =
+            Seconds.clamped(
+                value = (nowNs - startNanos) / 1_000_000_000f,
+                min = 0.0001f,
+                max = 3600f,
+            )
+        telemetryRecorder.record(
+            CaptureFrameSample(
+                elapsedSeconds = elapsed,
+                timestampNanos = nowNs,
+                sessionModeName = "pure_3dof",
+                trackingLabel = "GYRO_3DOF",
+                yaw = orientationSample.yaw,
+                pitch = orientationSample.pitch,
+                frameDeltaMs = dtMs,
+                rawImuOrientation = orientationSample.rawAlignedOrientation,
+                arCoreOrientation = orientationSample.alignedOrientation,
+                displayRotation = DisplayRotation.fromSurfaceRotation(currentSurfaceRotation(context)),
+                yawNudge = orientationSample.yawNudge,
+            ),
         )
     }
 }
@@ -315,7 +480,7 @@ private fun handleRecordingToggle(
 ) {
     if (state.isRecording) {
         controller.stopRecording()
-            .onSuccess { saved -> dispatch(ArEngineAction.RecordingStopped(saved)) }
+            .onSuccess { saved -> dispatch(ArEngineAction.RecordingStopped(saved?.name)) }
             .onFailure { exc -> dispatch(ArEngineAction.RecordingFailed(exc.message ?: "Unable to stop recording")) }
     } else {
         controller.startRecording()
@@ -330,9 +495,10 @@ private fun BindArLifecycleEffect(
     lifecycleOwner: LifecycleOwner,
     rotationTracker: GameRotationTracker,
     arCoreController: ArCoreHybridController,
+    telemetryRecorder: TelemetryRecorder,
     dispatch: (ArEngineAction) -> Unit,
 ) {
-    DisposableEffect(lifecycleOwner, rotationTracker, arCoreController) {
+    DisposableEffect(lifecycleOwner, rotationTracker, arCoreController, telemetryRecorder) {
         val observer =
             LifecycleEventObserver { _, event ->
                 when (event) {
@@ -341,6 +507,7 @@ private fun BindArLifecycleEffect(
                         dispatch(ArEngineAction.LifecycleResumed)
                     }
                     Lifecycle.Event.ON_PAUSE -> {
+                        telemetryRecorder.reset()
                         arCoreController.pauseSession()
                         rotationTracker.stop()
                         dispatch(ArEngineAction.LifecyclePaused)
@@ -477,8 +644,15 @@ private fun resolveTrackingBadge(
     state: ArEngineState,
     sensorAvailable: Boolean,
     telemetrySource: TrackingSource,
-): TrackingBadge =
-    when (val mode = state.sessionMode) {
+): TrackingBadge {
+    if (state.capturePhase is CapturePhase.Capturing) {
+        val suffix = if (state.capturePhase.includesArCoreMp4) "MP4 + IMU" else "3DoF IMU"
+        return TrackingBadge("CAPTURE | $suffix", Color(0xFFEF5350))
+    }
+    if (state.capturePhase is CapturePhase.Packing) {
+        return TrackingBadge("PACKING ZIP", Color(0xFFFFB74D))
+    }
+    return when (val mode = state.sessionMode) {
         is ArSessionMode.Pure3DoF ->
             if (sensorAvailable) {
                 TrackingBadge("Gyro 3DoF", Color(0xFF56D8C2))
@@ -500,6 +674,7 @@ private fun resolveTrackingBadge(
                 else -> TrackingBadge("REPLAY | Paused", Color(0xFFFFB74D))
             }
     }
+}
 
 @Composable
 private fun StatusHudCard(
@@ -600,6 +775,8 @@ private fun ControlDeckCard(
     onToggleRecordingClick: () -> Unit,
     onReplayMp4Click: () -> Unit,
     onExitReplayClick: () -> Unit,
+    onToggleCaptureClick: () -> Unit,
+    onOpenSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     ComposeSurface(
@@ -613,6 +790,7 @@ private fun ControlDeckCard(
         ) {
             ModeSwitcherRow(
                 isHybridSelected = state.isHybridSelected,
+                enabled = !state.isFieldCapturing && state.capturePhase !is CapturePhase.Packing,
                 onSelectPure3DoF = onSelectPure3DoF,
                 onSelectArCoreHybrid = onSelectArCoreHybrid,
             )
@@ -674,6 +852,42 @@ private fun ControlDeckCard(
                 }
             }
 
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = onToggleCaptureClick,
+                    enabled = !state.isReplaying && state.capturePhase !is CapturePhase.Packing,
+                    modifier = Modifier.weight(1.4f),
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor =
+                                if (state.isFieldCapturing) {
+                                    Color(0xFFD32F2F)
+                                } else {
+                                    Color(0xFF1B5E20)
+                                },
+                            contentColor = Color.White,
+                        ),
+                ) {
+                    val captureLabel =
+                        when (state.capturePhase) {
+                            is CapturePhase.Capturing -> "Stop Capture"
+                            is CapturePhase.Packing -> "Packing..."
+                            else -> "Field Capture"
+                        }
+                    Text(text = captureLabel, maxLines = 1)
+                }
+
+                OutlinedButton(
+                    onClick = onOpenSettingsClick,
+                    modifier = Modifier.weight(0.8f),
+                ) {
+                    Text(text = "Settings", maxLines = 1)
+                }
+            }
+
             if (state.isHybridSelected) {
                 HybridDatasetRow(
                     state = state,
@@ -689,6 +903,7 @@ private fun ControlDeckCard(
 @Composable
 private fun ModeSwitcherRow(
     isHybridSelected: Boolean,
+    enabled: Boolean,
     onSelectPure3DoF: () -> Unit,
     onSelectArCoreHybrid: () -> Unit,
 ) {
@@ -699,12 +914,14 @@ private fun ModeSwitcherRow(
         ModeButton(
             label = "3DoF Sphere",
             selected = !isHybridSelected,
+            enabled = enabled,
             onClick = onSelectPure3DoF,
             modifier = Modifier.weight(1f),
         )
         ModeButton(
             label = "ARCore Hybrid",
             selected = isHybridSelected,
+            enabled = enabled,
             onClick = onSelectArCoreHybrid,
             modifier = Modifier.weight(1f),
         )
@@ -715,11 +932,13 @@ private fun ModeSwitcherRow(
 private fun ModeButton(
     label: String,
     selected: Boolean,
+    enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Button(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier,
         colors =
             ButtonDefaults.buttonColors(
