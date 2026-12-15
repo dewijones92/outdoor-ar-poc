@@ -1,0 +1,26 @@
+name: Feature Request
+description: Propose a new outdoor AR capability, UX improvement, or Dinefwr Park milestone
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or outdoor AR goal
+      description: What real outdoor scenario or Dinefwr Park requirement does this address?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed approach
+      description: Outline the behavior, sensor/ARCore trade-offs, and any Pixel 7 hardware constraints.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: How will we verify this works cleanly both in unit tests and outdoors on Pixel 7?
+    validations:
+      required: false

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Architecture and Design Notes
+    url: https://github.com/dewijones92/outdoor-ar-poc/blob/main/docs/architecture.md
+    about: Review Pixel 7 hardware realities, hybrid AR pipeline, and Dinefwr Park roadmap
+  - name: Security and Privacy Policy
+    url: https://github.com/dewijones92/outdoor-ar-poc/blob/main/SECURITY.md
+    about: Report security or privacy concerns privately via GitHub Security Advisories

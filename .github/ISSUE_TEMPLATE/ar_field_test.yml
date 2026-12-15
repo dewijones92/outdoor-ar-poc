@@ -1,0 +1,64 @@
+name: Outdoor AR Field Test Report
+description: Log structured real-world outdoor Pixel AR stability, drift, jump, and blending observations
+title: "field-test: "
+labels: ["field-test"]
+body:
+  - type: markdown
+    attributes:
+      value: Capture outdoor test conditions so tracking behavior and anti-jump tuning stay grounded in real hardware data.
+  - type: input
+    id: device
+    attributes:
+      label: Device, OS, and ARCore version
+      placeholder: "e.g. Google Pixel 7, Android 15, Google Play Services for AR 1.46"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode tested
+      options:
+        - Pure 3DoF Transparent Sphere
+        - ARCore 6DoF Hybrid
+        - Both (side-by-side comparison)
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Location, weather, and lighting
+      placeholder: "e.g. Garden / Dinefwr Park pasture, UK overcast late afternoon, light wind"
+    validations:
+      required: true
+  - type: dropdown
+    id: movement
+    attributes:
+      label: Camera movement pattern
+      options:
+        - Standing in place (3DoF rotation only)
+        - Short walk (1-5 m)
+        - Extended walk + return loop (>5 m, return to start)
+        - Fast pan / zenith sky tilt stress test
+    validations:
+      required: true
+  - type: textarea
+    id: targets
+    attributes:
+      label: Objects / overlays tested and approximate distances
+      placeholder: "e.g. Fence dog (~2-4 m), tree cat (~12 m), sky bird (~40 m dome), custom 360 PNG"
+    validations:
+      required: true
+  - type: textarea
+    id: observations
+    attributes:
+      label: Stability, drift, jump, and blending observations
+      description: Note any jumps, relocalization snaps, yaw drift rate, parallax slide, occlusion artifacts, or alpha blending glitches.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Commit SHA, HUD readings, and media notes
+      placeholder: "Commit SHA, trackingState transitions, observed yaw/pitch values, screen recording notes"
+    validations:
+      required: false

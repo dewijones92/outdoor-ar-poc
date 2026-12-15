@@ -1,0 +1,226 @@
+name: PR Quality
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: pr-quality-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-quality:
+    name: pr-quality
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate PR title and description
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import sys
+
+          title = os.environ.get("PR_TITLE", "").strip()
+          body = os.environ.get("PR_BODY", "")
+
+          errors = []
+
+          conv_re = re.compile(
+              r"^(feat|fix|chore|docs|refactor|test|ci|build|perf|style|revert)"
+              r"(\([a-z0-9._/-]+\))?!?: .{3,}$"
+          )
+          if not conv_re.match(title):
+              errors.append(
+                  f"PR title does not follow Conventional Commits: '{title}'. "
+                  "Expected '<type>(<optional-scope>): <summary>'."
+              )
+
+          emoji_re = re.compile(
+              "["
+              "\U0001F300-\U0001FAFF"
+              "\U00002600-\U000027BF"
+              "\U0000FE0F"
+              "]"
+          )
+          if emoji_re.search(title):
+              errors.append("PR title must not contain emojis.")
+          if emoji_re.search(body):
+              errors.append("PR description must not contain emojis.")
+
+          cleaned_body = re.sub(r"<!--.*?-->", "", body, flags=re.DOTALL)
+          cleaned_body = re.sub(r"```.*?```", "", cleaned_body, flags=re.DOTALL)
+          meaningful_lines = [
+              line.strip()
+              for line in cleaned_body.splitlines()
+              if line.strip()
+              and not line.strip().startswith("#")
+              and not re.match(r"^[-*]\s*(\[[ xX]\])?\s*$", line.strip())
+          ]
+          meaningful_text = " ".join(meaningful_lines)
+          if len(meaningful_text) < 40:
+              errors.append(
+                  "PR description is empty or too short (need at least 40 characters of "
+                  "non-template content explaining what changed and why)."
+              )
+
+          if errors:
+              for err in errors:
+                  print(f"::error::{err}")
+              sys.exit(1)
+
+          print(f"PR title valid: {title}")
+          print(f"PR description length (non-template): {len(meaningful_text)} chars")
+          PY
+
+      - name: Check for oversized binaries and secret or keystore files
+        run: |
+          python3 - <<'PY'
+          import fnmatch
+          import os
+          import subprocess
+          import sys
+
+          MAX_BYTES = 5 * 1024 * 1024
+          FORBIDDEN_PATTERNS = [
+              "*.keystore",
+              "*.jks",
+              "*.p12",
+              "*.pfx",
+              "*.pem",
+              "*.key",
+              "keystore.properties",
+              "local.properties",
+              "google-services.json",
+              ".env",
+              ".env.*",
+          ]
+          ALLOWED_EXCEPTIONS = {".env.example"}
+
+          tracked = subprocess.check_output(
+              ["git", "ls-files", "-z"]
+          ).decode("utf-8").split("\0")
+          tracked = [p for p in tracked if p]
+
+          errors = []
+          for rel_path in tracked:
+              if not os.path.isfile(rel_path):
+                  continue
+              size = os.path.getsize(rel_path)
+              if size > MAX_BYTES:
+                  mb = size / (1024 * 1024)
+                  errors.append(
+                      f"Oversized tracked file ({mb:.2f} MB > 5.00 MB limit): {rel_path}"
+                  )
+              basename = os.path.basename(rel_path)
+              if basename in ALLOWED_EXCEPTIONS:
+                  continue
+              for pattern in FORBIDDEN_PATTERNS:
+                  if fnmatch.fnmatch(basename, pattern) or fnmatch.fnmatch(rel_path, pattern):
+                      errors.append(
+                          f"Forbidden secret/keystore/local config file committed: {rel_path}"
+                      )
+                      break
+
+          if errors:
+              for err in errors:
+                  print(f"::error::{err}")
+              sys.exit(1)
+
+          print(f"Scanned {len(tracked)} tracked files: no oversized binaries or forbidden secrets.")
+          PY
+
+      - name: Validate YAML files
+        run: |
+          python3 -c "import yaml" 2>/dev/null || python3 -m pip install --quiet pyyaml
+          python3 - <<'PY'
+          import subprocess
+          import sys
+          import yaml
+
+          tracked = subprocess.check_output(
+              ["git", "ls-files", "-z", "*.yml", "*.yaml"]
+          ).decode("utf-8").split("\0")
+          yaml_files = [p for p in tracked if p]
+
+          errors = []
+          for path in yaml_files:
+              try:
+                  with open(path, "r", encoding="utf-8") as fh:
+                      list(yaml.safe_load_all(fh))
+              except Exception as exc:
+                  errors.append(f"Invalid YAML in {path}: {exc}")
+
+          if errors:
+              for err in errors:
+                  print(f"::error::{err}")
+              sys.exit(1)
+
+          print(f"Validated {len(yaml_files)} YAML files successfully.")
+          PY
+
+      - name: Check relative Markdown links
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+          import sys
+          from urllib.parse import unquote
+
+          tracked = subprocess.check_output(
+              ["git", "ls-files", "-z", "*.md"]
+          ).decode("utf-8").split("\0")
+          md_files = [p for p in tracked if p]
+
+          link_re = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+          errors = []
+
+          for md_path in md_files:
+              with open(md_path, "r", encoding="utf-8") as fh:
+                  text = fh.read()
+
+              text = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
+              text = re.sub(r"~~~.*?~~~", "", text, flags=re.DOTALL)
+              text = re.sub(r"`[^`\n]+`", "", text)
+
+              base_dir = os.path.dirname(md_path)
+              for match in link_re.finditer(text):
+                  raw_target = match.group(1).strip()
+                  if not raw_target:
+                      continue
+                  if raw_target.startswith("<") and raw_target.endswith(">"):
+                      raw_target = raw_target[1:-1].strip()
+                  target = raw_target.split()[0]
+                  if target.startswith(("http://", "https://", "mailto:", "#")):
+                      continue
+                  path_part = unquote(target.split("#", 1)[0].split("?", 1)[0])
+                  if not path_part:
+                      continue
+                  if path_part.startswith("/"):
+                      resolved = path_part.lstrip("/")
+                  else:
+                      resolved = os.path.normpath(os.path.join(base_dir, path_part))
+                  if not os.path.exists(resolved):
+                      errors.append(
+                          f"Broken relative link in {md_path}: '{target}' (resolved to '{resolved}')"
+                      )
+
+          if errors:
+              for err in errors:
+                  print(f"::error::{err}")
+              sys.exit(1)
+
+          print(f"Checked relative links across {len(md_files)} Markdown files: all valid.")
+          PY
