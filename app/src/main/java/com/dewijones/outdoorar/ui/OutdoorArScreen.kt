@@ -40,7 +40,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,16 +57,26 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dewijones.outdoorar.ar.arcore.ArCoreHybridController
+import com.dewijones.outdoorar.ar.math.Degrees
+import com.dewijones.outdoorar.ar.math.Opacity
 import com.dewijones.outdoorar.ar.math.TrackingSource
 import com.dewijones.outdoorar.ar.sensor.GameRotationTracker
 import com.dewijones.outdoorar.ar.sphere.TransparentSphereRenderer
+import com.dewijones.outdoorar.ar.state.ArCoreHardwarePhase
+import com.dewijones.outdoorar.ar.state.ArEngineAction
+import com.dewijones.outdoorar.ar.state.ArEngineReducer
+import com.dewijones.outdoorar.ar.state.ArEngineState
+import com.dewijones.outdoorar.ar.state.ArSessionMode
+import com.dewijones.outdoorar.ar.state.CameraOwner
+import com.dewijones.outdoorar.ar.state.PlaybackPhase
+import com.dewijones.outdoorar.ar.state.RecordingPhase
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.math.roundToInt
 import androidx.compose.material3.Surface as ComposeSurface
 
 @Composable
@@ -108,14 +117,13 @@ private fun OutdoorArViewport() {
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
 
-    var mode by remember { mutableStateOf(ArViewMode.SPHERE_3DOF) }
-    val activeModeRef = remember { AtomicReference(ArViewMode.SPHERE_3DOF) }
-    var arCoreFallbackToCameraX by remember { mutableStateOf(false) }
-    var opacity by remember { mutableFloatStateOf(0.85f) }
-    var textureLabel by remember { mutableStateOf("Garden Sample 360") }
-    var isCustomTexture by remember { mutableStateOf(false) }
-    var bannerMessage by remember { mutableStateOf<String?>(null) }
-    var isLifecycleResumed by remember { mutableStateOf(false) }
+    var engineState by remember { mutableStateOf(ArEngineState()) }
+    val stateRef = remember { AtomicReference(engineState) }
+    val dispatch: (ArEngineAction) -> Unit = { action ->
+        val next = ArEngineReducer.reduce(engineState, action)
+        engineState = next
+        stateRef.set(next)
+    }
 
     val rotationTracker = remember(context) { GameRotationTracker(context) }
     val arCoreController =
@@ -124,16 +132,17 @@ private fun OutdoorArViewport() {
         }
 
     val orientationSample by rotationTracker.orientation.collectAsState()
-    val hybridState by arCoreController.state.collectAsState()
+    val telemetry by arCoreController.telemetry.collectAsState()
 
     val renderer =
-        remember(rotationTracker, arCoreController, activeModeRef) {
+        remember(rotationTracker, arCoreController, stateRef) {
             TransparentSphereRenderer(
                 orientationProvider = {
-                    if (activeModeRef.get() == ArViewMode.ARCORE_HYBRID && arCoreController.state.value.sessionActive) {
+                    val snapshot = stateRef.get()
+                    if (snapshot.cameraOwner == CameraOwner.ARCORE) {
                         arCoreController.currentOrientation()
                     } else {
-                        rotationTracker.orientation.value.worldFromCamera
+                        rotationTracker.orientation.value.alignedOrientation
                     }
                 },
                 arFrameProvider = { oesTextureId, width, height, rotation ->
@@ -151,8 +160,13 @@ private fun OutdoorArViewport() {
             )
         }
 
-    LaunchedEffect(opacity) {
-        renderer.setOpacity(opacity)
+    LaunchedEffect(engineState.opacity) {
+        renderer.setOpacity(engineState.opacity)
+    }
+
+    LaunchedEffect(telemetry.playbackFinishedLabel) {
+        val finishedLabel = telemetry.playbackFinishedLabel ?: return@LaunchedEffect
+        dispatch(ArEngineAction.ReplayFinished(finishedLabel))
     }
 
     LaunchedEffect(Unit) {
@@ -160,11 +174,10 @@ private fun OutdoorArViewport() {
         SphereTextureLoader.loadBundledSample(context)
             .onSuccess { loaded ->
                 renderer.queueTextureBitmap(loaded.bitmap)
-                textureLabel = loaded.displayName
-                isCustomTexture = false
+                dispatch(ArEngineAction.TextureLoaded(label = loaded.displayName, isCustom = false))
             }
             .onFailure { exc ->
-                bannerMessage = exc.message ?: "Unable to load sample 360 overlay"
+                dispatch(ArEngineAction.TextureLoadFailed(exc.message ?: "Unable to load sample 360 overlay"))
             }
     }
 
@@ -173,20 +186,15 @@ private fun OutdoorArViewport() {
         lifecycleOwner = lifecycleOwner,
         rotationTracker = rotationTracker,
         arCoreController = arCoreController,
-        onResumedChanged = { resumed -> isLifecycleResumed = resumed },
+        dispatch = dispatch,
     )
 
-    var activeReplayUri by remember { mutableStateOf<Uri?>(null) }
-
-    SyncArModeEffect(
-        mode = mode,
-        isLifecycleResumed = isLifecycleResumed,
-        activeReplayUri = activeReplayUri,
-        activeModeRef = activeModeRef,
+    SyncArSessionEffect(
+        sessionMode = engineState.sessionMode,
+        isLifecycleResumed = engineState.isLifecycleResumed,
         renderer = renderer,
         arCoreController = arCoreController,
-        onFallbackChanged = { fallback -> arCoreFallbackToCameraX = fallback },
-        onBannerChanged = { message -> bannerMessage = message },
+        dispatch = dispatch,
     )
 
     val pngPickerLauncher =
@@ -198,12 +206,10 @@ private fun OutdoorArViewport() {
                 SphereTextureLoader.loadFromDocumentUri(context, uri)
                     .onSuccess { loaded ->
                         renderer.queueTextureBitmap(loaded.bitmap)
-                        textureLabel = loaded.displayName
-                        isCustomTexture = true
-                        bannerMessage = null
+                        dispatch(ArEngineAction.TextureLoaded(label = loaded.displayName, isCustom = true))
                     }
                     .onFailure { exc ->
-                        bannerMessage = exc.message ?: "Failed to decode selected PNG"
+                        dispatch(ArEngineAction.TextureLoadFailed(exc.message ?: "Failed to decode selected PNG"))
                     }
             }
         }
@@ -213,23 +219,18 @@ private fun OutdoorArViewport() {
             contract = ActivityResultContracts.OpenDocument(),
         ) { uri ->
             if (uri != null) {
-                mode = ArViewMode.ARCORE_HYBRID
-                activeReplayUri = uri
+                dispatch(ArEngineAction.StartReplayRequested(uri.toString()))
             }
         }
 
-    val useCameraX = mode == ArViewMode.SPHERE_3DOF || arCoreFallbackToCameraX
-    val isArCoreActive = mode == ArViewMode.ARCORE_HYBRID && hybridState.sessionActive
-    val displayedYaw = if (isArCoreActive) hybridState.yawDegrees else orientationSample.yawDegrees
-    val displayedPitch = if (isArCoreActive) hybridState.pitchDegrees else orientationSample.pitchDegrees
+    val arCoreOwnsPose = engineState.cameraOwner == CameraOwner.ARCORE
+    val displayedYaw = if (arCoreOwnsPose) telemetry.yaw else orientationSample.yaw
+    val displayedPitch = if (arCoreOwnsPose) telemetry.pitch else orientationSample.pitch
     val trackingBadge =
         resolveTrackingBadge(
-            mode = mode,
+            state = engineState,
             sensorAvailable = orientationSample.sensorAvailable,
-            hybridSessionActive = hybridState.sessionActive,
-            hybridSource = hybridState.source,
-            isRecording = hybridState.isRecording,
-            isReplaying = hybridState.isReplaying,
+            telemetrySource = telemetry.source,
         )
 
     Box(
@@ -239,12 +240,12 @@ private fun OutdoorArViewport() {
                 .background(Color.Black)
                 .pointerInput(rotationTracker) {
                     detectHorizontalDragGestures { _, dragAmount ->
-                        rotationTracker.addYawNudge(dragAmount * YAW_NUDGE_DEGREES_PER_PIXEL)
+                        rotationTracker.addYawNudge(Degrees(dragAmount * YAW_NUDGE_DEGREES_PER_PIXEL))
                     }
                 },
     ) {
         CameraPreviewLayer(
-            active = useCameraX && isLifecycleResumed,
+            active = engineState.cameraOwner == CameraOwner.CAMERAX,
             modifier = Modifier.fillMaxSize(),
         )
 
@@ -255,12 +256,12 @@ private fun OutdoorArViewport() {
 
         StatusHudCard(
             badge = trackingBadge,
-            mode = mode,
-            yawDegrees = displayedYaw,
-            pitchDegrees = displayedPitch,
-            yawNudgeDegrees = orientationSample.yawNudgeDegrees,
-            textureLabel = textureLabel,
-            bannerMessage = bannerMessage ?: hybridState.datasetLabel?.let { hybridState.statusDetail },
+            modeLabel = if (engineState.isHybridSelected) "ARCore Hybrid" else "3DoF Sphere",
+            yaw = displayedYaw,
+            pitch = displayedPitch,
+            yawNudge = orientationSample.yawNudge,
+            textureLabel = engineState.textureLabel,
+            bannerMessage = engineState.bannerMessage,
             modifier =
                 Modifier
                     .align(Alignment.TopCenter)
@@ -270,39 +271,30 @@ private fun OutdoorArViewport() {
         )
 
         ControlDeckCard(
-            selectedMode = mode,
-            opacity = opacity,
-            isCustomTexture = isCustomTexture,
-            isRecording = hybridState.isRecording,
-            isReplaying = hybridState.isReplaying,
-            canRecord = isArCoreActive && !hybridState.isReplaying,
-            onModeSelected = { selected ->
-                mode = selected
-                if (selected == ArViewMode.SPHERE_3DOF) {
-                    activeReplayUri = null
-                }
-            },
-            onOpacityChanged = { updated -> opacity = updated },
+            state = engineState,
+            onSelectPure3DoF = { dispatch(ArEngineAction.SelectPure3DoF) },
+            onSelectArCoreHybrid = { dispatch(ArEngineAction.SelectArCoreLive) },
+            onOpacityChanged = { updated -> dispatch(ArEngineAction.SetOpacity(Opacity.clamped(updated))) },
             onLoadPngClick = { pngPickerLauncher.launch(arrayOf("image/png")) },
             onResetSampleClick = {
                 coroutineScope.launch {
                     SphereTextureLoader.loadBundledSample(context)
                         .onSuccess { loaded ->
                             renderer.queueTextureBitmap(loaded.bitmap)
-                            textureLabel = loaded.displayName
-                            isCustomTexture = false
-                            bannerMessage = null
+                            dispatch(ArEngineAction.TextureLoaded(label = loaded.displayName, isCustom = false))
                         }
                 }
             },
             onResetYawClick = { rotationTracker.resetYawNudge() },
             onToggleRecordingClick = {
-                bannerMessage = toggleArCoreRecording(arCoreController, hybridState.isRecording)
+                handleRecordingToggle(
+                    state = engineState,
+                    controller = arCoreController,
+                    dispatch = dispatch,
+                )
             },
             onReplayMp4Click = { replayPickerLauncher.launch(arrayOf("video/mp4")) },
-            onExitReplayClick = {
-                activeReplayUri = null
-            },
+            onExitReplayClick = { dispatch(ArEngineAction.ExitReplayRequested) },
             modifier =
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -313,26 +305,42 @@ private fun OutdoorArViewport() {
     }
 }
 
+private fun handleRecordingToggle(
+    state: ArEngineState,
+    controller: ArCoreHybridController,
+    dispatch: (ArEngineAction) -> Unit,
+) {
+    if (state.isRecording) {
+        controller.stopRecording()
+            .onSuccess { saved -> dispatch(ArEngineAction.RecordingStopped(saved)) }
+            .onFailure { exc -> dispatch(ArEngineAction.RecordingFailed(exc.message ?: "Unable to stop recording")) }
+    } else {
+        controller.startRecording()
+            .onSuccess { name -> dispatch(ArEngineAction.RecordingStarted(name)) }
+            .onFailure { exc -> dispatch(ArEngineAction.RecordingFailed(exc.message ?: "Unable to start recording")) }
+    }
+}
+
 @Composable
 private fun BindArLifecycleEffect(
     context: Context,
-    lifecycleOwner: androidx.lifecycle.LifecycleOwner,
+    lifecycleOwner: LifecycleOwner,
     rotationTracker: GameRotationTracker,
     arCoreController: ArCoreHybridController,
-    onResumedChanged: (Boolean) -> Unit,
+    dispatch: (ArEngineAction) -> Unit,
 ) {
     DisposableEffect(lifecycleOwner, rotationTracker, arCoreController) {
         val observer =
             LifecycleEventObserver { _, event ->
                 when (event) {
                     Lifecycle.Event.ON_RESUME -> {
-                        onResumedChanged(true)
                         rotationTracker.start(currentSurfaceRotation(context))
+                        dispatch(ArEngineAction.LifecycleResumed)
                     }
                     Lifecycle.Event.ON_PAUSE -> {
-                        onResumedChanged(false)
                         arCoreController.pauseSession()
                         rotationTracker.stop()
+                        dispatch(ArEngineAction.LifecyclePaused)
                     }
                     else -> Unit
                 }
@@ -340,8 +348,8 @@ private fun BindArLifecycleEffect(
         lifecycleOwner.lifecycle.addObserver(observer)
 
         if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-            onResumedChanged(true)
             rotationTracker.start(currentSurfaceRotation(context))
+            dispatch(ArEngineAction.LifecycleResumed)
         }
 
         onDispose {
@@ -371,76 +379,91 @@ private fun BindArLifecycleEffect(
 }
 
 @Composable
-private fun SyncArModeEffect(
-    mode: ArViewMode,
+private fun SyncArSessionEffect(
+    sessionMode: ArSessionMode,
     isLifecycleResumed: Boolean,
-    activeReplayUri: Uri?,
-    activeModeRef: AtomicReference<ArViewMode>,
     renderer: TransparentSphereRenderer,
     arCoreController: ArCoreHybridController,
-    onFallbackChanged: (Boolean) -> Unit,
-    onBannerChanged: (String?) -> Unit,
+    dispatch: (ArEngineAction) -> Unit,
 ) {
-    LaunchedEffect(mode, isLifecycleResumed, activeReplayUri) {
-        activeModeRef.set(mode)
-        if (!isLifecycleResumed) {
+    val acquisitionKey = sessionAcquisitionKey(sessionMode)
+
+    LaunchedEffect(acquisitionKey, isLifecycleResumed) {
+        if (!isLifecycleResumed || sessionMode is ArSessionMode.Pure3DoF) {
             renderer.setArBackgroundEnabled(false)
             arCoreController.pauseSession()
-            onFallbackChanged(false)
             return@LaunchedEffect
         }
 
-        if (mode != ArViewMode.ARCORE_HYBRID) {
-            renderer.setArBackgroundEnabled(false)
-            arCoreController.pauseSession()
-            onFallbackChanged(false)
-            onBannerChanged(null)
-            return@LaunchedEffect
-        }
-
-        onFallbackChanged(false)
-        // Allow CameraX unbind to release the rear camera before ARCore acquires it.
-        delay(CAMERA_HANDOFF_DELAY_MS)
-
-        if (activeReplayUri != null) {
-            val started = arCoreController.startPlayback(activeReplayUri)
-            renderer.setArBackgroundEnabled(started)
-            onFallbackChanged(!started)
-            onBannerChanged(arCoreController.state.value.statusDetail)
-        } else {
-            val resumed =
-                if (arCoreController.state.value.isReplaying) {
-                    arCoreController.exitPlayback()
-                } else {
-                    arCoreController.resetFilter()
-                    arCoreController.resumeSession()
-                }
-            renderer.setArBackgroundEnabled(resumed)
-            onFallbackChanged(!resumed)
-            onBannerChanged(if (resumed) null else arCoreController.state.value.statusDetail)
-        }
+        runArCoreAcquisition(
+            sessionMode = sessionMode,
+            renderer = renderer,
+            arCoreController = arCoreController,
+            dispatch = dispatch,
+        )
     }
 }
 
-private fun toggleArCoreRecording(
-    controller: ArCoreHybridController,
-    currentlyRecording: Boolean,
-): String =
-    if (currentlyRecording) {
-        controller.stopRecording()
-            .fold(
-                onSuccess = { saved ->
-                    if (saved != null) "Saved dataset $saved" else "Recording stopped"
-                },
-                onFailure = { exc -> exc.message ?: "Unable to stop recording" },
-            )
-    } else {
-        controller.startRecording()
-            .fold(
-                onSuccess = { name -> "Recording $name" },
-                onFailure = { exc -> exc.message ?: "Unable to start recording" },
-            )
+private fun sessionAcquisitionKey(sessionMode: ArSessionMode): String =
+    when (sessionMode) {
+        is ArSessionMode.Pure3DoF -> "pure3dof"
+        is ArSessionMode.ArCoreLive ->
+            when (sessionMode.hardware) {
+                is ArCoreHardwarePhase.Acquiring -> "arcore_live:acquire"
+                is ArCoreHardwarePhase.Active -> "arcore_live:active"
+                is ArCoreHardwarePhase.FallbackToCameraX -> "arcore_live:fallback"
+            }
+        is ArSessionMode.ArCoreReplay ->
+            when (sessionMode.playback) {
+                is PlaybackPhase.Starting -> "arcore_replay:start:${sessionMode.datasetUri}"
+                is PlaybackPhase.Playing,
+                is PlaybackPhase.Finished,
+                -> "arcore_replay:running:${sessionMode.datasetUri}"
+            }
     }
+
+private suspend fun runArCoreAcquisition(
+    sessionMode: ArSessionMode,
+    renderer: TransparentSphereRenderer,
+    arCoreController: ArCoreHybridController,
+    dispatch: (ArEngineAction) -> Unit,
+) {
+    when (sessionMode) {
+        is ArSessionMode.ArCoreLive ->
+            if (sessionMode.hardware is ArCoreHardwarePhase.Acquiring) {
+                // CameraOwner is NONE during Acquiring; wait briefly for CameraX unbind before ARCore opens camera.
+                delay(CAMERA_HANDOFF_DELAY_MS)
+                arCoreController.resetFilter()
+                arCoreController.resumeLiveSession()
+                    .onSuccess {
+                        renderer.setArBackgroundEnabled(true)
+                        dispatch(ArEngineAction.ArCoreSessionResumed)
+                    }
+                    .onFailure { exc ->
+                        renderer.setArBackgroundEnabled(false)
+                        dispatch(
+                            ArEngineAction.ArCoreSessionFailed(
+                                exc.message ?: "ARCore unavailable; IMU fallback active",
+                            ),
+                        )
+                    }
+            }
+        is ArSessionMode.ArCoreReplay ->
+            if (sessionMode.playback is PlaybackPhase.Starting) {
+                delay(CAMERA_HANDOFF_DELAY_MS)
+                arCoreController.startPlayback(Uri.parse(sessionMode.datasetUri))
+                    .onSuccess { label ->
+                        renderer.setArBackgroundEnabled(true)
+                        dispatch(ArEngineAction.ReplayStarted(label))
+                    }
+                    .onFailure { exc ->
+                        renderer.setArBackgroundEnabled(false)
+                        dispatch(ArEngineAction.ReplayFailed(exc.message ?: "Replay failed"))
+                    }
+            }
+        is ArSessionMode.Pure3DoF -> Unit
+    }
+}
 
 private data class TrackingBadge(
     val label: String,
@@ -448,32 +471,40 @@ private data class TrackingBadge(
 )
 
 private fun resolveTrackingBadge(
-    mode: ArViewMode,
+    state: ArEngineState,
     sensorAvailable: Boolean,
-    hybridSessionActive: Boolean,
-    hybridSource: TrackingSource,
-    isRecording: Boolean,
-    isReplaying: Boolean,
+    telemetrySource: TrackingSource,
 ): TrackingBadge =
-    when {
-        mode == ArViewMode.SPHERE_3DOF && sensorAvailable -> TrackingBadge("Gyro 3DoF", Color(0xFF56D8C2))
-        mode == ArViewMode.SPHERE_3DOF -> TrackingBadge("No Gyro Sensor", Color(0xFFFF7043))
-        isRecording -> TrackingBadge("REC | ARCore", Color(0xFFEF5350))
-        isReplaying && hybridSource == TrackingSource.ARCORE_TRACKING ->
-            TrackingBadge("REPLAY | ARCore", Color(0xFF64B5F6))
-        isReplaying -> TrackingBadge("REPLAY | IMU Fallback", Color(0xFFFFB74D))
-        hybridSessionActive && hybridSource == TrackingSource.ARCORE_TRACKING ->
-            TrackingBadge("ARCore Tracking", Color(0xFF66BB6A))
-        else -> TrackingBadge("IMU Fallback", Color(0xFFFFB74D))
+    when (val mode = state.sessionMode) {
+        is ArSessionMode.Pure3DoF ->
+            if (sensorAvailable) {
+                TrackingBadge("Gyro 3DoF", Color(0xFF56D8C2))
+            } else {
+                TrackingBadge("No Gyro Sensor", Color(0xFFFF7043))
+            }
+        is ArSessionMode.ArCoreLive ->
+            when {
+                mode.recording is RecordingPhase.Recording -> TrackingBadge("REC | ARCore", Color(0xFFEF5350))
+                mode.hardware is ArCoreHardwarePhase.Active && telemetrySource == TrackingSource.ARCORE_TRACKING ->
+                    TrackingBadge("ARCore Tracking", Color(0xFF66BB6A))
+                else -> TrackingBadge("IMU Fallback", Color(0xFFFFB74D))
+            }
+        is ArSessionMode.ArCoreReplay ->
+            when {
+                mode.playback is PlaybackPhase.Finished -> TrackingBadge("REPLAY | Finished", Color(0xFF64B5F6))
+                telemetrySource == TrackingSource.ARCORE_TRACKING ->
+                    TrackingBadge("REPLAY | ARCore", Color(0xFF64B5F6))
+                else -> TrackingBadge("REPLAY | Paused", Color(0xFFFFB74D))
+            }
     }
 
 @Composable
 private fun StatusHudCard(
     badge: TrackingBadge,
-    mode: ArViewMode,
-    yawDegrees: Float,
-    pitchDegrees: Float,
-    yawNudgeDegrees: Float,
+    modeLabel: String,
+    yaw: Degrees,
+    pitch: Degrees,
+    yawNudge: Degrees,
     textureLabel: String,
     bannerMessage: String?,
     modifier: Modifier = Modifier,
@@ -512,7 +543,7 @@ private fun StatusHudCard(
                 }
 
                 Text(
-                    text = "${mode.label} | $textureLabel",
+                    text = "$modeLabel | $textureLabel",
                     style = MaterialTheme.typography.labelMedium,
                     color = Color(0xFFB8CDD4),
                     maxLines = 1,
@@ -525,9 +556,9 @@ private fun StatusHudCard(
                     String.format(
                         Locale.US,
                         "Yaw %+6.1f deg   Pitch %+5.1f deg   Nudge %+5.1f deg",
-                        yawDegrees,
-                        pitchDegrees,
-                        yawNudgeDegrees,
+                        yaw.value,
+                        pitch.value,
+                        yawNudge.value,
                     ),
                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                 color = Color(0xFFE0F4F1),
@@ -546,13 +577,9 @@ private fun StatusHudCard(
 
 @Composable
 private fun ControlDeckCard(
-    selectedMode: ArViewMode,
-    opacity: Float,
-    isCustomTexture: Boolean,
-    isRecording: Boolean,
-    isReplaying: Boolean,
-    canRecord: Boolean,
-    onModeSelected: (ArViewMode) -> Unit,
+    state: ArEngineState,
+    onSelectPure3DoF: () -> Unit,
+    onSelectArCoreHybrid: () -> Unit,
     onOpacityChanged: (Float) -> Unit,
     onLoadPngClick: () -> Unit,
     onResetSampleClick: () -> Unit,
@@ -571,39 +598,11 @@ private fun ControlDeckCard(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ArViewMode.entries.forEach { modeOption ->
-                    val isSelected = modeOption == selectedMode
-                    Button(
-                        onClick = { onModeSelected(modeOption) },
-                        modifier = Modifier.weight(1f),
-                        colors =
-                            ButtonDefaults.buttonColors(
-                                containerColor =
-                                    if (isSelected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        Color(0xFF1D313B)
-                                    },
-                                contentColor =
-                                    if (isSelected) {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    } else {
-                                        Color(0xFFD0E3EA)
-                                    },
-                            ),
-                    ) {
-                        Text(
-                            text = modeOption.label,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
+            ModeSwitcherRow(
+                isHybridSelected = state.isHybridSelected,
+                onSelectPure3DoF = onSelectPure3DoF,
+                onSelectArCoreHybrid = onSelectArCoreHybrid,
+            )
 
             Column {
                 Row(
@@ -617,13 +616,13 @@ private fun ControlDeckCard(
                         color = Color(0xFFB8CDD4),
                     )
                     Text(
-                        text = "${(opacity * 100f).roundToInt()}%",
+                        text = "${state.opacity.percentInt()}%",
                         style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
                         color = Color.White,
                     )
                 }
                 Slider(
-                    value = opacity,
+                    value = state.opacity.value,
                     onValueChange = onOpacityChanged,
                     valueRange = 0f..1f,
                     colors =
@@ -645,7 +644,7 @@ private fun ControlDeckCard(
                     Text(text = "Load 360 PNG", maxLines = 1)
                 }
 
-                if (isCustomTexture) {
+                if (state.isCustomTexture) {
                     OutlinedButton(
                         onClick = onResetSampleClick,
                         modifier = Modifier.weight(0.9f),
@@ -662,41 +661,101 @@ private fun ControlDeckCard(
                 }
             }
 
-            if (selectedMode == ArViewMode.ARCORE_HYBRID) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Button(
-                        onClick = onToggleRecordingClick,
-                        enabled = canRecord || isRecording,
-                        modifier = Modifier.weight(1f),
-                        colors =
-                            ButtonDefaults.buttonColors(
-                                containerColor = if (isRecording) Color(0xFFD32F2F) else Color(0xFF1D313B),
-                                contentColor = Color.White,
-                            ),
-                    ) {
-                        Text(text = if (isRecording) "Stop Rec" else "Rec", maxLines = 1)
-                    }
+            if (state.isHybridSelected) {
+                HybridDatasetRow(
+                    state = state,
+                    onToggleRecordingClick = onToggleRecordingClick,
+                    onReplayMp4Click = onReplayMp4Click,
+                    onExitReplayClick = onExitReplayClick,
+                )
+            }
+        }
+    }
+}
 
-                    if (isReplaying) {
-                        OutlinedButton(
-                            onClick = onExitReplayClick,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(text = "Exit Replay", maxLines = 1)
-                        }
-                    } else {
-                        OutlinedButton(
-                            onClick = onReplayMp4Click,
-                            enabled = !isRecording,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(text = "Replay MP4", maxLines = 1)
-                        }
-                    }
-                }
+@Composable
+private fun ModeSwitcherRow(
+    isHybridSelected: Boolean,
+    onSelectPure3DoF: () -> Unit,
+    onSelectArCoreHybrid: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ModeButton(
+            label = "3DoF Sphere",
+            selected = !isHybridSelected,
+            onClick = onSelectPure3DoF,
+            modifier = Modifier.weight(1f),
+        )
+        ModeButton(
+            label = "ARCore Hybrid",
+            selected = isHybridSelected,
+            onClick = onSelectArCoreHybrid,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun ModeButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier,
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = if (selected) MaterialTheme.colorScheme.primary else Color(0xFF1D313B),
+                contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else Color(0xFFD0E3EA),
+            ),
+    ) {
+        Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun HybridDatasetRow(
+    state: ArEngineState,
+    onToggleRecordingClick: () -> Unit,
+    onReplayMp4Click: () -> Unit,
+    onExitReplayClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Button(
+            onClick = onToggleRecordingClick,
+            enabled = state.canRecord || state.isRecording,
+            modifier = Modifier.weight(1f),
+            colors =
+                ButtonDefaults.buttonColors(
+                    containerColor = if (state.isRecording) Color(0xFFD32F2F) else Color(0xFF1D313B),
+                    contentColor = Color.White,
+                ),
+        ) {
+            Text(text = if (state.isRecording) "Stop Rec" else "Rec", maxLines = 1)
+        }
+
+        if (state.isReplaying) {
+            OutlinedButton(
+                onClick = onExitReplayClick,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(text = "Exit Replay", maxLines = 1)
+            }
+        } else {
+            OutlinedButton(
+                onClick = onReplayMp4Click,
+                enabled = !state.isRecording,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(text = "Replay MP4", maxLines = 1)
             }
         }
     }
