@@ -159,6 +159,33 @@ class AntiJumpPoseFilterTest {
     }
 
     @Test
+    fun replayHoldPausedPoseFreezesPositionAndOrientationWhileHonoringYawNudge() {
+        val filter = AntiJumpPoseFilter()
+        val recordedPos = Vec3(2.5f, 1.5f, -4.0f)
+        val recordedOri = Quaternion.fromAxisAngle(Vec3.UNIT_Y, (-40.0 * PI / 180.0).toFloat())
+
+        val tracked =
+            filter.updateArCoreTracking(
+                arCorePosition = recordedPos,
+                arCoreWorldFromCamera = recordedOri,
+                imuWorldFromCamera = null,
+                deltaTimeSeconds = 1f / 30f,
+                yawNudgeDegrees = 0f,
+                snapImmediately = true,
+            )
+        assertFalse(tracked.wasSlerpBlended)
+
+        val held = filter.holdPausedPose(yawNudgeDegrees = 0f)
+        assertEquals(TrackingSource.ARCORE_IMU_FALLBACK, held.source)
+        assertEquals(recordedPos, held.position)
+        assertEquals(40f, RotationMath.extractYawPitchDegrees(held.orientation).yawDegrees, 1e-2f)
+
+        val nudged = filter.holdPausedPose(yawNudgeDegrees = 12f)
+        assertEquals(recordedPos, nudged.position)
+        assertEquals(52f, RotationMath.extractYawPitchDegrees(nudged.orientation).yawDegrees, 1e-2f)
+    }
+
+    @Test
     fun yawNudgeDuringPausedImuFallbackUpdatesDisplayedYawImmediately() {
         val filter = AntiJumpPoseFilter()
         val baseImu = Quaternion.IDENTITY

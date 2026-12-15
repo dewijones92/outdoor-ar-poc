@@ -493,42 +493,44 @@ class ArCoreHybridController(
             }
         lastFrameTimestampNanos = nowNanos
 
+        val isReplaying = activePlaybackUri != null
         val recordingActive = activeSession.recordingStatus == RecordingStatus.OK
-        val playbackFinished =
-            activePlaybackUri != null && activeSession.playbackStatus == PlaybackStatus.FINISHED
+        val playbackFinished = isReplaying && activeSession.playbackStatus == PlaybackStatus.FINISHED
 
         val filtered: FilteredPose =
-            if (camera.trackingState == TrackingState.TRACKING) {
-                val pose = camera.displayOrientedPose
-                val arPosition = Vec3(pose.tx(), pose.ty(), pose.tz())
-                val arOrientation = Quaternion(pose.qx(), pose.qy(), pose.qz(), pose.qw()).normalized()
-                poseFilter.updateArCoreTracking(
-                    arCorePosition = arPosition,
-                    arCoreWorldFromCamera = arOrientation,
-                    imuWorldFromCamera = imuSample.rawWorldFromCamera,
-                    deltaTimeSeconds = dtSeconds,
-                    yawNudgeDegrees = nudge,
-                )
-            } else {
-                poseFilter.updateArCorePausedWithImuFallback(
-                    imuWorldFromCamera = imuSample.rawWorldFromCamera,
-                    yawNudgeDegrees = nudge,
-                )
+            when {
+                camera.trackingState == TrackingState.TRACKING -> {
+                    val pose = camera.displayOrientedPose
+                    val arPosition = Vec3(pose.tx(), pose.ty(), pose.tz())
+                    val arOrientation = Quaternion(pose.qx(), pose.qy(), pose.qz(), pose.qw()).normalized()
+                    // Replay frames must not mix in the live phone's desk IMU, which would cause false slerp lag.
+                    poseFilter.updateArCoreTracking(
+                        arCorePosition = arPosition,
+                        arCoreWorldFromCamera = arOrientation,
+                        imuWorldFromCamera = if (isReplaying) null else imuSample.rawWorldFromCamera,
+                        deltaTimeSeconds = dtSeconds,
+                        yawNudgeDegrees = nudge,
+                        snapImmediately = isReplaying,
+                    )
+                }
+                isReplaying -> poseFilter.holdPausedPose(yawNudgeDegrees = nudge)
+                else ->
+                    poseFilter.updateArCorePausedWithImuFallback(
+                        imuWorldFromCamera = imuSample.rawWorldFromCamera,
+                        yawNudgeDegrees = nudge,
+                    )
             }
 
         val yawPitch = RotationMath.extractYawPitchDegrees(filtered.orientation)
         val detail =
-            when {
-                playbackFinished -> "Replay finished (${activePlaybackLabel ?: "dataset"})"
-                recordingActive -> "Recording ${activeRecordingName ?: "dataset"}"
-                activePlaybackUri != null -> "Replaying ${activePlaybackLabel ?: "dataset"}"
-                filtered.source == TrackingSource.ARCORE_TRACKING && filtered.wasSlerpBlended ->
-                    "ARCore 6DoF (smoothing relocalization)"
-                filtered.source == TrackingSource.ARCORE_TRACKING -> "ARCore 6DoF + Sky Dome"
-                filtered.source == TrackingSource.ARCORE_IMU_FALLBACK ->
-                    "ARCore paused; IMU gyro carry-through"
-                else -> "3DoF Gyro Active"
-            }
+            buildFrameStatusDetail(
+                filtered = filtered,
+                recordingActive = recordingActive,
+                recordingName = activeRecordingName,
+                isReplaying = isReplaying,
+                playbackLabel = activePlaybackLabel,
+                playbackFinished = playbackFinished,
+            )
 
         _state.value =
             _state.value.copy(
@@ -538,7 +540,7 @@ class ArCoreHybridController(
                 yawDegrees = yawPitch.yawDegrees,
                 pitchDegrees = yawPitch.pitchDegrees,
                 isRecording = recordingActive,
-                isReplaying = activePlaybackUri != null,
+                isReplaying = isReplaying,
                 statusDetail = detail,
             )
     }
@@ -567,3 +569,23 @@ class ArCoreHybridController(
         private const val DEFAULT_FRAME_DT_SECONDS = 1f / 30f
     }
 }
+
+private fun buildFrameStatusDetail(
+    filtered: FilteredPose,
+    recordingActive: Boolean,
+    recordingName: String?,
+    isReplaying: Boolean,
+    playbackLabel: String?,
+    playbackFinished: Boolean,
+): String =
+    when {
+        playbackFinished -> "Replay finished (${playbackLabel ?: "dataset"})"
+        recordingActive -> "Recording ${recordingName ?: "dataset"}"
+        isReplaying -> "Replaying ${playbackLabel ?: "dataset"}"
+        filtered.source == TrackingSource.ARCORE_TRACKING && filtered.wasSlerpBlended ->
+            "ARCore 6DoF (smoothing relocalization)"
+        filtered.source == TrackingSource.ARCORE_TRACKING -> "ARCore 6DoF + Sky Dome"
+        filtered.source == TrackingSource.ARCORE_IMU_FALLBACK ->
+            "ARCore paused; IMU gyro carry-through"
+        else -> "3DoF Gyro Active"
+    }
