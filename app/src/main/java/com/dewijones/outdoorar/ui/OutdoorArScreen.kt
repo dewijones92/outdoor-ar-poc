@@ -3,7 +3,10 @@ package com.dewijones.outdoorar.ui
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.hardware.display.DisplayManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.Surface
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -141,6 +144,9 @@ private fun OutdoorArViewport() {
                     )
                 },
                 displayRotationProvider = { currentSurfaceRotation(context) },
+                onDisplayRotationChanged = { rotation ->
+                    rotationTracker.updateDisplayRotation(rotation)
+                },
             )
         }
 
@@ -188,6 +194,24 @@ private fun OutdoorArViewport() {
             lifecycleOwner.lifecycle.removeObserver(observer)
             arCoreController.close()
             rotationTracker.stop()
+        }
+    }
+
+    DisposableEffect(context, rotationTracker) {
+        val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+        val listener =
+            object : DisplayManager.DisplayListener {
+                override fun onDisplayAdded(displayId: Int) = Unit
+
+                override fun onDisplayRemoved(displayId: Int) = Unit
+
+                override fun onDisplayChanged(displayId: Int) {
+                    rotationTracker.updateDisplayRotation(currentSurfaceRotation(context))
+                }
+            }
+        displayManager?.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
+        onDispose {
+            displayManager?.unregisterDisplayListener(listener)
         }
     }
 
