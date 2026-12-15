@@ -23,6 +23,7 @@ import com.dewijones.outdoorar.ar.math.UnitQuaternion
 import com.dewijones.outdoorar.ar.math.Vec3
 import com.dewijones.outdoorar.ar.sensor.GameRotationTracker
 import com.google.ar.core.ArCoreApk
+import com.google.ar.core.Camera
 import com.google.ar.core.Config
 import com.google.ar.core.DepthPoint
 import com.google.ar.core.Frame
@@ -96,6 +97,9 @@ class ArCoreHybridController(
 
     @Volatile
     private var captureStartTimestampNanos: Long = 0L
+
+    @Volatile
+    private var lastRecordedArCoreTimestampNanos: Long = 0L
 
     @Volatile
     private var lastDisplayRotation: DisplayRotation = DisplayRotation.ROTATION_0
@@ -380,6 +384,8 @@ class ArCoreHybridController(
         isResumed = false
         configuredTextureId = 0
         lastFrameTimestampNanos = 0L
+        captureStartTimestampNanos = 0L
+        lastRecordedArCoreTimestampNanos = 0L
         pendingFirstRay = null
         runCatching { session?.pause() }
         runCatching { session?.close() }
@@ -442,59 +448,38 @@ class ArCoreHybridController(
         val recordingActive = activeSession.recordingStatus == RecordingStatus.OK
         val playbackFinished = isReplaying && activeSession.playbackStatus == PlaybackStatus.FINISHED
 
-        val trackingInput: TrackingInput =
-            when {
-                isReplaying && camera.trackingState == TrackingState.TRACKING -> {
-                    val pose = camera.displayOrientedPose
-                    TrackingInput.ReplayFrameTracking(
-                        recordedPosition = Vec3(pose.tx(), pose.ty(), pose.tz()),
-                        recordedOrientation =
-                            DisplayAlignedRotation(
-                                UnitQuaternion.fromNormalizedOrIdentity(pose.qx(), pose.qy(), pose.qz(), pose.qw()),
-                            ),
-                        yawNudge = nudge,
-                    )
-                }
-                isReplaying -> TrackingInput.ReplayFramePaused(yawNudge = nudge)
-                camera.trackingState == TrackingState.TRACKING -> {
-                    val pose = camera.displayOrientedPose
-                    TrackingInput.ArCoreLiveTracking(
-                        arCorePosition = Vec3(pose.tx(), pose.ty(), pose.tz()),
-                        arCoreOrientation =
-                            DisplayAlignedRotation(
-                                UnitQuaternion.fromNormalizedOrIdentity(pose.qx(), pose.qy(), pose.qz(), pose.qw()),
-                            ),
-                        liveImuOrientation = imuSample.rawAlignedOrientation,
-                        deltaTime = dt,
-                        yawNudge = nudge,
-                    )
-                }
-                else ->
-                    TrackingInput.ArCoreLivePaused(
-                        liveImuOrientation = imuSample.rawAlignedOrientation,
-                        yawNudge = nudge,
-                    )
-            }
+        val trackingInput =
+            buildArCoreTrackingInput(
+                camera = camera,
+                imuOrientation = imuSample.rawAlignedOrientation,
+                dt = dt,
+                yawNudge = nudge,
+                isReplaying = isReplaying,
+            )
 
         val filtered = poseFilter.step(trackingInput)
         val yawPitch = RotationMath.extractYawPitch(filtered.orientation)
 
         val recorder = telemetryRecorder
         if (recorder != null && recorder.isRecording()) {
-            if (captureStartTimestampNanos == 0L || nowNanos < captureStartTimestampNanos) {
-                captureStartTimestampNanos = nowNanos
+            if (nowNanos != lastRecordedArCoreTimestampNanos) {
+                if (captureStartTimestampNanos == 0L || nowNanos < captureStartTimestampNanos) {
+                    captureStartTimestampNanos = nowNanos
+                }
+                recordArCoreTelemetrySample(
+                    recorder = recorder,
+                    trackingInput = trackingInput,
+                    filtered = filtered,
+                    nowNanos = nowNanos,
+                    captureStartNanos = captureStartTimestampNanos,
+                    dt = dt,
+                    displayRotation = lastDisplayRotation,
+                )
+                lastRecordedArCoreTimestampNanos = nowNanos
             }
-            recordArCoreTelemetrySample(
-                recorder = recorder,
-                trackingInput = trackingInput,
-                filtered = filtered,
-                nowNanos = nowNanos,
-                captureStartNanos = captureStartTimestampNanos,
-                dt = dt,
-                displayRotation = lastDisplayRotation,
-            )
         } else {
             captureStartTimestampNanos = 0L
+            lastRecordedArCoreTimestampNanos = 0L
         }
 
         val detail =
@@ -659,3 +644,43 @@ private data class TelemetryFrameMeta(
     val rawAr: DisplayAlignedRotation,
     val yawNudge: Degrees,
 )
+
+private fun buildArCoreTrackingInput(
+    camera: Camera,
+    imuOrientation: DisplayAlignedRotation,
+    dt: Seconds,
+    yawNudge: Degrees,
+    isReplaying: Boolean,
+): TrackingInput =
+    when {
+        isReplaying && camera.trackingState == TrackingState.TRACKING -> {
+            val pose = camera.displayOrientedPose
+            TrackingInput.ReplayFrameTracking(
+                recordedPosition = Vec3(pose.tx(), pose.ty(), pose.tz()),
+                recordedOrientation =
+                    DisplayAlignedRotation(
+                        UnitQuaternion.fromNormalizedOrIdentity(pose.qx(), pose.qy(), pose.qz(), pose.qw()),
+                    ),
+                yawNudge = yawNudge,
+            )
+        }
+        isReplaying -> TrackingInput.ReplayFramePaused(yawNudge = yawNudge)
+        camera.trackingState == TrackingState.TRACKING -> {
+            val pose = camera.displayOrientedPose
+            TrackingInput.ArCoreLiveTracking(
+                arCorePosition = Vec3(pose.tx(), pose.ty(), pose.tz()),
+                arCoreOrientation =
+                    DisplayAlignedRotation(
+                        UnitQuaternion.fromNormalizedOrIdentity(pose.qx(), pose.qy(), pose.qz(), pose.qw()),
+                    ),
+                liveImuOrientation = imuOrientation,
+                deltaTime = dt,
+                yawNudge = yawNudge,
+            )
+        }
+        else ->
+            TrackingInput.ArCoreLivePaused(
+                liveImuOrientation = imuOrientation,
+                yawNudge = yawNudge,
+            )
+    }

@@ -33,6 +33,10 @@ class TelemetryRecorder(
     fun record(sample: CaptureFrameSample) =
         synchronized(lock) {
             if (!recording) return
+            // Skip duplicate camera timestamps emitted when a 60Hz GL render loop polls a 30Hz ARCore feed.
+            if (sample.timestampNanos > 0L && samples.lastOrNull()?.timestampNanos == sample.timestampNanos) {
+                return
+            }
             if (samples.size >= maxSamples) {
                 samples.removeFirst()
             }
