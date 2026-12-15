@@ -5,7 +5,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.atan2
 
 class SensorTraceReplayTest {
     private data class ReplayMetrics(
@@ -16,6 +19,23 @@ class SensorTraceReplayTest {
         val maxPausedStep: Degrees,
         val recoveryFirstStep: Degrees,
         val finalError: Degrees,
+    )
+
+    private data class ExportedReplayPose(
+        val frame: Int,
+        val timestampNs: Long,
+        val timeSec: Float,
+        val yawDeg: Float,
+        val pitchDeg: Float,
+        val rollDeg: Float,
+        val qx: Float,
+        val qy: Float,
+        val qz: Float,
+        val qw: Float,
+        val arYawDeg: Float,
+        val arPitchDeg: Float,
+        val imuYawDeg: Float,
+        val wasSlerpBlended: Boolean,
     )
 
     @Test
@@ -60,13 +80,15 @@ class SensorTraceReplayTest {
     }
 
     @Test
-    fun realPixel7FieldCaptureTraceHasZeroFalseSlerpAndBoundedSteps() {
-        val document = loadTraceDocument(REAL_PIXEL7_FIXTURE_PATH)
+    fun realPixel7Full63sCaptureHasZeroFalseSlerpAndExportsFilteredPoses() {
+        val document = loadTraceDocument(REAL_PIXEL7_FULL_FIXTURE_PATH)
         val frames = document.frames
-        assertTrue("Expected >= 450 real Pixel 7 frames, got ${frames.size}", frames.size >= 450)
+        assertEquals(1865, frames.size)
         assertEquals("Relative fixture timestamps must start at 0", 0L, frames.first().timestampNs)
+        assertTrue("Expected full ~63.5s duration", frames.last().timeSec > 60f)
 
         val filter = AntiJumpPoseFilter()
+        val exported = ArrayList<ExportedReplayPose>(frames.size)
         var previousOrientation: DisplayAlignedRotation? = null
         var previousTimestampNs = -1L
         var blendCount = 0
@@ -94,17 +116,40 @@ class SensorTraceReplayTest {
                 if (step > maxStep) maxStep = step
             }
             previousOrientation = filtered.orientation
+
+            val yawPitch = RotationMath.extractYawPitch(filtered.orientation)
+            exported.add(
+                ExportedReplayPose(
+                    frame = sample.frame,
+                    timestampNs = sample.timestampNs,
+                    timeSec = sample.timeSec,
+                    yawDeg = yawPitch.yaw.value,
+                    pitchDeg = yawPitch.pitch.value,
+                    rollDeg = extractRollDegrees(q),
+                    qx = q.x,
+                    qy = q.y,
+                    qz = q.z,
+                    qw = q.w,
+                    arYawDeg = sample.arYaw.value,
+                    arPitchDeg = sample.arPitch.value,
+                    imuYawDeg = sample.imuYaw.value,
+                    wasSlerpBlended = filtered.wasSlerpBlended,
+                ),
+            )
         }
 
         assertEquals(
-            "Real Pixel 7 smooth outdoor motion must trigger zero false slerp blends",
+            "Real Pixel 7 smooth 63.5s outdoor capture must trigger zero false slerp blends",
             0,
             blendCount,
         )
         assertTrue(
-            "Max single-frame angular step on real Pixel 7 turn must stay bounded (< 8.0 deg), got ${maxStep.value}",
+            "Max single-frame angular step on real Pixel 7 turns must stay bounded (< 8.0 deg), got ${maxStep.value}",
             maxStep < Degrees(8.0f),
         )
+
+        val reportFile = writeFilteredReplayExport(exported, document.fps, maxStep.value, blendCount)
+        assertTrue("Filtered Kotlin replay export must be written", reportFile.isFile && reportFile.length() > 10_000L)
     }
 
     private fun replayGardenTrace(frames: List<SensorTraceFrame>): ReplayMetrics {
@@ -168,12 +213,64 @@ class SensorTraceReplayTest {
     private fun loadTraceDocument(path: String): SensorTraceDocument {
         val stream = javaClass.classLoader?.getResourceAsStream(path)
         assertNotNull("Missing regression trace fixture $path", stream)
-        val jsonText = stream!!.bufferedReader().use { it.readText() }
-        return SensorTraceCodec.parseJson(jsonText)
+        return SensorTraceCodec.parseStream(stream!!, gzipped = path.endsWith(".gz"))
+    }
+
+    private fun extractRollDegrees(q: UnitQuaternion): Float {
+        val up = q.rotate(UnitVec3.UNIT_Y)
+        val right = q.rotate(UnitVec3.UNIT_X)
+        return Radians(atan2(right.y, up.y)).toDegrees().value
+    }
+
+    private fun writeFilteredReplayExport(
+        poses: List<ExportedReplayPose>,
+        fps: Int,
+        maxStepDeg: Float,
+        slerpBlendCount: Int,
+    ): File {
+        val cwd = File(System.getProperty("user.dir") ?: ".")
+        val reportsDir =
+            if (File(cwd, "build.gradle.kts").isFile && cwd.name == "app") {
+                File(cwd, "build/reports/ar-replay")
+            } else {
+                File(cwd, "app/build/reports/ar-replay")
+            }
+        reportsDir.mkdirs()
+        val outFile = File(reportsDir, "pixel7_garden_63s_filtered.json")
+        val sb = StringBuilder(poses.size * 220 + 256)
+        sb.append("{\n")
+        sb.append("  \"datasetId\": \"pixel7_garden_63s\",\n")
+        sb.append("  \"fps\": ").append(fps).append(",\n")
+        sb.append("  \"frameCount\": ").append(poses.size).append(",\n")
+        sb.append("  \"slerpBlendCount\": ").append(slerpBlendCount).append(",\n")
+        sb.append("  \"maxStepDeg\": ").append(String.format(Locale.US, "%.4f", maxStepDeg)).append(",\n")
+        sb.append("  \"frames\": [\n")
+        poses.forEachIndexed { idx, p ->
+            sb.append("    {\"frame\":").append(p.frame)
+                .append(",\"timestampNs\":").append(p.timestampNs)
+                .append(",\"timeSec\":").append(String.format(Locale.US, "%.5f", p.timeSec))
+                .append(",\"yawDeg\":").append(String.format(Locale.US, "%.4f", p.yawDeg))
+                .append(",\"pitchDeg\":").append(String.format(Locale.US, "%.4f", p.pitchDeg))
+                .append(",\"rollDeg\":").append(String.format(Locale.US, "%.4f", p.rollDeg))
+                .append(",\"qx\":").append(String.format(Locale.US, "%.6f", p.qx))
+                .append(",\"qy\":").append(String.format(Locale.US, "%.6f", p.qy))
+                .append(",\"qz\":").append(String.format(Locale.US, "%.6f", p.qz))
+                .append(",\"qw\":").append(String.format(Locale.US, "%.6f", p.qw))
+                .append(",\"arYawDeg\":").append(String.format(Locale.US, "%.4f", p.arYawDeg))
+                .append(",\"arPitchDeg\":").append(String.format(Locale.US, "%.4f", p.arPitchDeg))
+                .append(",\"imuYawDeg\":").append(String.format(Locale.US, "%.4f", p.imuYawDeg))
+                .append(",\"wasSlerpBlended\":").append(p.wasSlerpBlended)
+                .append('}')
+            if (idx < poses.lastIndex) sb.append(',')
+            sb.append('\n')
+        }
+        sb.append("  ]\n}\n")
+        outFile.writeText(sb.toString(), Charsets.UTF_8)
+        return outFile
     }
 
     companion object {
         private const val FIXTURE_PATH = "traces/garden_walk_regression_trace.json"
-        private const val REAL_PIXEL7_FIXTURE_PATH = "traces/pixel7_real_field_capture_trace.json"
+        private const val REAL_PIXEL7_FULL_FIXTURE_PATH = "traces/pixel7_garden_63s_trace.json.gz"
     }
 }
