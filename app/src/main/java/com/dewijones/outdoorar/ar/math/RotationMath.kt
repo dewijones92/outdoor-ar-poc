@@ -1,92 +1,60 @@
 package com.dewijones.outdoorar.ar.math
 
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.acos
 import kotlin.math.asin
 import kotlin.math.atan2
-import kotlin.math.max
-import kotlin.math.sqrt
 
 data class YawPitch(
-    val yawDegrees: Float,
-    val pitchDegrees: Float,
+    val yaw: Degrees,
+    val pitch: Degrees,
 )
 
 object RotationMath {
-    private const val DEG_TO_RAD = (PI / 180.0).toFloat()
-    private const val RAD_TO_DEG = (180.0 / PI).toFloat()
-
     // Maps Android sensor world (East +X, North +Y, Up +Z) into OpenGL world (Right +X, Up +Y, Forward -Z).
     private val ANDROID_WORLD_TO_OPENGL_WORLD =
-        Quaternion.fromAxisAngle(
-            axis = Vec3.UNIT_X,
-            angleRadians = (-90f) * DEG_TO_RAD,
+        UnitQuaternion.fromAxisAngle(
+            axis = UnitVec3.UNIT_X,
+            angle = Degrees(-90f).toRadians(),
         )
 
-    fun normalizeQuaternion(q: Quaternion): Quaternion = q.normalized()
-
-    fun multiplyQuaternions(
-        a: Quaternion,
-        b: Quaternion,
-    ): Quaternion = (a * b).normalized()
-
-    fun slerpQuaternion(
-        from: Quaternion,
-        to: Quaternion,
-        fraction: Float,
-    ): Quaternion = from.slerp(to, fraction)
-
-    fun rotationVectorToQuaternion(
-        rx: Float,
-        ry: Float,
-        rz: Float,
-        rw: Float? = null,
-    ): Quaternion {
-        val w = rw ?: sqrt(max(0f, 1f - rx * rx - ry * ry - rz * rz))
-        return Quaternion(rx, ry, rz, w).normalized()
-    }
-
-    fun androidRotationVectorToOpenGlWorld(
-        sensorQuaternion: Quaternion,
-        displayRotationDegrees: Int,
-        yawNudgeDegrees: Float = 0f,
-    ): Quaternion {
-        val screenRemapped = remapDisplayRotation(sensorQuaternion, displayRotationDegrees)
-        val openGlWorld = ANDROID_WORLD_TO_OPENGL_WORLD * screenRemapped
-        return applyYawNudge(openGlWorld, yawNudgeDegrees)
+    fun toDisplayAligned(
+        sensorRotation: SensorWorldRotation,
+        displayRotation: DisplayRotation,
+        yawNudge: Degrees = Degrees.ZERO,
+    ): DisplayAlignedRotation {
+        val screenRemapped = remapDisplayRotation(sensorRotation.quaternion, displayRotation)
+        val openGlWorld = DisplayAlignedRotation(ANDROID_WORLD_TO_OPENGL_WORLD * screenRemapped)
+        return applyYawNudge(openGlWorld, yawNudge)
     }
 
     fun remapDisplayRotation(
-        sensorQuaternion: Quaternion,
-        displayRotationDegrees: Int,
-    ): Quaternion {
-        val normalizedDegrees = ((displayRotationDegrees % 360) + 360) % 360
-        if (normalizedDegrees == 0) return sensorQuaternion.normalized()
-        // Post-multiply by the inverse screen-to-device Z rotation so camera -Z stays upright in any orientation.
+        sensorQuaternion: UnitQuaternion,
+        displayRotation: DisplayRotation,
+    ): UnitQuaternion {
+        if (displayRotation == DisplayRotation.ROTATION_0) return sensorQuaternion
+        // Post-multiply by inverse screen-to-device Z rotation so camera -Z stays upright in any orientation.
         val screenCorrection =
-            Quaternion.fromAxisAngle(
-                axis = Vec3.UNIT_Z,
-                angleRadians = (-normalizedDegrees.toFloat()) * DEG_TO_RAD,
+            UnitQuaternion.fromAxisAngle(
+                axis = UnitVec3.UNIT_Z,
+                angle = (-displayRotation.degrees).toRadians(),
             )
-        return (sensorQuaternion * screenCorrection).normalized()
+        return sensorQuaternion * screenCorrection
     }
 
     fun applyYawNudge(
-        worldFromCamera: Quaternion,
-        yawOffsetDegrees: Float,
-    ): Quaternion {
-        if (yawOffsetDegrees == 0f) return worldFromCamera.normalized()
+        orientation: DisplayAlignedRotation,
+        yawOffset: Degrees,
+    ): DisplayAlignedRotation {
+        if (yawOffset == Degrees.ZERO) return orientation
         val yawRotation =
-            Quaternion.fromAxisAngle(
-                axis = Vec3.UNIT_Y,
-                angleRadians = (-yawOffsetDegrees) * DEG_TO_RAD,
+            UnitQuaternion.fromAxisAngle(
+                axis = UnitVec3.UNIT_Y,
+                angle = (-yawOffset).toRadians(),
             )
-        return (yawRotation * worldFromCamera).normalized()
+        return DisplayAlignedRotation(yawRotation * orientation.quaternion)
     }
 
-    fun quaternionToOpenGlViewMatrix(worldFromCamera: Quaternion): FloatArray {
-        val q = worldFromCamera.normalized().conjugate()
+    fun toOpenGlViewMatrix(orientation: DisplayAlignedRotation): FloatArray {
+        val q = orientation.quaternion.conjugate()
         val xx = q.x * q.x
         val yy = q.y * q.y
         val zz = q.z * q.z
@@ -118,29 +86,13 @@ object RotationMath {
         )
     }
 
-    fun extractYawPitchDegrees(worldFromCamera: Quaternion): YawPitch {
-        val forward = worldFromCamera.normalized().rotate(Vec3(0f, 0f, -1f))
-        val yawRad = atan2(forward.x, -forward.z)
-        val pitchRad = asin(forward.y.coerceIn(-1f, 1f))
+    fun extractYawPitch(orientation: DisplayAlignedRotation): YawPitch {
+        val forward = orientation.quaternion.rotate(UnitVec3.FORWARD_NEG_Z)
+        val yawRad = Radians(atan2(forward.x, -forward.z))
+        val pitchRad = Radians(asin(forward.y.coerceIn(-1f, 1f)))
         return YawPitch(
-            yawDegrees = normalizeSignedAngleDegrees(yawRad * RAD_TO_DEG),
-            pitchDegrees = pitchRad * RAD_TO_DEG,
+            yaw = yawRad.toDegrees().normalizedSigned(),
+            pitch = pitchRad.toDegrees(),
         )
-    }
-
-    fun angularDistanceDegrees(
-        a: Quaternion,
-        b: Quaternion,
-    ): Float {
-        val dot = abs(a.normalized().dot(b.normalized())).coerceIn(0f, 1f)
-        return 2f * acos(dot) * RAD_TO_DEG
-    }
-
-    fun normalizeSignedAngleDegrees(angleDegrees: Float): Float {
-        var normalized = ((angleDegrees + 180f) % 360f + 360f) % 360f - 180f
-        if (normalized == -180f) {
-            normalized = 180f
-        }
-        return normalized
     }
 }
