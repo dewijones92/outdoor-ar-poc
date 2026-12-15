@@ -1,6 +1,7 @@
 package com.dewijones.outdoorar.ar.state
 
 import com.dewijones.outdoorar.ar.capture.TelemetrySummary
+import com.dewijones.outdoorar.ar.geo.SurveyOutcome
 import com.dewijones.outdoorar.ar.math.Degrees
 import com.dewijones.outdoorar.ar.math.Opacity
 import com.dewijones.outdoorar.ar.scene.ArScene
@@ -15,6 +16,8 @@ sealed interface ArEngineAction {
     sealed interface Capture : ArEngineAction
 
     sealed interface Scene : ArEngineAction
+
+    sealed interface Placement : ArEngineAction
 
     sealed interface Ui : ArEngineAction
 
@@ -102,6 +105,10 @@ sealed interface ArEngineAction {
         val scene: ArScene,
     ) : Scene
 
+    data class SceneCreated(
+        val scene: ArScene,
+    ) : Scene
+
     data object CloseScene : Scene
 
     data class SelectObject(
@@ -136,6 +143,22 @@ sealed interface ArEngineAction {
         val updatedAtEpochMs: Long = System.currentTimeMillis(),
     ) : Scene
 
+    data object LocateScene : Placement
+
+    data object SaveSceneSpot : Placement
+
+    data class MoveScene(
+        val direction: SceneMoveDirection,
+        val cameraFacing: Degrees,
+    ) : Placement
+
+    data class SurveyFinished(
+        val surveyId: Int,
+        val outcome: SurveyOutcome,
+        val yawNudge: Degrees,
+        val updatedAtEpochMs: Long = System.currentTimeMillis(),
+    ) : Placement
+
     data class SetOpacity(
         val opacity: Opacity,
     ) : Ui
@@ -156,14 +179,18 @@ object ArEngineReducer {
     fun reduce(
         state: ArEngineState,
         action: ArEngineAction,
-    ): ArEngineState =
-        when (action) {
-            is ArEngineAction.Session -> reduceSession(state, action)
-            is ArEngineAction.Recording -> reduceRecording(state, action)
-            is ArEngineAction.Capture -> reduceCapture(state, action)
-            is ArEngineAction.Scene -> SceneStateReducer.reduce(state, action)
-            is ArEngineAction.Ui -> reduceUi(state, action)
-        }
+    ): ArEngineState {
+        val next =
+            when (action) {
+                is ArEngineAction.Session -> reduceSession(state, action)
+                is ArEngineAction.Recording -> reduceRecording(state, action)
+                is ArEngineAction.Capture -> reduceCapture(state, action)
+                is ArEngineAction.Scene -> SceneStateReducer.reduce(state, action)
+                is ArEngineAction.Placement -> ScenePlacementReducer.reduce(state, action)
+                is ArEngineAction.Ui -> reduceUi(state, action)
+            }
+        return ScenePlacementReducer.followWorld(previous = state, next = next)
+    }
 
     private fun reduceSession(
         state: ArEngineState,

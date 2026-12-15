@@ -1,5 +1,9 @@
 package com.dewijones.outdoorar.ar.math
 
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.sign
+
 data class ViewportPoint(
     val xPx: Float,
     val yPx: Float,
@@ -37,6 +41,17 @@ class ViewportCamera(
         )
     }
 
+    fun groundFacing(): Degrees {
+        val forward = rotateToWorld(worldView, Vec3(0f, 0f, -1f))
+        val ahead =
+            if (abs(forward.y) < STEEP_PITCH_SINE) {
+                forward
+            } else {
+                rotateToWorld(worldView, Vec3(0f, 1f, 0f)) * -sign(forward.y)
+            }
+        return Radians(atan2(ahead.x, -ahead.z)).toDegrees()
+    }
+
     private fun unproject(point: ViewportPoint): Vec3 {
         val ndcX = 2f * point.xPx / point.widthPx - 1f
         val ndcY = 1f - 2f * point.yPx / point.heightPx
@@ -61,5 +76,6 @@ class ViewportCamera(
 
     private companion object {
         const val MATRIX_SIZE = 16
+        const val STEEP_PITCH_SINE = 0.95f
     }
 }

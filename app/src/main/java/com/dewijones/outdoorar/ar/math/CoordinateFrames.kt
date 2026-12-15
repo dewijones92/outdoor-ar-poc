@@ -22,3 +22,9 @@ value class DisplayAlignedRotation(val quaternion: UnitQuaternion) {
         val IDENTITY = DisplayAlignedRotation(UnitQuaternion.IDENTITY)
     }
 }
+
+data class TrackedPose(
+    val orientation: DisplayAlignedRotation,
+    val position: Vec3,
+    val sensorTimestampNanos: Long? = null,
+)

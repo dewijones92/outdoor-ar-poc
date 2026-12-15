@@ -2,6 +2,7 @@ package com.dewijones.outdoorar.ar.scene
 
 import com.dewijones.outdoorar.ar.math.CameraRay
 import com.dewijones.outdoorar.ar.math.Degrees
+import com.dewijones.outdoorar.ar.math.Meters
 import com.dewijones.outdoorar.ar.math.TestViewport
 import com.dewijones.outdoorar.ar.math.UnitVec3
 import com.dewijones.outdoorar.ar.math.Vec3
@@ -50,9 +51,26 @@ class SceneRayPickerTest {
             SceneRayPicker.pickObject(
                 rays = eastRays,
                 objects = listOf(objectNorth),
-                calibrationHeading = Degrees(90f),
+                transform = SceneTransform(heading = Degrees(90f)),
             )
         assertEquals(PlacedObjectId("north"), hit)
+    }
+
+    @Test
+    fun picksAShiftedObjectWhereItIsDrawnAndNotWhereItIsSaved() {
+        val cube =
+            PlacedObject(
+                id = PlacedObjectId("cube"),
+                assetId = AssetId.METER_CUBE,
+                position = SceneOffsetMeters(0f, 0f, -4f),
+            )
+        val transform = SceneTransform(heading = Degrees(90f), shiftX = Meters(2f), shiftZ = Meters(-10f))
+
+        val drawnRays = sharedRay(Vec3(6f, 0.5f, 0f), UnitVec3.FORWARD_NEG_Z)
+        assertEquals(cube.id, SceneRayPicker.pickObject(drawnRays, listOf(cube), transform))
+
+        val savedRays = sharedRay(Vec3(0f, 0.5f, 0f), UnitVec3.FORWARD_NEG_Z)
+        assertNull(SceneRayPicker.pickObject(savedRays, listOf(cube), transform))
     }
 
     @Test
@@ -78,16 +96,16 @@ class SceneRayPickerTest {
                 orientation = ViewportFixture.orientation(yaw = Degrees(40f), pitch = Degrees(-20f)),
                 projection = ViewportFixture.projection(offCentreX = 0.08f, offCentreY = -0.05f),
             )
-        val heading = Degrees(30f)
+        val transform = SceneTransform(heading = Degrees(30f), shiftX = Meters(4f), shiftZ = Meters(-7f))
 
         for ((xPx, yPx) in listOf(250f to 1300f, 540f to 1300f, 900f to 1700f)) {
             val placed =
                 SceneRayPicker.computePlacementPosition(
                     rays = viewport.raysAt(xPx, yPx),
                     anchorKind = AnchorKind.GROUND_6DOF,
-                    calibrationHeading = heading,
+                    transform = transform,
                 )
-            val reprojected = viewport.projectWorld(SceneRayPicker.sceneLocalToWorld(placed, heading))
+            val reprojected = viewport.projectWorld(transform.toWorld(placed, AnchorKind.GROUND_6DOF))
             assertEquals(xPx, reprojected.xPx, 1f)
             assertEquals(yPx, reprojected.yPx, 1f)
             assertEquals(0.2f, placed.y, 1e-3f)
@@ -145,18 +163,24 @@ class SceneRayPickerTest {
                 position = Vec3(6f, 1.5f, -9f),
                 orientation = ViewportFixture.orientation(yaw = Degrees(-25f), pitch = Degrees(15f)),
             )
-        val heading = Degrees(50f)
+        val transform =
+            SceneTransform(
+                heading = Degrees(50f),
+                shiftX = Meters(40f),
+                shiftZ = Meters(12f),
+                skyTurn = Degrees(20f),
+            )
         val touch = ViewportFixture.touch(300f, 700f)
         val rays = viewport.raysAt(touch)
-        val placed = SceneRayPicker.computePlacementPosition(rays, AnchorKind.SKY_DOME_3DOF, heading)
+        val placed = SceneRayPicker.computePlacementPosition(rays, AnchorKind.SKY_DOME_3DOF, transform)
         val bird = PlacedObject(id = PlacedObjectId("bird"), assetId = AssetId.BIRD, position = placed)
 
         assertEquals(12f, placed.toVec3().length(), 1e-3f)
-        val drawnAt = viewport.projectSky(SceneRayPicker.sceneLocalToWorld(placed, heading))
+        val drawnAt = viewport.projectSky(transform.toWorld(placed, AnchorKind.SKY_DOME_3DOF))
         assertEquals(touch.xPx, drawnAt.xPx, 1f)
         assertEquals(touch.yPx, drawnAt.yPx, 1f)
-        assertEquals(bird.id, SceneRayPicker.pickObject(rays, listOf(bird), heading))
-        assertNull(SceneRayPicker.pickObject(viewport.raysAt(900f, 1800f), listOf(bird), heading))
+        assertEquals(bird.id, SceneRayPicker.pickObject(rays, listOf(bird), transform))
+        assertNull(SceneRayPicker.pickObject(viewport.raysAt(900f, 1800f), listOf(bird), transform))
     }
 
     private fun sharedRay(

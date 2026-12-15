@@ -15,6 +15,7 @@ import com.dewijones.outdoorar.ar.math.Meters
 import com.dewijones.outdoorar.ar.math.PositiveMeters
 import com.dewijones.outdoorar.ar.math.RotationMath
 import com.dewijones.outdoorar.ar.math.Seconds
+import com.dewijones.outdoorar.ar.math.TrackedPose
 import com.dewijones.outdoorar.ar.math.TrackingInput
 import com.dewijones.outdoorar.ar.math.TrackingSource
 import com.dewijones.outdoorar.ar.math.TriangulationResult
@@ -72,6 +73,7 @@ data class HybridTrackingTelemetry(
     val depthApiSupported: Boolean = false,
     val playbackFinishedLabel: String? = null,
     val statusDetail: String = "3DoF Gyro Active",
+    val livePose: TrackedPose? = null,
 )
 
 class ArCoreHybridController(
@@ -222,6 +224,7 @@ class ArCoreHybridController(
             stopRecordingLocked()
             isResumed = false
             configuredTextureId = 0
+            _telemetry.value = _telemetry.value.copy(livePose = null)
             runCatching { session?.pause() }
         }
 
@@ -387,6 +390,7 @@ class ArCoreHybridController(
         captureStartTimestampNanos = 0L
         lastRecordedArCoreTimestampNanos = 0L
         pendingFirstRay = null
+        _telemetry.value = _telemetry.value.copy(livePose = null)
         runCatching { session?.pause() }
         runCatching { session?.close() }
         session = null
@@ -501,6 +505,7 @@ class ArCoreHybridController(
                 pitch = yawPitch.pitch,
                 playbackFinishedLabel = if (playbackFinished) activePlaybackLabel ?: "dataset" else null,
                 statusDetail = detail,
+                livePose = livePoseFrom(trackingInput),
             )
     }
 
@@ -521,6 +526,7 @@ class ArCoreHybridController(
                 orientation = filtered.orientation,
                 yaw = yawPitch.yaw,
                 pitch = yawPitch.pitch,
+                livePose = null,
             )
     }
 
@@ -536,6 +542,20 @@ private fun unavailableReason(availability: ArCoreAvailabilityState): String =
         ArCoreAvailabilityState.NEEDS_INSTALL -> "ARCore update required; IMU fallback active"
         ArCoreAvailabilityState.UNSUPPORTED -> "ARCore unsupported; IMU fallback active"
         else -> "ARCore unavailable; IMU fallback active"
+    }
+
+private fun livePoseFrom(trackingInput: TrackingInput): TrackedPose? =
+    when (trackingInput) {
+        is TrackingInput.ArCoreLiveTracking ->
+            TrackedPose(
+                orientation = trackingInput.arCoreOrientation,
+                position = trackingInput.arCorePosition,
+            )
+        is TrackingInput.Gyro3Dof,
+        is TrackingInput.ArCoreLivePaused,
+        is TrackingInput.ReplayFrameTracking,
+        is TrackingInput.ReplayFramePaused,
+        -> null
     }
 
 private fun buildFrameStatusDetail(

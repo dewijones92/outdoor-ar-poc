@@ -76,6 +76,20 @@ class ViewportCameraTest {
         assertNull(camera.raysThrough(ViewportFixture.touch(250f, 900f)))
     }
 
+    @Test
+    fun groundFacingIsTheAzimuthAheadEvenWhenLookingStraightDownOrUp() {
+        for (pitch in listOf(-89.9f, -80f, -20f, 0f, 45f, 89.9f)) {
+            val tilted = ViewportFixture.orientation(yaw = Degrees(40f), pitch = Degrees(pitch))
+            val camera =
+                ViewportCamera(
+                    projection = ViewportFixture.projection(),
+                    worldView = ViewportFixture.view(tilted, position),
+                    skyView = ViewportFixture.view(tilted),
+                )
+            assertEquals("pitch $pitch", 40f, camera.groundFacing().value, 0.1f)
+        }
+    }
+
     private fun assertVecEquals(
         expected: Vec3,
         actual: Vec3,

@@ -272,7 +272,7 @@ class TransparentSphereRenderer(
         // Matches Pixel 7 rear main camera vertical FOV (~66 deg in portrait).
         private const val VERTICAL_FOV_DEGREES = 66f
         private const val NEAR_CLIP = 0.1f
-        private const val FAR_CLIP = 20f
+        private const val FAR_CLIP = 150f
 
         fun configureTranslucentSurface(
             glSurfaceView: GLSurfaceView,
