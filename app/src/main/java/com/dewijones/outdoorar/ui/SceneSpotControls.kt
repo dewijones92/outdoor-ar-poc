@@ -15,12 +15,6 @@ import com.dewijones.outdoorar.ar.state.ArEngineState
 import com.dewijones.outdoorar.ar.state.SceneMoveDirection
 import com.dewijones.outdoorar.ar.state.SceneTool
 
-data class SceneSpotActions(
-    val onMove: (SceneMoveDirection) -> Unit,
-    val onLocateAgain: () -> Unit,
-    val onSaveSpot: () -> Unit,
-)
-
 @Composable
 fun SceneSpotControls(
     state: ArEngineState,
