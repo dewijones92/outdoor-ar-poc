@@ -1,6 +1,8 @@
 package com.dewijones.outdoorar.ar.sphere
 
+import com.dewijones.outdoorar.ar.math.Degrees
 import com.dewijones.outdoorar.ar.math.SkyDomeMath
+import com.dewijones.outdoorar.ar.math.UnitVec3
 import com.dewijones.outdoorar.ar.math.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -13,12 +15,6 @@ import java.util.zip.InflaterInputStream
 import kotlin.math.abs
 
 class SphereAssetRegressionTest {
-    private data class LandmarkRay(
-        val name: String,
-        val azimuthDeg: Float,
-        val elevationDeg: Float,
-    )
-
     private data class RgbaPng(
         val width: Int,
         val height: Int,
@@ -31,10 +27,13 @@ class SphereAssetRegressionTest {
     }
 
     @Test
-    fun sampleGardenSpherePngIs2048x1024RgbaWithTransparentBackgroundAndOpaqueLandmarks() {
-        val image = decodeRgbaPng(locateSampleAsset())
-        assertEquals(EXPECTED_WIDTH, image.width)
-        assertEquals(EXPECTED_HEIGHT, image.height)
+    fun sampleGardenSphereMatchesCanonicalLandmarkManifestAndTransparencyInvariants() {
+        val manifest = LandmarkManifest.parseJson(locateAsset(LandmarkManifest.ASSET_PATH).readText())
+        assertEquals(4, manifest.landmarks.size)
+
+        val image = decodeRgbaPng(locateAsset("sample_garden_sphere.png"))
+        assertEquals(manifest.sphereWidth, image.width)
+        assertEquals(manifest.sphereHeight, image.height)
 
         var transparentPixels = 0
         val totalPixels = image.width * image.height
@@ -52,38 +51,30 @@ class SphereAssetRegressionTest {
         )
 
         val mesh = SphereMesh(latitudeBands = 32, longitudeBands = 64, radius = 1f)
-        val landmarks =
-            listOf(
-                LandmarkRay("Cat (Tree)", azimuthDeg = 0f, elevationDeg = 22f),
-                LandmarkRay("Dog (Fence)", azimuthDeg = 72f, elevationDeg = -15f),
-                LandmarkRay("Bird (Sky Dome)", azimuthDeg = 300f, elevationDeg = 28f),
-                LandmarkRay("Dinefwr Fort Gate", azimuthDeg = 145f, elevationDeg = 20f),
-            )
-
-        for (landmark in landmarks) {
-            val rayDir = SkyDomeMath.azimuthElevationToUnitSphere(landmark.azimuthDeg, landmark.elevationDeg)
-            val uv = SkyDomeMath.azimuthElevationToEquirectangularUv(landmark.azimuthDeg, landmark.elevationDeg)
+        for (landmark in manifest.landmarks) {
+            val rayDir = SkyDomeMath.azimuthElevationToUnitSphere(landmark.azimuth, landmark.elevation)
+            val uv = SkyDomeMath.azimuthElevationToEquirectangularUv(landmark.azimuth, landmark.elevation)
             val meshUv = nearestMeshVertexUv(mesh, rayDir)
             assertTrue(
-                "SphereMesh UV disagrees with SkyDomeMath for ${landmark.name}",
+                "SphereMesh UV disagrees with SkyDomeMath for ${landmark.label}",
                 abs(meshUv.first - uv.u) < 0.03f && abs(meshUv.second - uv.v) < 0.04f,
             )
 
             val maxAlpha = sampleNeighborhoodMaxAlpha(image, uv.u, uv.v, radiusPx = 4)
             assertTrue(
-                "Expected opaque painted pixel (alpha >= 200) for ${landmark.name}, got $maxAlpha",
+                "Expected opaque painted pixel (alpha >= 200) for ${landmark.label}, got $maxAlpha",
                 maxAlpha >= 200,
             )
         }
 
-        val openSkyUv = SkyDomeMath.azimuthElevationToEquirectangularUv(180f, 45f)
+        val openSkyUv = SkyDomeMath.azimuthElevationToEquirectangularUv(Degrees(180f), Degrees(45f))
         val openSkyAlpha = samplePixelAlpha(image, openSkyUv.u, openSkyUv.v)
         assertEquals("Open sky (az=180, el=+45) must stay fully transparent", 0, openSkyAlpha)
     }
 
     private fun nearestMeshVertexUv(
         mesh: SphereMesh,
-        rayDirection: Vec3,
+        rayDirection: UnitVec3,
     ): Pair<Float, Float> {
         val vertices = mesh.vertexArray
         var bestDot = -2f
@@ -92,7 +83,7 @@ class SphereAssetRegressionTest {
         var offset = 0
         while (offset < vertices.size) {
             val pos = Vec3(vertices[offset], vertices[offset + 1], vertices[offset + 2])
-            val dot = pos.dot(rayDirection)
+            val dot = rayDirection.dot(pos)
             if (dot > bestDot) {
                 bestDot = dot
                 bestU = vertices[offset + 3]
@@ -230,19 +221,17 @@ class SphereAssetRegressionTest {
         }
     }
 
-    private fun locateSampleAsset(): File {
+    private fun locateAsset(fileName: String): File {
         val candidates =
             listOf(
-                File("src/main/assets/sample_garden_sphere.png"),
-                File("app/src/main/assets/sample_garden_sphere.png"),
+                File("src/main/assets/$fileName"),
+                File("app/src/main/assets/$fileName"),
             )
         return candidates.firstOrNull { it.isFile }
-            ?: error("Unable to locate sample_garden_sphere.png from ${File(".").absolutePath}")
+            ?: error("Unable to locate asset $fileName from ${File(".").absolutePath}")
     }
 
     companion object {
-        private const val EXPECTED_WIDTH = 2048
-        private const val EXPECTED_HEIGHT = 1024
         private const val PNG_COLOR_TYPE_RGBA = 6
         private const val BYTES_PER_RGBA_PIXEL = 4
         private val PNG_SIGNATURE =

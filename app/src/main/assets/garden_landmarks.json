@@ -1,0 +1,42 @@
+{
+  "sphereWidth": 2048,
+  "sphereHeight": 1024,
+  "landmarks": [
+    {
+      "id": "cat_tree",
+      "icon": "cat",
+      "label": "CAT - TREE (~12 m)",
+      "azimuthDeg": 0.0,
+      "elevationDeg": 22.0,
+      "distanceMeters": 12.0,
+      "color": "#FFB74D"
+    },
+    {
+      "id": "dog_fence",
+      "icon": "dog",
+      "label": "DOG - FENCE (~3 m)",
+      "azimuthDeg": 72.0,
+      "elevationDeg": -15.0,
+      "distanceMeters": 3.0,
+      "color": "#56D8C2"
+    },
+    {
+      "id": "bird_sky",
+      "icon": "bird",
+      "label": "BIRD - SKY DOME",
+      "azimuthDeg": 300.0,
+      "elevationDeg": 28.0,
+      "distanceMeters": 40.0,
+      "color": "#64B5F6"
+    },
+    {
+      "id": "fort_gate_dinefwr",
+      "icon": "fort",
+      "label": "FORT GATE - DINEFWR",
+      "azimuthDeg": 145.0,
+      "elevationDeg": 20.0,
+      "distanceMeters": 25.0,
+      "color": "#FFD54F"
+    }
+  ]
+}
