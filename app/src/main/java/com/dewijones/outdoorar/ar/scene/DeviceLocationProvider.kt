@@ -28,9 +28,9 @@ class DeviceLocationProvider(
 
     @SuppressLint("MissingPermission")
     fun lastKnownGeoOrigin(): GeoOrigin? {
-        if (!hasLocationPermission() || manager == null) return null
-        return manager.allProviders
-            .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
+        val locations = manager?.takeIf { hasLocationPermission() } ?: return null
+        return locations.allProviders
+            .mapNotNull { provider -> runCatching { locations.getLastKnownLocation(provider) }.getOrNull() }
             .maxByOrNull { it.elapsedRealtimeNanos }
             ?.toGeoOrigin()
     }
