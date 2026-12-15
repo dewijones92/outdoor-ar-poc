@@ -8,20 +8,6 @@ import org.junit.Test
 import kotlin.math.abs
 
 class SensorTraceReplayTest {
-    private data class TraceFrame(
-        val frame: Int,
-        val timeSec: Float,
-        val phase: String,
-        val trackingState: String,
-        val imuYaw: Degrees,
-        val imuPitch: Degrees,
-        val arYaw: Degrees,
-        val arPitch: Degrees,
-        val posX: Float,
-        val posY: Float,
-        val posZ: Float,
-    )
-
     private data class ReplayMetrics(
         val maxBriskSweepError: Degrees,
         val snapFrameDelta: Degrees,
@@ -34,7 +20,8 @@ class SensorTraceReplayTest {
 
     @Test
     fun gardenWalkRegressionTraceEnforcesAntiJumpAndZeroPanLagInvariants() {
-        val frames = loadTraceFixture()
+        val document = loadTraceDocument()
+        val frames = document.frames
         assertEquals(120, frames.size)
 
         val metrics = replayGardenTrace(frames)
@@ -72,13 +59,12 @@ class SensorTraceReplayTest {
         assertTrue("Trace must cover >= 100 deg total sweep", abs(frames.last().arYaw.value) > 100f)
     }
 
-    private fun replayGardenTrace(frames: List<TraceFrame>): ReplayMetrics {
+    private fun replayGardenTrace(frames: List<SensorTraceFrame>): ReplayMetrics {
         val filter =
             AntiJumpPoseFilter(
                 smoothingTimeConstant = Seconds.require(0.12f),
                 jumpBlendThreshold = Degrees(1.5f),
             )
-        var previousTime = 0f
         var previousOrientation: DisplayAlignedRotation? = null
         var frozenPausedPosition: Vec3? = null
         var maxBriskSweepError = Degrees.ZERO
@@ -89,21 +75,15 @@ class SensorTraceReplayTest {
         var convergencePosError = Meters(Float.MAX_VALUE)
 
         for (sample in frames) {
-            val dt = Seconds.clamped(if (sample.frame == 0) 1f / 30f else sample.timeSec - previousTime)
-            previousTime = sample.timeSec
-
-            val imuOri = yawPitchToAlignedRotation(sample.imuYaw, sample.imuPitch)
-            val arOri = yawPitchToAlignedRotation(sample.arYaw, sample.arPitch)
             val arPos = Vec3(sample.posX, sample.posY, sample.posZ)
-
-            val filtered = stepFilter(filter, sample.trackingState, arPos, arOri, imuOri, dt)
+            val filtered = filter.step(sample.toTrackingInput())
             val stepAngle = previousOrientation?.angularDistanceTo(filtered.orientation) ?: Degrees.ZERO
             previousOrientation = filtered.orientation
 
             when (sample.phase) {
                 "brisk_sweep" -> {
                     assertFalse("Brisk sweep must not lag at frame ${sample.frame}", filtered.wasSlerpBlended)
-                    val sweepErr = filtered.orientation.angularDistanceTo(arOri)
+                    val sweepErr = filtered.orientation.angularDistanceTo(sample.arCoreOrientation)
                     if (sweepErr > maxBriskSweepError) maxBriskSweepError = sweepErr
                 }
                 "loop_closure_snap" -> {
@@ -112,7 +92,7 @@ class SensorTraceReplayTest {
                 }
                 "snap_convergence" ->
                     if (sample.frame == 78) {
-                        convergenceFrameError = filtered.orientation.angularDistanceTo(arOri)
+                        convergenceFrameError = filtered.orientation.angularDistanceTo(sample.arCoreOrientation)
                         convergencePosError = filtered.position.distanceMetersTo(arPos)
                     }
                 "paused_sky_tilt" -> {
@@ -128,7 +108,7 @@ class SensorTraceReplayTest {
             }
         }
 
-        val finalTarget = yawPitchToAlignedRotation(frames.last().arYaw, frames.last().arPitch)
+        val finalTarget = frames.last().arCoreOrientation
         val finalError = requireNotNull(previousOrientation).angularDistanceTo(finalTarget)
         return ReplayMetrics(
             maxBriskSweepError = maxBriskSweepError,
@@ -141,76 +121,11 @@ class SensorTraceReplayTest {
         )
     }
 
-    private fun stepFilter(
-        filter: AntiJumpPoseFilter,
-        trackingState: String,
-        arPos: Vec3,
-        arOri: DisplayAlignedRotation,
-        imuOri: DisplayAlignedRotation,
-        dt: Seconds,
-    ): FilteredPose =
-        if (trackingState == "TRACKING") {
-            filter.step(
-                TrackingInput.ArCoreLiveTracking(
-                    arCorePosition = arPos,
-                    arCoreOrientation = arOri,
-                    liveImuOrientation = imuOri,
-                    deltaTime = dt,
-                ),
-            )
-        } else {
-            filter.step(TrackingInput.ArCoreLivePaused(liveImuOrientation = imuOri))
-        }
-
-    private fun yawPitchToAlignedRotation(
-        yaw: Degrees,
-        pitch: Degrees,
-    ): DisplayAlignedRotation {
-        val yawQuat = UnitQuaternion.fromAxisAngle(UnitVec3.UNIT_Y, (-yaw).toRadians())
-        val pitchQuat = UnitQuaternion.fromAxisAngle(UnitVec3.UNIT_X, pitch.toRadians())
-        return DisplayAlignedRotation(yawQuat * pitchQuat)
-    }
-
-    private fun loadTraceFixture(): List<TraceFrame> {
+    private fun loadTraceDocument(): SensorTraceDocument {
         val stream = javaClass.classLoader?.getResourceAsStream(FIXTURE_PATH)
         assertNotNull("Missing regression trace fixture $FIXTURE_PATH", stream)
         val jsonText = stream!!.bufferedReader().use { it.readText() }
-
-        val objectRegex = Regex("\\{[^{}]*\"frame\"\\s*:[^{}]*\\}")
-        return objectRegex.findAll(jsonText).map { match ->
-            val block = match.value
-            TraceFrame(
-                frame = extractNumber(block, "frame").toInt(),
-                timeSec = extractNumber(block, "timeSec"),
-                phase = extractString(block, "phase"),
-                trackingState = extractString(block, "trackingState"),
-                imuYaw = Degrees(extractNumber(block, "imuYawDeg")),
-                imuPitch = Degrees(extractNumber(block, "imuPitchDeg")),
-                arYaw = Degrees(extractNumber(block, "arYawDeg")),
-                arPitch = Degrees(extractNumber(block, "arPitchDeg")),
-                posX = extractNumber(block, "posX"),
-                posY = extractNumber(block, "posY"),
-                posZ = extractNumber(block, "posZ"),
-            )
-        }.toList()
-    }
-
-    private fun extractNumber(
-        jsonBlock: String,
-        key: String,
-    ): Float {
-        val regex = Regex("\"$key\"\\s*:\\s*(-?\\d+(?:\\.\\d+)?)")
-        val match = regex.find(jsonBlock) ?: error("Missing numeric field $key")
-        return match.groupValues[1].toFloat()
-    }
-
-    private fun extractString(
-        jsonBlock: String,
-        key: String,
-    ): String {
-        val regex = Regex("\"$key\"\\s*:\\s*\"([^\"]+)\"")
-        val match = regex.find(jsonBlock) ?: error("Missing string field $key")
-        return match.groupValues[1]
+        return SensorTraceCodec.parseJson(jsonText)
     }
 
     companion object {

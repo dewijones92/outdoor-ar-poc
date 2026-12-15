@@ -1,0 +1,60 @@
+# Field Capture and GitHub Releases Guide
+
+This guide covers installing signed debug APKs directly on a Pixel 7 from GitHub Releases and capturing outdoor field telemetry (and ARCore datasets) for offline debugging and CI regression testing.
+
+## 1. Installing APKs on Pixel 7 from GitHub Releases
+
+Every push to `main` and every version tag (`v*.*.*`) automatically builds and verifies the app in GitHub Actions (`.github/workflows/release.yml`), then publishes the APK to GitHub Releases:
+
+- **Latest preview build (`latest-preview`):** rolling pre-release updated automatically on every `main` merge (`outdoor-ar-poc-latest-preview.apk`).
+- **Tagged milestone builds (e.g. `v0.1.0`):** immutable GitHub Releases (`outdoor-ar-poc-v0.1.0.apk`).
+
+To install directly on Pixel 7 without a USB cable:
+
+1. Open the GitHub Releases page for `dewijones92/outdoor-ar-poc` in Chrome on the Pixel 7.
+2. Tap the `.apk` asset under the release you want (`outdoor-ar-poc-v0.1.0.apk` or `outdoor-ar-poc-latest-preview.apk`).
+3. Open the downloaded `.apk` and allow "Install unknown apps" for Chrome if prompted.
+4. Check the top HUD card in the app to confirm the installed version and commit SHA (for example `v0.1.0 (abc1234)`).
+
+## 2. Field Capture Mode
+
+The **Field Capture** button works in both **3DoF Sphere** mode and **ARCore Hybrid** mode:
+
+1. Tap **Field Capture** to start recording:
+   - In **3DoF Sphere** mode, records live `TYPE_GAME_ROTATION_VECTOR` orientation, yaw/pitch, yaw nudge, and frame timing.
+   - In **ARCore Hybrid** mode (when ARCore is active), coordinates ARCore MP4 recording alongside per-frame ARCore + IMU telemetry.
+2. Walk, pan, or tilt toward the sky to exercise outdoor tracking behavior.
+3. Tap **Stop Capture**. The app packs a single self-contained archive in `field_captures/capture_<YYYYMMDD_HHMMSS>_<gitSha>.zip` containing:
+   - `capture_metadata.json` — app version, commit SHA, build timestamp, device/Android/ARCore version, mode, opacity, yaw nudge, landmark count, optional user note, and telemetry summary (never contains tokens or secrets).
+   - `telemetry.csv` — human-readable per-frame summary (`frame,elapsed_sec,mode,tracking,yaw_deg,pitch_deg,roll_deg,slerp_blended,frame_delta_ms`).
+   - `sensor_trace.json` — full quaternion + pose trace serialized via `SensorTraceCodec` in the exact schema consumed by `SensorTraceReplayTest`.
+   - `arcore_dataset.mp4` — included when captured during an active ARCore Hybrid session (streamed uncompressed into the zip so large MP4s stay fast and low-memory).
+
+## 3. Sending a Capture Bundle Privately
+
+After stopping a capture, the **Field Capture Ready** dialog offers two private transfer options:
+
+### Option A: Share / Drive (Zero Setup)
+
+Tap **Share / Drive** to open the Android Sharesheet via `FileProvider` and send the `.zip` directly to Google Drive, Nearby Share / Quick Share, or email. No credentials or tokens are required.
+
+### Option B: 1-Tap Private GitHub Upload (Optional)
+
+You can upload capture archives directly to the private companion repository `dewijones92/outdoor-ar-captures` as GitHub Release assets:
+
+1. On GitHub, open **Settings -> Developer settings -> Personal access tokens -> Fine-grained tokens**.
+2. Click **Generate new token** with:
+   - **Repository access:** Only select repositories -> `dewijones92/outdoor-ar-captures`
+   - **Repository permissions:** `Contents: Read and write` (no other permissions needed)
+3. In the app, tap **Settings**, confirm the repository slug (`dewijones92/outdoor-ar-captures`), paste the fine-grained PAT, and tap **Save**.
+   - The PAT is encrypted at rest using Android Keystore (AES-256-GCM) and is never logged or written into capture archives.
+   - Tap **Clear Stored PAT** at any time to remove it.
+4. On any finished capture, add an optional note and tap **Upload GitHub**. The app creates a timestamped release in the private captures repo and streams the `.zip` asset directly over HTTPS.
+
+## 4. Replaying Captured Traces in CI
+
+To turn a real garden capture into a deterministic JVM regression test:
+
+1. Extract `sensor_trace.json` from any captured `.zip` archive.
+2. Parse it with `SensorTraceCodec.parseJson(jsonText)` and step each `SensorTraceFrame.toTrackingInput()` through `AntiJumpPoseFilter` (the same pipeline used by `SensorTraceReplayTest`).
+3. If `arcore_dataset.mp4` was captured, copy it to the Pixel 7 and load it via **ARCore Hybrid -> Replay MP4** to verify visual rendering deterministically offline.
