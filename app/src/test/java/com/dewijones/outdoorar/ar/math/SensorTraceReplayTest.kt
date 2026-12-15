@@ -20,7 +20,7 @@ class SensorTraceReplayTest {
 
     @Test
     fun gardenWalkRegressionTraceEnforcesAntiJumpAndZeroPanLagInvariants() {
-        val document = loadTraceDocument()
+        val document = loadTraceDocument(FIXTURE_PATH)
         val frames = document.frames
         assertEquals(120, frames.size)
 
@@ -59,12 +59,56 @@ class SensorTraceReplayTest {
         assertTrue("Trace must cover >= 100 deg total sweep", abs(frames.last().arYaw.value) > 100f)
     }
 
-    private fun replayGardenTrace(frames: List<SensorTraceFrame>): ReplayMetrics {
-        val filter =
-            AntiJumpPoseFilter(
-                smoothingTimeConstant = Seconds.require(0.12f),
-                jumpBlendThreshold = Degrees(1.5f),
+    @Test
+    fun realPixel7FieldCaptureTraceHasZeroFalseSlerpAndBoundedSteps() {
+        val document = loadTraceDocument(REAL_PIXEL7_FIXTURE_PATH)
+        val frames = document.frames
+        assertTrue("Expected >= 450 real Pixel 7 frames, got ${frames.size}", frames.size >= 450)
+        assertEquals("Relative fixture timestamps must start at 0", 0L, frames.first().timestampNs)
+
+        val filter = AntiJumpPoseFilter()
+        var previousOrientation: DisplayAlignedRotation? = null
+        var previousTimestampNs = -1L
+        var blendCount = 0
+        var maxStep = Degrees.ZERO
+
+        for (sample in frames) {
+            assertTrue(
+                "Deduplicated fixture must have strictly increasing timestamps at frame ${sample.frame}",
+                sample.timestampNs > previousTimestampNs,
             )
+            previousTimestampNs = sample.timestampNs
+
+            val filtered = filter.step(sample.toTrackingInput())
+            val q = filtered.orientation.quaternion
+            val normSq = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w
+            assertTrue("Orientation quaternion must stay finite and unit length", normSq.isFinite())
+            assertEquals(1.0f, normSq, 1e-3f)
+            assertTrue(
+                filtered.position.x.isFinite() && filtered.position.y.isFinite() && filtered.position.z.isFinite(),
+            )
+
+            if (filtered.wasSlerpBlended) blendCount++
+            previousOrientation?.let { prev ->
+                val step = prev.angularDistanceTo(filtered.orientation)
+                if (step > maxStep) maxStep = step
+            }
+            previousOrientation = filtered.orientation
+        }
+
+        assertEquals(
+            "Real Pixel 7 smooth outdoor motion must trigger zero false slerp blends",
+            0,
+            blendCount,
+        )
+        assertTrue(
+            "Max single-frame angular step on real Pixel 7 turn must stay bounded (< 8.0 deg), got ${maxStep.value}",
+            maxStep < Degrees(8.0f),
+        )
+    }
+
+    private fun replayGardenTrace(frames: List<SensorTraceFrame>): ReplayMetrics {
+        val filter = AntiJumpPoseFilter()
         var previousOrientation: DisplayAlignedRotation? = null
         var frozenPausedPosition: Vec3? = null
         var maxBriskSweepError = Degrees.ZERO
@@ -121,14 +165,15 @@ class SensorTraceReplayTest {
         )
     }
 
-    private fun loadTraceDocument(): SensorTraceDocument {
-        val stream = javaClass.classLoader?.getResourceAsStream(FIXTURE_PATH)
-        assertNotNull("Missing regression trace fixture $FIXTURE_PATH", stream)
+    private fun loadTraceDocument(path: String): SensorTraceDocument {
+        val stream = javaClass.classLoader?.getResourceAsStream(path)
+        assertNotNull("Missing regression trace fixture $path", stream)
         val jsonText = stream!!.bufferedReader().use { it.readText() }
         return SensorTraceCodec.parseJson(jsonText)
     }
 
     companion object {
         private const val FIXTURE_PATH = "traces/garden_walk_regression_trace.json"
+        private const val REAL_PIXEL7_FIXTURE_PATH = "traces/pixel7_real_field_capture_trace.json"
     }
 }
