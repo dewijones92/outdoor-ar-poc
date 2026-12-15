@@ -8,8 +8,29 @@ Every Pull Request executes `./gradlew ktlintCheck detekt testDebugUnitTest lint
 
 - **`SensorTraceReplayTest`**: replays two complementary traces parsed through the shared `SensorTraceCodec` into `AntiJumpPoseFilter`:
   - **Synthetic garden walk trace** (`app/src/test/resources/traces/garden_walk_regression_trace.json`, 120 frames / 4 s at 30 fps): enforces zero slerp lag during brisk 72 deg/s IMU-matched sweeps, bounded per-frame angular steps (no single-frame teleport) on an injected 12 deg ARCore loop-closure snap, convergence within 0.6 s after relocalization, and frozen 6DoF translation with smooth IMU carry-through across a 15-frame `PAUSED` sky-tilt dropout and recovery.
-  - **Sanitized real Pixel 7 field capture trace** (`app/src/test/resources/traces/pixel7_real_field_capture_trace.json`, 515 deduplicated 30 fps frames / 18 s from real Pixel 7 outdoor turns): locks in real hardware IMU-to-camera exposure phase lead (~33-66 ms) and enforces strictly increasing timestamps, finite unit quaternions, bounded per-frame angular steps, and zero false slerp blends on smooth outdoor motion.
+  - **Full untrimmed 63.5 s real Pixel 7 field capture trace** (`app/src/test/resources/traces/pixel7_garden_63s_trace.json.gz`, 1,865 deduplicated 30 fps frames / ~140 KB gzipped): replays the entire 63.5 s outdoor capture through Kotlin `AntiJumpPoseFilter` + `RotationMath` offline in < 1 s, enforcing strictly increasing timestamps, finite unit quaternions, bounded angular steps, and zero false slerp blends, while exporting the exact per-frame Kotlin filtered poses to `app/build/reports/ar-replay/pixel7_garden_63s_filtered.json`.
 - **`SphereAssetRegressionTest`**: reads `app/src/main/assets/sample_garden_sphere.png` directly in JVM, validates its 2048x1024 RGBA dimensions and >85% transparent background, and verifies via `SkyDomeMath` and `SphereMesh` that all four painted test markers (Cat, Dog, Bird, Dinefwr Fort Gate) align with opaque pixels while open sky stays fully transparent.
+
+## 1b. External Test Datasets (`datasets/manifest.json`) and Automated Visual CI Replay
+
+Large raw ARCore `.mp4` test videos are stored outside git history as versioned public GitHub Release assets (`test-datasets-v1`) and referenced strictly by SHA-256 hash in `datasets/manifest.json`:
+
+```bash
+# 1. Run Kotlin unit tests (exports app/build/reports/ar-replay/pixel7_garden_63s_filtered.json)
+export ANDROID_HOME=/path/to/android-sdk
+./gradlew ktlintCheck detekt testDebugUnitTest lintDebug assembleDebug
+
+# 2. Download and SHA-256-verify the full 63.5 s Pixel 7 ARCore MP4 into git-ignored datasets/cache/
+python3 tools/fetch_datasets.py
+
+# 3. Composite Kotlin filtered 360-degree sphere output onto the full 63.5 s video + generate jitter diagnostics
+python3 tools/render_ci_ar_preview.py --save-sample-frames
+```
+
+This produces inspectable CI artifacts (uploaded on every PR by `.github/workflows/android-ci.yml` as `ar-visual-replay-preview`):
+- `app/build/reports/ar-replay/ci_ar_output.mp4` -- full 63.5 s portrait video compositing our app's exact Kotlin-filtered 360-degree transparent sphere (`app/src/main/assets/sample_garden_sphere.png`) + HUD telemetry onto the real Pixel 7 recording.
+- `app/build/reports/ar-replay/jitter_report.png` -- 3-panel diagnostic chart comparing raw Pixel 7 ARCore, IMU, and Kotlin filtered yaw/pitch/steps across all 63.5 s.
+- Automated assertions fail CI if the rendered video is corrupt, duration diverges, overlay coverage drops near zero, or false slerp blends exceed threshold.
 
 Run the full suite locally:
 
