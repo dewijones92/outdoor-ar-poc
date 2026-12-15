@@ -9,7 +9,10 @@ import android.opengl.Matrix
 import com.dewijones.outdoorar.ar.math.DisplayAlignedRotation
 import com.dewijones.outdoorar.ar.math.Opacity
 import com.dewijones.outdoorar.ar.math.RotationMath
+import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectRenderer
+import com.dewijones.outdoorar.ar.scene.mesh.SceneRenderSnapshot
 import com.google.ar.core.Frame
+import com.google.ar.core.TrackingState
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import javax.microedition.khronos.egl.EGLConfig
@@ -29,6 +32,7 @@ class TransparentSphereRenderer(
     private val arFrameProvider: ArFrameProvider? = null,
     private val displayRotationProvider: () -> Int = { 0 },
     private val onDisplayRotationChanged: ((Int) -> Unit)? = null,
+    private val sceneSnapshotProvider: () -> SceneRenderSnapshot = { SceneRenderSnapshot() },
 ) : GLSurfaceView.Renderer {
     private val bitmapLock = Any()
     private var activeBitmap: Bitmap? = null
@@ -37,6 +41,7 @@ class TransparentSphereRenderer(
 
     private val projectionMatrix = FloatArray(16)
     private val arProjectionMatrix = FloatArray(16)
+    private val arViewMatrix = FloatArray(16)
     private val mvpMatrix = FloatArray(16)
 
     @Volatile
@@ -58,6 +63,7 @@ class TransparentSphereRenderer(
     private var textureHandle: Int = -1
 
     private val arBackgroundRenderer = ArCoreCameraBackgroundRenderer()
+    private val sceneObjectRenderer = SceneObjectRenderer()
 
     fun setOpacity(opacity: Opacity) {
         sphereOpacity.set(opacity)
@@ -106,6 +112,7 @@ class TransparentSphereRenderer(
         // Re-upload the retained sphere bitmap whenever Android recreates the EGL context.
         textureDirty.set(true)
         arBackgroundRenderer.createOnGlThread()
+        sceneObjectRenderer.createOnGlThread()
     }
 
     override fun onSurfaceChanged(
@@ -129,6 +136,7 @@ class TransparentSphereRenderer(
         uploadTextureIfNeeded()
 
         var activeProjection = projectionMatrix
+        var hasArCore6DoFView = false
         if (arBackgroundEnabled) {
             val frame =
                 arFrameProvider?.updateFrame(
@@ -141,8 +149,21 @@ class TransparentSphereRenderer(
                 arBackgroundRenderer.draw(frame)
                 frame.camera.getProjectionMatrix(arProjectionMatrix, 0, NEAR_CLIP, FAR_CLIP)
                 activeProjection = arProjectionMatrix
+                if (frame.camera.trackingState == TrackingState.TRACKING) {
+                    frame.camera.getViewMatrix(arViewMatrix, 0)
+                    hasArCore6DoFView = true
+                }
             }
         }
+
+        val skyViewMatrix = RotationMath.toOpenGlViewMatrix(orientationProvider())
+        val worldViewMatrix = if (hasArCore6DoFView) arViewMatrix else skyViewMatrix
+        sceneObjectRenderer.drawScene(
+            snapshot = sceneSnapshotProvider(),
+            worldViewMatrix = worldViewMatrix,
+            skyViewMatrix = skyViewMatrix,
+            projectionMatrix = activeProjection,
+        )
 
         val currentOpacity = sphereOpacity.get()
         val mesh = sphereMesh
@@ -150,8 +171,7 @@ class TransparentSphereRenderer(
             return
         }
 
-        val viewMatrix = RotationMath.toOpenGlViewMatrix(orientationProvider())
-        Matrix.multiplyMM(mvpMatrix, 0, activeProjection, 0, viewMatrix, 0)
+        Matrix.multiplyMM(mvpMatrix, 0, activeProjection, 0, skyViewMatrix, 0)
 
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
         GLES30.glEnable(GLES30.GL_BLEND)
@@ -224,6 +244,7 @@ class TransparentSphereRenderer(
             programId = 0
         }
         arBackgroundRenderer.release()
+        sceneObjectRenderer.release()
     }
 
     private fun uploadTextureIfNeeded() {
