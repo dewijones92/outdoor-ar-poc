@@ -114,6 +114,13 @@ object CaptureBundlePacker {
             append("  \"landmarkCount\": ").append(metadata.landmarkCount).append(",\n")
             append("  \"userNote\": \"").append(escapeJson(metadata.userNote)).append("\",\n")
             append("  \"includesArCoreMp4\": ").append(metadata.includesArCoreMp4).append(",\n")
+            metadata.activeSceneId?.let { sceneId ->
+                append("  \"activeSceneId\": \"").append(escapeJson(sceneId)).append("\",\n")
+            }
+            metadata.activeSceneName?.let { sceneName ->
+                append("  \"activeSceneName\": \"").append(escapeJson(sceneName)).append("\",\n")
+            }
+            append("  \"placedObjectCount\": ").append(metadata.placedObjectCount).append(",\n")
             append("  \"telemetrySummary\": {\n")
             append("    \"frameCount\": ").append(summary.frameCount).append(",\n")
             append("    \"durationSeconds\": ")
