@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "datasets": [
+    {
+      "id": "pixel7_garden_63s",
+      "fileName": "pixel7_garden_63s_arcore.mp4",
+      "url": "https://github.com/dewijones92/outdoor-ar-poc/releases/download/test-datasets-v1/pixel7_garden_63s_arcore.mp4",
+      "sha256": "d442b2b0064852b8487a8bf8b3534cfdd9fdf56e4f2875251a725b46e898af4a",
+      "sizeBytes": 72892804,
+      "durationSeconds": 63.553,
+      "frameCount": 1865,
+      "deviceModel": "Pixel 7",
+      "androidRelease": "17",
+      "arCoreVersion": "1.58.263130293",
+      "portraitRotateClockwiseDeg": 90,
+      "portraitHorizontalFovDeg": 41.5,
+      "portraitVerticalFovDeg": 67.9,
+      "traceResource": "app/src/test/resources/traces/pixel7_garden_63s_trace.json.gz"
+    }
+  ]
+}
