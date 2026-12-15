@@ -6,11 +6,9 @@ This repository combines two complementary verification layers so outdoor AR tra
 
 Every Pull Request executes `./gradlew ktlintCheck detekt testDebugUnitTest lintDebug assembleDebug` in `.github/workflows/android-ci.yml`. Beyond unit tests for quaternion math, two-ray triangulation, sky-dome projections, and `SphereMesh` inside-facing winding, the suite runs two deterministic regression tests:
 
-- **`SensorTraceReplayTest`** (`app/src/test/resources/traces/garden_walk_regression_trace.json`): replays a synthetic 120-frame (4 s at 30 fps) Pixel 7 garden walk and sky-tilt trace through `AntiJumpPoseFilter` and `RotationMath`. It enforces:
-  - zero slerp lag during brisk 72 deg/s IMU-matched sweeps,
-  - bounded per-frame angular steps (no single-frame teleport) on an injected 12 deg ARCore loop-closure snap,
-  - convergence within 0.6 s after relocalization,
-  - frozen 6DoF translation and smooth IMU orientation carry-through across a 15-frame `PAUSED` sky-tilt dropout and recovery.
+- **`SensorTraceReplayTest`**: replays two complementary traces parsed through the shared `SensorTraceCodec` into `AntiJumpPoseFilter`:
+  - **Synthetic garden walk trace** (`app/src/test/resources/traces/garden_walk_regression_trace.json`, 120 frames / 4 s at 30 fps): enforces zero slerp lag during brisk 72 deg/s IMU-matched sweeps, bounded per-frame angular steps (no single-frame teleport) on an injected 12 deg ARCore loop-closure snap, convergence within 0.6 s after relocalization, and frozen 6DoF translation with smooth IMU carry-through across a 15-frame `PAUSED` sky-tilt dropout and recovery.
+  - **Sanitized real Pixel 7 field capture trace** (`app/src/test/resources/traces/pixel7_real_field_capture_trace.json`, 515 deduplicated 30 fps frames / 18 s from real Pixel 7 outdoor turns): locks in real hardware IMU-to-camera exposure phase lead (~33-66 ms) and enforces strictly increasing timestamps, finite unit quaternions, bounded per-frame angular steps, and zero false slerp blends on smooth outdoor motion.
 - **`SphereAssetRegressionTest`**: reads `app/src/main/assets/sample_garden_sphere.png` directly in JVM, validates its 2048x1024 RGBA dimensions and >85% transparent background, and verifies via `SkyDomeMath` and `SphereMesh` that all four painted test markers (Cat, Dog, Bird, Dinefwr Fort Gate) align with opaque pixels while open sky stays fully transparent.
 
 Run the full suite locally:
@@ -54,4 +52,4 @@ adb pull /sdcard/Android/data/com.dewijones.outdoorar/files/arcore_datasets/. da
 Never commit real outdoor garden or field-test `.mp4` recordings to this public repository:
 - Personal videos and ARCore datasets contain home surroundings, visual geometry, and sensor metadata, and typically exceed GitHub's 5 MB artifact limit enforced by `pr-quality.yml`.
 - Both `datasets/` and `*.mp4` are explicitly listed in `.gitignore` to prevent accidental commits.
-- Only lightweight, synthetic numeric traces (`app/src/test/resources/traces/*.json`) belong in version control for CI regression checks.
+- Only lightweight, privacy-sanitized numeric traces (`app/src/test/resources/traces/*.json`) belong in version control for CI regression checks. Any slice derived from real hardware must contain only relative local pose/orientation numbers with re-zeroed relative `timeSec`/`timestampNs` (zero raw boot-uptime/wall-clock timestamps, zero GPS/location data, zero user notes, and zero video/images), while full raw bundles are archived exclusively in the private companion repository (`dewijones92/outdoor-ar-captures`).
