@@ -125,6 +125,40 @@ class AntiJumpPoseFilterTest {
     }
 
     @Test
+    fun fastNormalPanMatchedByImuHasZeroSlerpLag() {
+        val filter =
+            AntiJumpPoseFilter(
+                smoothingTimeConstantSeconds = 0.12f,
+                jumpBlendThresholdDegrees = 1.5f,
+            )
+        val dt = 1f / 30f
+        val stepDegrees = 2.4f // 72 deg/s fast outdoor pan at 30 fps
+
+        var currentYaw = 0f
+        var orientation = Quaternion.IDENTITY
+        filter.updateArCoreTracking(
+            arCorePosition = Vec3(0f, 1.5f, 0f),
+            arCoreWorldFromCamera = orientation,
+            imuWorldFromCamera = orientation,
+            deltaTimeSeconds = dt,
+        )
+
+        repeat(20) {
+            currentYaw += stepDegrees
+            orientation = Quaternion.fromAxisAngle(Vec3.UNIT_Y, (-currentYaw * PI / 180.0).toFloat())
+            val pose =
+                filter.updateArCoreTracking(
+                    arCorePosition = Vec3(0f, 1.5f, 0f),
+                    arCoreWorldFromCamera = orientation,
+                    imuWorldFromCamera = orientation,
+                    deltaTimeSeconds = dt,
+                )
+            assertFalse("Normal IMU-matched pan must not trigger slerp lag", pose.wasSlerpBlended)
+            assertEquals(currentYaw, RotationMath.extractYawPitchDegrees(pose.orientation).yawDegrees, 1e-2f)
+        }
+    }
+
+    @Test
     fun yawNudgeDuringPausedImuFallbackUpdatesDisplayedYawImmediately() {
         val filter = AntiJumpPoseFilter()
         val baseImu = Quaternion.IDENTITY

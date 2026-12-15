@@ -9,7 +9,7 @@ import android.opengl.Matrix
 import com.dewijones.outdoorar.ar.math.Quaternion
 import com.dewijones.outdoorar.ar.math.RotationMath
 import com.google.ar.core.Frame
-import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
@@ -26,9 +26,14 @@ class TransparentSphereRenderer(
     private val orientationProvider: () -> Quaternion,
     private val arFrameProvider: ArFrameProvider? = null,
     private val displayRotationProvider: () -> Int = { 0 },
+    private val onDisplayRotationChanged: ((Int) -> Unit)? = null,
 ) : GLSurfaceView.Renderer {
-    private val pendingBitmap = AtomicReference<Bitmap?>(null)
+    private val bitmapLock = Any()
+    private var activeBitmap: Bitmap? = null
+    private val textureDirty = AtomicBoolean(false)
+
     private val projectionMatrix = FloatArray(16)
+    private val arProjectionMatrix = FloatArray(16)
     private val mvpMatrix = FloatArray(16)
 
     @Volatile
@@ -63,9 +68,13 @@ class TransparentSphereRenderer(
     }
 
     fun queueTextureBitmap(bitmap: Bitmap) {
-        val replaced = pendingBitmap.getAndSet(bitmap)
-        if (replaced != null && replaced !== bitmap && !replaced.isRecycled) {
-            replaced.recycle()
+        synchronized(bitmapLock) {
+            val previous = activeBitmap
+            activeBitmap = bitmap
+            textureDirty.set(true)
+            if (previous != null && previous !== bitmap && !previous.isRecycled) {
+                previous.recycle()
+            }
         }
     }
 
@@ -94,6 +103,8 @@ class TransparentSphereRenderer(
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_REPEAT)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
 
+        // Re-upload the retained sphere bitmap whenever Android recreates the EGL context.
+        textureDirty.set(true)
         arBackgroundRenderer.createOnGlThread()
     }
 
@@ -108,14 +119,16 @@ class TransparentSphereRenderer(
 
         val aspect = viewportWidth.toFloat() / viewportHeight.toFloat()
         Matrix.perspectiveM(projectionMatrix, 0, VERTICAL_FOV_DEGREES, aspect, NEAR_CLIP, FAR_CLIP)
+        onDisplayRotationChanged?.invoke(displayRotationProvider())
     }
 
     override fun onDrawFrame(gl: GL10?) {
         GLES30.glClearColor(0f, 0f, 0f, 0f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
 
-        uploadPendingTextureIfNeeded()
+        uploadTextureIfNeeded()
 
+        var activeProjection = projectionMatrix
         if (arBackgroundEnabled) {
             val frame =
                 arFrameProvider?.updateFrame(
@@ -126,6 +139,8 @@ class TransparentSphereRenderer(
                 )
             if (frame != null) {
                 arBackgroundRenderer.draw(frame)
+                frame.camera.getProjectionMatrix(arProjectionMatrix, 0, NEAR_CLIP, FAR_CLIP)
+                activeProjection = arProjectionMatrix
             }
         }
 
@@ -136,7 +151,7 @@ class TransparentSphereRenderer(
         }
 
         val viewMatrix = RotationMath.quaternionToOpenGlViewMatrix(orientationProvider())
-        Matrix.multiplyMM(mvpMatrix, 0, projectionMatrix, 0, viewMatrix, 0)
+        Matrix.multiplyMM(mvpMatrix, 0, activeProjection, 0, viewMatrix, 0)
 
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
         GLES30.glEnable(GLES30.GL_BLEND)
@@ -192,9 +207,13 @@ class TransparentSphereRenderer(
     }
 
     fun releaseOnGlThread() {
-        val unconsumed = pendingBitmap.getAndSet(null)
-        if (unconsumed != null && !unconsumed.isRecycled) {
-            unconsumed.recycle()
+        synchronized(bitmapLock) {
+            val current = activeBitmap
+            activeBitmap = null
+            textureDirty.set(false)
+            if (current != null && !current.isRecycled) {
+                current.recycle()
+            }
         }
         if (textureId != 0) {
             GLES30.glDeleteTextures(1, intArrayOf(textureId), 0)
@@ -207,13 +226,14 @@ class TransparentSphereRenderer(
         arBackgroundRenderer.release()
     }
 
-    private fun uploadPendingTextureIfNeeded() {
-        val bitmap = pendingBitmap.getAndSet(null) ?: return
-        if (bitmap.isRecycled || textureId == 0) return
-
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textureId)
-        GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bitmap, 0)
-        bitmap.recycle()
+    private fun uploadTextureIfNeeded() {
+        if (textureId == 0 || !textureDirty.compareAndSet(true, false)) return
+        synchronized(bitmapLock) {
+            val bitmap = activeBitmap ?: return
+            if (bitmap.isRecycled) return
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textureId)
+            GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bitmap, 0)
+        }
     }
 
     companion object {

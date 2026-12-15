@@ -60,8 +60,11 @@ class AntiJumpPoseFilter(
         snapImmediately: Boolean = false,
     ): FilteredPose {
         val targetOrientation = RotationMath.applyYawNudge(arCoreWorldFromCamera, yawNudgeDegrees)
-        if (imuWorldFromCamera != null) {
-            lastRawImuOrientation = imuWorldFromCamera.normalized()
+        val previousImu = lastRawImuOrientation
+        val previousNudge = lastYawNudgeDegrees
+        val normalizedImu = imuWorldFromCamera?.normalized()
+        if (normalizedImu != null) {
+            lastRawImuOrientation = normalizedImu
         }
         lastYawNudgeDegrees = yawNudgeDegrees
 
@@ -77,7 +80,17 @@ class AntiJumpPoseFilter(
             )
         }
 
-        val angularDelta = RotationMath.angularDistanceDegrees(displayedOrientation, targetOrientation)
+        // Advance displayed orientation by the live IMU delta before comparing so fast normal pans do not lag.
+        val nudgeDelta = yawNudgeDegrees - previousNudge
+        val predictedOrientation =
+            if (previousImu != null && normalizedImu != null) {
+                val imuDelta = previousImu.conjugate() * normalizedImu
+                RotationMath.applyYawNudge((displayedOrientation * imuDelta).normalized(), nudgeDelta)
+            } else {
+                RotationMath.applyYawNudge(displayedOrientation, nudgeDelta)
+            }
+
+        val angularDelta = RotationMath.angularDistanceDegrees(predictedOrientation, targetOrientation)
         val positionDelta = displayedPosition.distanceTo(arCorePosition)
         val needsBlend = angularDelta >= jumpBlendThresholdDegrees || positionDelta >= POSITION_JUMP_THRESHOLD_METERS
 
@@ -95,7 +108,7 @@ class AntiJumpPoseFilter(
         val dt = deltaTimeSeconds.coerceIn(0.001f, 0.25f)
         val alpha = 1f - exp(-dt / smoothingTimeConstantSeconds.coerceAtLeast(0.01f))
         displayedPosition = displayedPosition.lerp(arCorePosition, alpha)
-        displayedOrientation = displayedOrientation.slerp(targetOrientation, alpha)
+        displayedOrientation = predictedOrientation.slerp(targetOrientation, alpha)
 
         return FilteredPose(
             position = displayedPosition,

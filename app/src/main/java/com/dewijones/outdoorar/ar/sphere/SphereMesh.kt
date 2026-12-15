@@ -13,6 +13,8 @@ internal class SphereMesh(
     longitudeBands: Int = 64,
     radius: Float = 1f,
 ) {
+    val vertexArray: FloatArray
+    val indexArray: ShortArray
     val vertexBuffer: FloatBuffer
     val indexBuffer: ShortBuffer
     val indexCount: Int
@@ -55,17 +57,19 @@ internal class SphereMesh(
                 val firstNext = (first + 1).toShort()
                 val secondNext = (second + 1).toShort()
 
-                // Inside-facing winding so the camera at the origin sees the inner surface of the sky dome.
+                // Inside-facing CCW winding so the camera at the origin sees the inner sky dome under GL_BACK culling.
                 indices[iOffset++] = first
-                indices[iOffset++] = firstNext
                 indices[iOffset++] = second
+                indices[iOffset++] = firstNext
 
                 indices[iOffset++] = firstNext
-                indices[iOffset++] = secondNext
                 indices[iOffset++] = second
+                indices[iOffset++] = secondNext
             }
         }
 
+        vertexArray = vertices
+        indexArray = indices
         indexCount = indices.size
 
         vertexBuffer =
