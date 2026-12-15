@@ -22,7 +22,8 @@ A scene is a named set of 3D objects saved on the phone. Scenes work in both **3
 
 Put a finger on an object and drag. It is selected and moves until you lift your finger.
 
-- Ground objects slide along the ground at their current height, up to 15 m away.
+- Ground objects keep their height. Drag left or right to swing one around you, down to bring it closer and up to send it further away, between 1 m and 15 m. You can grab any part of the object, including the top of something tall.
+- A ground object whose base is level with the phone or higher, such as a cat lifted into a tree, only swings left and right. Its distance stays the same. Use **Z-**, **Z+**, **X-** and **X+** to change it.
 - Sky objects stay the same distance away and follow your finger.
 
 Dragging where there is no object nudges the yaw, as it does with no scene open.
@@ -52,4 +53,3 @@ Changes are saved as you make them. Tap **Scenes**, then **Open** next to the sc
 - **A scene does not reopen in the same real-world spot.** In ARCore Hybrid mode, objects are placed relative to where the phone was, and which way it was facing, when the ARCore session started. In 3DoF Sphere mode there is no position tracking, and the forward direction comes from the gyro sensor's own starting reference. To line a scene up again, start from the same spot facing the same way, then use **Align**.
 - **Align only rotates.** It cannot shift the scene sideways, forwards or up.
 - **The ground is assumed, not detected.** Ground objects are placed 1.2 m below the phone, so they can look too high or too low on slopes or if you hold the phone at a different height. Correct this with **Y-** and **Y+**.
-- **Tall objects drag best from near the base.** A ground object only moves while your finger points at the ground within 15 m. If you grab a tall object above the horizon, it starts to move once your finger drops below it.

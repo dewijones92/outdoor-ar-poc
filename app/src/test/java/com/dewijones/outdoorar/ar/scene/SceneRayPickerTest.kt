@@ -87,7 +87,7 @@ class SceneRayPickerTest {
                     anchorKind = AnchorKind.GROUND_6DOF,
                     calibrationHeading = heading,
                 )
-            val reprojected = viewport.projectWorld(sceneLocalToWorld(placed, heading))
+            val reprojected = viewport.projectWorld(SceneRayPicker.sceneLocalToWorld(placed, heading))
             assertEquals(xPx, reprojected.xPx, 1f)
             assertEquals(yPx, reprojected.yPx, 1f)
             assertEquals(0.2f, placed.y, 1e-3f)
@@ -152,7 +152,7 @@ class SceneRayPickerTest {
         val bird = PlacedObject(id = PlacedObjectId("bird"), assetId = AssetId.BIRD, position = placed)
 
         assertEquals(12f, placed.toVec3().length(), 1e-3f)
-        val drawnAt = viewport.projectSky(sceneLocalToWorld(placed, heading))
+        val drawnAt = viewport.projectSky(SceneRayPicker.sceneLocalToWorld(placed, heading))
         assertEquals(touch.xPx, drawnAt.xPx, 1f)
         assertEquals(touch.yPx, drawnAt.yPx, 1f)
         assertEquals(bird.id, SceneRayPicker.pickObject(rays, listOf(bird), heading))
@@ -166,9 +166,4 @@ class SceneRayPickerTest {
         val ray = CameraRay(origin = origin, direction = direction)
         return ViewportRays(world = ray, sky = ray)
     }
-
-    private fun sceneLocalToWorld(
-        position: SceneOffsetMeters,
-        heading: Degrees,
-    ): Vec3 = SceneRayPicker.worldToSceneLocal(position.toVec3(), -heading).toVec3()
 }
