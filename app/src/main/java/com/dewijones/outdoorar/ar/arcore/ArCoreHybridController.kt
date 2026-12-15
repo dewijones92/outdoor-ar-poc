@@ -3,10 +3,13 @@ package com.dewijones.outdoorar.ar.arcore
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import com.dewijones.outdoorar.ar.capture.CaptureFrameSample
+import com.dewijones.outdoorar.ar.capture.TelemetryRecorder
 import com.dewijones.outdoorar.ar.math.AntiJumpPoseFilter
 import com.dewijones.outdoorar.ar.math.CameraRay
 import com.dewijones.outdoorar.ar.math.Degrees
 import com.dewijones.outdoorar.ar.math.DisplayAlignedRotation
+import com.dewijones.outdoorar.ar.math.DisplayRotation
 import com.dewijones.outdoorar.ar.math.FilteredPose
 import com.dewijones.outdoorar.ar.math.Meters
 import com.dewijones.outdoorar.ar.math.PositiveMeters
@@ -35,6 +38,7 @@ import com.google.ar.core.exceptions.UnavailableException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
 
 enum class ArCoreAvailabilityState {
     UNKNOWN,
@@ -74,6 +78,7 @@ class ArCoreHybridController(
     private val rotationTracker: GameRotationTracker,
     private val poseFilter: AntiJumpPoseFilter = AntiJumpPoseFilter(),
     private val datasetManager: ArCoreDatasetManager = ArCoreDatasetManager(context),
+    private val telemetryRecorder: TelemetryRecorder? = null,
 ) {
     private val sessionLock = Any()
 
@@ -89,7 +94,14 @@ class ArCoreHybridController(
     @Volatile
     private var lastFrameTimestampNanos: Long = 0L
 
+    @Volatile
+    private var captureStartTimestampNanos: Long = 0L
+
+    @Volatile
+    private var lastDisplayRotation: DisplayRotation = DisplayRotation.ROTATION_0
+
     private var pendingFirstRay: CameraRay? = null
+    private var activeRecordingFile: File? = null
     private var activeRecordingName: String? = null
     private var activePlaybackUri: Uri? = null
     private var activePlaybackLabel: String? = null
@@ -234,6 +246,7 @@ class ArCoreHybridController(
             val prepared = datasetManager.prepareNewRecording().getOrElse { return Result.failure(it) }
             return try {
                 activeSession.startRecording(datasetManager.buildRecordingConfig(activeSession, prepared.uri))
+                activeRecordingFile = prepared.file
                 activeRecordingName = prepared.displayName
                 _telemetry.value = _telemetry.value.copy(statusDetail = "Recording ${prepared.displayName}")
                 Result.success(prepared.displayName)
@@ -245,7 +258,7 @@ class ArCoreHybridController(
             }
         }
 
-    fun stopRecording(): Result<String?> =
+    fun stopRecording(): Result<File?> =
         synchronized(sessionLock) {
             Result.success(stopRecordingLocked())
         }
@@ -272,6 +285,7 @@ class ArCoreHybridController(
                 activeSession.setCameraTextureName(oesTextureId)
                 configuredTextureId = oesTextureId
             }
+            lastDisplayRotation = DisplayRotation.fromSurfaceRotation(displayRotation)
             activeSession.setDisplayGeometry(displayRotation, viewportWidth, viewportHeight)
 
             val frame =
@@ -343,8 +357,9 @@ class ArCoreHybridController(
         return Result.failure(IllegalStateException(reason, exc))
     }
 
-    private fun stopRecordingLocked(): String? {
+    private fun stopRecordingLocked(): File? {
         val activeSession = session
+        val recordingFile = activeRecordingFile
         val recordingName = activeRecordingName
         if (activeSession != null && activeSession.recordingStatus == RecordingStatus.OK) {
             try {
@@ -353,11 +368,12 @@ class ArCoreHybridController(
                 Log.w(TAG, "Error stopping ARCore recording", exc)
             }
         }
+        activeRecordingFile = null
         activeRecordingName = null
         if (recordingName != null) {
             _telemetry.value = _telemetry.value.copy(statusDetail = "Saved $recordingName")
         }
-        return recordingName
+        return recordingFile
     }
 
     private fun resetSessionLocked() {
@@ -462,6 +478,25 @@ class ArCoreHybridController(
 
         val filtered = poseFilter.step(trackingInput)
         val yawPitch = RotationMath.extractYawPitch(filtered.orientation)
+
+        val recorder = telemetryRecorder
+        if (recorder != null && recorder.isRecording()) {
+            if (captureStartTimestampNanos == 0L || nowNanos < captureStartTimestampNanos) {
+                captureStartTimestampNanos = nowNanos
+            }
+            recordArCoreTelemetrySample(
+                recorder = recorder,
+                trackingInput = trackingInput,
+                filtered = filtered,
+                nowNanos = nowNanos,
+                captureStartNanos = captureStartTimestampNanos,
+                dt = dt,
+                displayRotation = lastDisplayRotation,
+            )
+        } else {
+            captureStartTimestampNanos = 0L
+        }
+
         val detail =
             buildFrameStatusDetail(
                 filtered = filtered,
@@ -537,3 +572,90 @@ private fun buildFrameStatusDetail(
             "ARCore paused; IMU gyro carry-through"
         else -> "3DoF Gyro Active"
     }
+
+private fun recordArCoreTelemetrySample(
+    recorder: TelemetryRecorder,
+    trackingInput: TrackingInput,
+    filtered: FilteredPose,
+    nowNanos: Long,
+    captureStartNanos: Long,
+    dt: Seconds,
+    displayRotation: DisplayRotation,
+) {
+    val yawPitch = RotationMath.extractYawPitch(filtered.orientation)
+    val elapsedSec =
+        Seconds.clamped(
+            value = (nowNanos - captureStartNanos) / 1_000_000_000f,
+            min = 0.0001f,
+            max = 3600f,
+        )
+    val meta =
+        when (trackingInput) {
+            is TrackingInput.ArCoreLiveTracking ->
+                TelemetryFrameMeta(
+                    modeName = "arcore_live",
+                    trackingLabel = "TRACKING",
+                    rawImu = trackingInput.liveImuOrientation ?: filtered.orientation,
+                    rawAr = trackingInput.arCoreOrientation,
+                    yawNudge = trackingInput.yawNudge,
+                )
+            is TrackingInput.ArCoreLivePaused ->
+                TelemetryFrameMeta(
+                    modeName = "arcore_live",
+                    trackingLabel = "PAUSED",
+                    rawImu = trackingInput.liveImuOrientation,
+                    rawAr = filtered.orientation,
+                    yawNudge = trackingInput.yawNudge,
+                )
+            is TrackingInput.ReplayFrameTracking ->
+                TelemetryFrameMeta(
+                    modeName = "arcore_replay",
+                    trackingLabel = "TRACKING",
+                    rawImu = trackingInput.recordedOrientation,
+                    rawAr = trackingInput.recordedOrientation,
+                    yawNudge = trackingInput.yawNudge,
+                )
+            is TrackingInput.ReplayFramePaused ->
+                TelemetryFrameMeta(
+                    modeName = "arcore_replay",
+                    trackingLabel = "PAUSED",
+                    rawImu = filtered.orientation,
+                    rawAr = filtered.orientation,
+                    yawNudge = trackingInput.yawNudge,
+                )
+            is TrackingInput.Gyro3Dof ->
+                TelemetryFrameMeta(
+                    modeName = "pure_3dof",
+                    trackingLabel = "GYRO_3DOF",
+                    rawImu = trackingInput.imuOrientation,
+                    rawAr = filtered.orientation,
+                    yawNudge = trackingInput.yawNudge,
+                )
+        }
+    recorder.record(
+        CaptureFrameSample(
+            elapsedSeconds = elapsedSec,
+            timestampNanos = nowNanos,
+            sessionModeName = meta.modeName,
+            trackingLabel = meta.trackingLabel,
+            yaw = yawPitch.yaw,
+            pitch = yawPitch.pitch,
+            roll = Degrees.ZERO,
+            wasSlerpBlended = filtered.wasSlerpBlended,
+            frameDeltaMs = dt.value * 1000f,
+            rawImuOrientation = meta.rawImu,
+            arCoreOrientation = meta.rawAr,
+            arCorePosition = filtered.position,
+            displayRotation = displayRotation,
+            yawNudge = meta.yawNudge,
+        ),
+    )
+}
+
+private data class TelemetryFrameMeta(
+    val modeName: String,
+    val trackingLabel: String,
+    val rawImu: DisplayAlignedRotation,
+    val rawAr: DisplayAlignedRotation,
+    val yawNudge: Degrees,
+)

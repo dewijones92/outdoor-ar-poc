@@ -1,5 +1,6 @@
 package com.dewijones.outdoorar.ar.state
 
+import com.dewijones.outdoorar.ar.capture.TelemetrySummary
 import com.dewijones.outdoorar.ar.math.Opacity
 
 sealed interface ArCoreHardwarePhase {
@@ -24,6 +25,39 @@ sealed interface PlaybackPhase {
     data class Finished(val datasetLabel: String) : PlaybackPhase
 }
 
+sealed interface SendState {
+    data object Idle : SendState
+
+    data object Uploading : SendState
+
+    data class Sent(
+        val destinationLabel: String,
+        val detail: String,
+    ) : SendState
+
+    data class Failed(val reason: String) : SendState
+}
+
+sealed interface CapturePhase {
+    data object Idle : CapturePhase
+
+    data class Capturing(
+        val startedAtEpochMs: Long,
+        val includesArCoreMp4: Boolean,
+    ) : CapturePhase
+
+    data object Packing : CapturePhase
+
+    data class Ready(
+        val bundlePath: String,
+        val fileName: String,
+        val fileSizeBytes: Long,
+        val includesMp4: Boolean,
+        val summary: TelemetrySummary,
+        val sendState: SendState = SendState.Idle,
+    ) : CapturePhase
+}
+
 sealed interface ArSessionMode {
     data object Pure3DoF : ArSessionMode
 
@@ -46,6 +80,7 @@ enum class CameraOwner {
 
 data class ArEngineState(
     val sessionMode: ArSessionMode = ArSessionMode.Pure3DoF,
+    val capturePhase: CapturePhase = CapturePhase.Idle,
     val isLifecycleResumed: Boolean = false,
     val opacity: Opacity = Opacity.DEFAULT,
     val textureLabel: String = DEFAULT_TEXTURE_LABEL,
@@ -81,6 +116,9 @@ data class ArEngineState(
 
     val isReplaying: Boolean
         get() = sessionMode is ArSessionMode.ArCoreReplay
+
+    val isFieldCapturing: Boolean
+        get() = capturePhase is CapturePhase.Capturing
 
     val canRecord: Boolean
         get() {

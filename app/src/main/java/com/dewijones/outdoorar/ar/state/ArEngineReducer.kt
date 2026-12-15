@@ -1,11 +1,14 @@
 package com.dewijones.outdoorar.ar.state
 
+import com.dewijones.outdoorar.ar.capture.TelemetrySummary
 import com.dewijones.outdoorar.ar.math.Opacity
 
 sealed interface ArEngineAction {
     sealed interface Session : ArEngineAction
 
     sealed interface Recording : ArEngineAction
+
+    sealed interface Capture : ArEngineAction
 
     sealed interface Ui : ArEngineAction
 
@@ -53,6 +56,38 @@ sealed interface ArEngineAction {
         val reason: String,
     ) : Recording
 
+    data class CaptureStarted(
+        val startedAtEpochMs: Long,
+        val includesArCoreMp4: Boolean,
+    ) : Capture
+
+    data object CaptureStopRequested : Capture
+
+    data class CapturePacked(
+        val bundlePath: String,
+        val fileName: String,
+        val fileSizeBytes: Long,
+        val includesMp4: Boolean,
+        val summary: TelemetrySummary,
+    ) : Capture
+
+    data class CaptureFailed(
+        val reason: String,
+    ) : Capture
+
+    data object SendStarted : Capture
+
+    data class SendSucceeded(
+        val destinationLabel: String,
+        val detail: String,
+    ) : Capture
+
+    data class SendFailed(
+        val reason: String,
+    ) : Capture
+
+    data object DismissCaptureSheet : Capture
+
     data class SetOpacity(
         val opacity: Opacity,
     ) : Ui
@@ -75,6 +110,7 @@ object ArEngineReducer {
         when (action) {
             is ArEngineAction.Session -> reduceSession(state, action)
             is ArEngineAction.Recording -> reduceRecording(state, action)
+            is ArEngineAction.Capture -> reduceCapture(state, action)
             is ArEngineAction.Ui -> reduceUi(state, action)
         }
 
@@ -123,6 +159,76 @@ object ArEngineReducer {
             is ArEngineAction.RecordingFailed -> reduceRecordingFailed(state, action.reason)
         }
 
+    private fun reduceCapture(
+        state: ArEngineState,
+        action: ArEngineAction.Capture,
+    ): ArEngineState =
+        when (action) {
+            is ArEngineAction.CaptureStarted ->
+                if (state.capturePhase is CapturePhase.Idle && !state.isReplaying) {
+                    state.copy(
+                        capturePhase =
+                            CapturePhase.Capturing(
+                                startedAtEpochMs = action.startedAtEpochMs,
+                                includesArCoreMp4 = action.includesArCoreMp4,
+                            ),
+                        bannerMessage =
+                            if (action.includesArCoreMp4) {
+                                "Capturing telemetry + ARCore MP4"
+                            } else {
+                                "Capturing 3DoF telemetry"
+                            },
+                    )
+                } else {
+                    state
+                }
+            is ArEngineAction.CaptureStopRequested ->
+                if (state.capturePhase is CapturePhase.Capturing) {
+                    state.copy(
+                        capturePhase = CapturePhase.Packing,
+                        bannerMessage = "Packing field capture bundle...",
+                    )
+                } else {
+                    state
+                }
+            is ArEngineAction.CapturePacked ->
+                state.copy(
+                    capturePhase =
+                        CapturePhase.Ready(
+                            bundlePath = action.bundlePath,
+                            fileName = action.fileName,
+                            fileSizeBytes = action.fileSizeBytes,
+                            includesMp4 = action.includesMp4,
+                            summary = action.summary,
+                            sendState = SendState.Idle,
+                        ),
+                    bannerMessage = "Capture ready: ${action.fileName}",
+                )
+            is ArEngineAction.CaptureFailed ->
+                state.copy(
+                    capturePhase = CapturePhase.Idle,
+                    bannerMessage = action.reason,
+                )
+            is ArEngineAction.SendStarted -> reduceSendStarted(state)
+            is ArEngineAction.SendSucceeded ->
+                reduceSendResult(
+                    state = state,
+                    sendState = SendState.Sent(action.destinationLabel, action.detail),
+                    banner = "Sent via ${action.destinationLabel}",
+                )
+            is ArEngineAction.SendFailed ->
+                reduceSendResult(
+                    state = state,
+                    sendState = SendState.Failed(action.reason),
+                    banner = action.reason,
+                )
+            is ArEngineAction.DismissCaptureSheet ->
+                state.copy(
+                    capturePhase = CapturePhase.Idle,
+                    bannerMessage = null,
+                )
+        }
+
     private fun reduceUi(
         state: ArEngineState,
         action: ArEngineAction.Ui,
@@ -137,6 +243,26 @@ object ArEngineReducer {
                 )
             is ArEngineAction.TextureLoadFailed -> state.copy(bannerMessage = action.reason)
         }
+
+    private fun reduceSendStarted(state: ArEngineState): ArEngineState {
+        val ready = state.capturePhase as? CapturePhase.Ready ?: return state
+        return state.copy(
+            capturePhase = ready.copy(sendState = SendState.Uploading),
+            bannerMessage = "Uploading capture bundle...",
+        )
+    }
+
+    private fun reduceSendResult(
+        state: ArEngineState,
+        sendState: SendState,
+        banner: String,
+    ): ArEngineState {
+        val ready = state.capturePhase as? CapturePhase.Ready ?: return state
+        return state.copy(
+            capturePhase = ready.copy(sendState = sendState),
+            bannerMessage = banner,
+        )
+    }
 
     private fun reduceArCoreSessionFailed(
         state: ArEngineState,
@@ -167,8 +293,15 @@ object ArEngineReducer {
                         playback = PlaybackPhase.Starting,
                     )
             }
+        val nextCapture =
+            if (state.capturePhase is CapturePhase.Capturing) {
+                CapturePhase.Idle
+            } else {
+                state.capturePhase
+            }
         return state.copy(
             sessionMode = pausedMode,
+            capturePhase = nextCapture,
             isLifecycleResumed = false,
         )
     }
