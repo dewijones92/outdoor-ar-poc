@@ -2,6 +2,11 @@ package com.dewijones.outdoorar.ar.state
 
 import com.dewijones.outdoorar.ar.capture.TelemetrySummary
 import com.dewijones.outdoorar.ar.math.Opacity
+import com.dewijones.outdoorar.ar.scene.ArScene
+import com.dewijones.outdoorar.ar.scene.AssetId
+import com.dewijones.outdoorar.ar.scene.PlacedObject
+import com.dewijones.outdoorar.ar.scene.PlacedObjectId
+import com.dewijones.outdoorar.ar.scene.mesh.SceneRenderSnapshot
 
 sealed interface ArCoreHardwarePhase {
     data object Acquiring : ArCoreHardwarePhase
@@ -78,9 +83,37 @@ enum class CameraOwner {
     ARCORE,
 }
 
+sealed interface SceneTool {
+    data object Inspect : SceneTool
+
+    data class Place(val assetId: AssetId) : SceneTool
+
+    data object AlignOrigin : SceneTool
+}
+
+data class SceneEditorState(
+    val activeScene: ArScene? = null,
+    val savedScenes: List<ArScene> = emptyList(),
+    val selectedObjectId: PlacedObjectId? = null,
+    val activeTool: SceneTool = SceneTool.Inspect,
+) {
+    val selectedObject: PlacedObject?
+        get() = activeScene?.objects?.firstOrNull { it.id == selectedObjectId }
+
+    fun toRenderSnapshot(): SceneRenderSnapshot {
+        val scene = activeScene ?: return SceneRenderSnapshot()
+        return SceneRenderSnapshot(
+            objects = scene.objects,
+            selectedObjectId = selectedObjectId,
+            calibrationHeading = scene.calibrationHeading,
+        )
+    }
+}
+
 data class ArEngineState(
     val sessionMode: ArSessionMode = ArSessionMode.Pure3DoF,
     val capturePhase: CapturePhase = CapturePhase.Idle,
+    val sceneEditor: SceneEditorState = SceneEditorState(),
     val isLifecycleResumed: Boolean = false,
     val opacity: Opacity = Opacity.DEFAULT,
     val textureLabel: String = DEFAULT_TEXTURE_LABEL,

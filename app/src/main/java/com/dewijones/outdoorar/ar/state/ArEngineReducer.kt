@@ -1,7 +1,11 @@
 package com.dewijones.outdoorar.ar.state
 
 import com.dewijones.outdoorar.ar.capture.TelemetrySummary
+import com.dewijones.outdoorar.ar.math.Degrees
 import com.dewijones.outdoorar.ar.math.Opacity
+import com.dewijones.outdoorar.ar.scene.ArScene
+import com.dewijones.outdoorar.ar.scene.PlacedObject
+import com.dewijones.outdoorar.ar.scene.PlacedObjectId
 
 sealed interface ArEngineAction {
     sealed interface Session : ArEngineAction
@@ -9,6 +13,8 @@ sealed interface ArEngineAction {
     sealed interface Recording : ArEngineAction
 
     sealed interface Capture : ArEngineAction
+
+    sealed interface Scene : ArEngineAction
 
     sealed interface Ui : ArEngineAction
 
@@ -88,6 +94,48 @@ sealed interface ArEngineAction {
 
     data object DismissCaptureSheet : Capture
 
+    data class ScenesLoaded(
+        val scenes: List<ArScene>,
+    ) : Scene
+
+    data class OpenScene(
+        val scene: ArScene,
+    ) : Scene
+
+    data object CloseScene : Scene
+
+    data class SelectObject(
+        val objectId: PlacedObjectId?,
+    ) : Scene
+
+    data class SetSceneTool(
+        val tool: SceneTool,
+    ) : Scene
+
+    data class AddPlacedObject(
+        val placedObject: PlacedObject,
+        val updatedAtEpochMs: Long = System.currentTimeMillis(),
+    ) : Scene
+
+    data class UpdatePlacedObject(
+        val placedObject: PlacedObject,
+        val updatedAtEpochMs: Long = System.currentTimeMillis(),
+    ) : Scene
+
+    data class DuplicateSelectedObject(
+        val newObjectId: PlacedObjectId? = null,
+        val updatedAtEpochMs: Long = System.currentTimeMillis(),
+    ) : Scene
+
+    data class DeleteSelectedObject(
+        val updatedAtEpochMs: Long = System.currentTimeMillis(),
+    ) : Scene
+
+    data class NudgeCalibrationHeading(
+        val delta: Degrees,
+        val updatedAtEpochMs: Long = System.currentTimeMillis(),
+    ) : Scene
+
     data class SetOpacity(
         val opacity: Opacity,
     ) : Ui
@@ -111,6 +159,7 @@ object ArEngineReducer {
             is ArEngineAction.Session -> reduceSession(state, action)
             is ArEngineAction.Recording -> reduceRecording(state, action)
             is ArEngineAction.Capture -> reduceCapture(state, action)
+            is ArEngineAction.Scene -> SceneStateReducer.reduce(state, action)
             is ArEngineAction.Ui -> reduceUi(state, action)
         }
 
