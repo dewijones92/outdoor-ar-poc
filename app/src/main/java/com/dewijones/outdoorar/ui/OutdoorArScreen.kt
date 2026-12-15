@@ -176,9 +176,12 @@ private fun OutdoorArViewport() {
         onResumedChanged = { resumed -> isLifecycleResumed = resumed },
     )
 
+    var activeReplayUri by remember { mutableStateOf<Uri?>(null) }
+
     SyncArModeEffect(
         mode = mode,
         isLifecycleResumed = isLifecycleResumed,
+        activeReplayUri = activeReplayUri,
         activeModeRef = activeModeRef,
         renderer = renderer,
         arCoreController = arCoreController,
@@ -205,26 +208,15 @@ private fun OutdoorArViewport() {
             }
         }
 
-    var pendingReplayUri by remember { mutableStateOf<Uri?>(null) }
     val replayPickerLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.OpenDocument(),
         ) { uri ->
             if (uri != null) {
                 mode = ArViewMode.ARCORE_HYBRID
-                pendingReplayUri = uri
+                activeReplayUri = uri
             }
         }
-
-    LaunchReplayEffect(
-        pendingReplayUri = pendingReplayUri,
-        isLifecycleResumed = isLifecycleResumed,
-        renderer = renderer,
-        arCoreController = arCoreController,
-        onConsumed = { pendingReplayUri = null },
-        onFallbackChanged = { fallback -> arCoreFallbackToCameraX = fallback },
-        onBannerChanged = { message -> bannerMessage = message },
-    )
 
     val useCameraX = mode == ArViewMode.SPHERE_3DOF || arCoreFallbackToCameraX
     val isArCoreActive = mode == ArViewMode.ARCORE_HYBRID && hybridState.sessionActive
@@ -284,7 +276,12 @@ private fun OutdoorArViewport() {
             isRecording = hybridState.isRecording,
             isReplaying = hybridState.isReplaying,
             canRecord = isArCoreActive && !hybridState.isReplaying,
-            onModeSelected = { selected -> mode = selected },
+            onModeSelected = { selected ->
+                mode = selected
+                if (selected == ArViewMode.SPHERE_3DOF) {
+                    activeReplayUri = null
+                }
+            },
             onOpacityChanged = { updated -> opacity = updated },
             onLoadPngClick = { pngPickerLauncher.launch(arrayOf("image/png")) },
             onResetSampleClick = {
@@ -304,15 +301,7 @@ private fun OutdoorArViewport() {
             },
             onReplayMp4Click = { replayPickerLauncher.launch(arrayOf("video/mp4")) },
             onExitReplayClick = {
-                val resumedLive = arCoreController.exitPlayback()
-                renderer.setArBackgroundEnabled(resumedLive)
-                arCoreFallbackToCameraX = !resumedLive
-                bannerMessage =
-                    if (resumedLive) {
-                        "Returned to live ARCore camera"
-                    } else {
-                        arCoreController.state.value.statusDetail
-                    }
+                activeReplayUri = null
             },
             modifier =
                 Modifier
@@ -382,39 +371,17 @@ private fun BindArLifecycleEffect(
 }
 
 @Composable
-private fun LaunchReplayEffect(
-    pendingReplayUri: Uri?,
-    isLifecycleResumed: Boolean,
-    renderer: TransparentSphereRenderer,
-    arCoreController: ArCoreHybridController,
-    onConsumed: () -> Unit,
-    onFallbackChanged: (Boolean) -> Unit,
-    onBannerChanged: (String?) -> Unit,
-) {
-    LaunchedEffect(pendingReplayUri, isLifecycleResumed) {
-        val uri = pendingReplayUri ?: return@LaunchedEffect
-        if (!isLifecycleResumed) return@LaunchedEffect
-        onConsumed()
-        onFallbackChanged(false)
-        delay(CAMERA_HANDOFF_DELAY_MS)
-        val started = arCoreController.startPlayback(uri)
-        renderer.setArBackgroundEnabled(started)
-        onFallbackChanged(!started)
-        onBannerChanged(arCoreController.state.value.statusDetail)
-    }
-}
-
-@Composable
 private fun SyncArModeEffect(
     mode: ArViewMode,
     isLifecycleResumed: Boolean,
+    activeReplayUri: Uri?,
     activeModeRef: AtomicReference<ArViewMode>,
     renderer: TransparentSphereRenderer,
     arCoreController: ArCoreHybridController,
     onFallbackChanged: (Boolean) -> Unit,
     onBannerChanged: (String?) -> Unit,
 ) {
-    LaunchedEffect(mode, isLifecycleResumed) {
+    LaunchedEffect(mode, isLifecycleResumed, activeReplayUri) {
         activeModeRef.set(mode)
         if (!isLifecycleResumed) {
             renderer.setArBackgroundEnabled(false)
@@ -423,20 +390,34 @@ private fun SyncArModeEffect(
             return@LaunchedEffect
         }
 
-        if (mode == ArViewMode.ARCORE_HYBRID) {
-            onFallbackChanged(false)
-            // Allow CameraX unbind to release the rear camera before ARCore acquires it.
-            delay(CAMERA_HANDOFF_DELAY_MS)
-            arCoreController.resetFilter()
-            val resumed = arCoreController.resumeSession()
-            renderer.setArBackgroundEnabled(resumed)
-            onFallbackChanged(!resumed)
-            onBannerChanged(if (resumed) null else arCoreController.state.value.statusDetail)
-        } else {
+        if (mode != ArViewMode.ARCORE_HYBRID) {
             renderer.setArBackgroundEnabled(false)
             arCoreController.pauseSession()
             onFallbackChanged(false)
             onBannerChanged(null)
+            return@LaunchedEffect
+        }
+
+        onFallbackChanged(false)
+        // Allow CameraX unbind to release the rear camera before ARCore acquires it.
+        delay(CAMERA_HANDOFF_DELAY_MS)
+
+        if (activeReplayUri != null) {
+            val started = arCoreController.startPlayback(activeReplayUri)
+            renderer.setArBackgroundEnabled(started)
+            onFallbackChanged(!started)
+            onBannerChanged(arCoreController.state.value.statusDetail)
+        } else {
+            val resumed =
+                if (arCoreController.state.value.isReplaying) {
+                    arCoreController.exitPlayback()
+                } else {
+                    arCoreController.resetFilter()
+                    arCoreController.resumeSession()
+                }
+            renderer.setArBackgroundEnabled(resumed)
+            onFallbackChanged(!resumed)
+            onBannerChanged(if (resumed) null else arCoreController.state.value.statusDetail)
         }
     }
 }

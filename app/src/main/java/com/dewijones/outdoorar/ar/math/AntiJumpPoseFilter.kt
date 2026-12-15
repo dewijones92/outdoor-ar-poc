@@ -157,6 +157,24 @@ class AntiJumpPoseFilter(
         )
     }
 
+    fun holdPausedPose(yawNudgeDegrees: Float = 0f): FilteredPose {
+        val nudgeDelta = yawNudgeDegrees - lastYawNudgeDegrees
+        if (nudgeDelta != 0f) {
+            displayedOrientation =
+                RotationMath.applyYawNudge(
+                    worldFromCamera = displayedOrientation,
+                    yawOffsetDegrees = nudgeDelta,
+                )
+            lastYawNudgeDegrees = yawNudgeDegrees
+        }
+        return FilteredPose(
+            position = displayedPosition,
+            orientation = displayedOrientation,
+            source = TrackingSource.ARCORE_IMU_FALLBACK,
+            wasSlerpBlended = false,
+        )
+    }
+
     companion object {
         private const val POSITION_JUMP_THRESHOLD_METERS = 0.08f
     }
