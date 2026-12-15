@@ -44,7 +44,8 @@ Thumbs.db
 Desktop.ini
 
 # Local diagnostic dumps and field-test video captures
-datasets/
+datasets/*
+!datasets/manifest.json
 *.hprof
 *.trace
 *.log
