@@ -1,6 +1,8 @@
 package com.dewijones.outdoorar.ar.math
 
+import java.io.InputStream
 import java.util.Locale
+import java.util.zip.GZIPInputStream
 
 data class SensorTraceFrame(
     val frame: Int,
@@ -96,6 +98,15 @@ object SensorTraceCodec {
         sb.append("  ]\n")
         sb.append("}\n")
         return sb.toString()
+    }
+
+    fun parseStream(
+        inputStream: InputStream,
+        gzipped: Boolean = false,
+    ): SensorTraceDocument {
+        val effective = if (gzipped) GZIPInputStream(inputStream) else inputStream
+        val jsonText = effective.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        return parseJson(jsonText)
     }
 
     fun parseJson(jsonText: String): SensorTraceDocument {
