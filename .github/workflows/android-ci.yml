@@ -39,7 +39,7 @@ jobs:
 
       - name: Set up Gradle
         if: steps.check_gradle.outputs.has_gradle == 'true'
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Ensure gradlew is executable
         if: steps.check_gradle.outputs.has_gradle == 'true'
