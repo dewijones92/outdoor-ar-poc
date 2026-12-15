@@ -49,19 +49,27 @@ sealed interface TrackingInput {
 
 class AntiJumpPoseFilter(
     private val smoothingTimeConstant: Seconds = Seconds.require(0.12f),
-    private val jumpBlendThreshold: Degrees = Degrees(1.5f),
+    private val jumpBlendThreshold: Degrees = DEFAULT_ORIENTATION_JUMP_THRESHOLD,
+    private val minArCoreStepForJump: Degrees = DEFAULT_MIN_ARCORE_STEP_FOR_JUMP,
+    private val positionJumpThreshold: Meters = DEFAULT_POSITION_JUMP_THRESHOLD,
 ) {
     private var hasInitialized = false
+    private var isBlending = false
+    private var recoveringFromPause = false
     private var displayedPosition = Vec3.ZERO
     private var displayedOrientation = DisplayAlignedRotation.IDENTITY
     private var lastRawImuOrientation: DisplayAlignedRotation? = null
+    private var lastArCoreOrientation: DisplayAlignedRotation? = null
     private var lastYawNudge = Degrees.ZERO
 
     fun reset() {
         hasInitialized = false
+        isBlending = false
+        recoveringFromPause = false
         displayedPosition = Vec3.ZERO
         displayedOrientation = DisplayAlignedRotation.IDENTITY
         lastRawImuOrientation = null
+        lastArCoreOrientation = null
         lastYawNudge = Degrees.ZERO
     }
 
@@ -79,7 +87,10 @@ class AntiJumpPoseFilter(
         displayedPosition = Vec3.ZERO
         displayedOrientation = nudged
         lastRawImuOrientation = input.imuOrientation
+        lastArCoreOrientation = null
         lastYawNudge = input.yawNudge
+        isBlending = false
+        recoveringFromPause = false
         hasInitialized = true
         return FilteredPose(
             position = displayedPosition,
@@ -92,16 +103,20 @@ class AntiJumpPoseFilter(
     private fun stepArCoreLiveTracking(input: TrackingInput.ArCoreLiveTracking): FilteredPose {
         val targetOrientation = RotationMath.applyYawNudge(input.arCoreOrientation, input.yawNudge)
         val previousImu = lastRawImuOrientation
+        val previousArCore = lastArCoreOrientation
         val previousNudge = lastYawNudge
         if (input.liveImuOrientation != null) {
             lastRawImuOrientation = input.liveImuOrientation
         }
+        lastArCoreOrientation = input.arCoreOrientation
         lastYawNudge = input.yawNudge
 
         if (!hasInitialized || input.snapImmediately) {
             displayedPosition = input.arCorePosition
             displayedOrientation = targetOrientation
             hasInitialized = true
+            isBlending = false
+            recoveringFromPause = false
             return FilteredPose(
                 position = displayedPosition,
                 orientation = displayedOrientation,
@@ -125,9 +140,12 @@ class AntiJumpPoseFilter(
 
         val angularDelta = predictedOrientation.angularDistanceTo(targetOrientation)
         val positionDelta = displayedPosition.distanceMetersTo(input.arCorePosition)
-        val needsBlend = angularDelta >= jumpBlendThreshold || positionDelta >= POSITION_JUMP_THRESHOLD
+        val rawArCoreStep = previousArCore?.angularDistanceTo(input.arCoreOrientation) ?: Degrees.ZERO
+        val needsBlend = shouldBlendArCorePose(angularDelta, rawArCoreStep, positionDelta)
+        recoveringFromPause = false
 
         if (!needsBlend) {
+            isBlending = false
             displayedPosition = input.arCorePosition
             displayedOrientation = targetOrientation
             return FilteredPose(
@@ -138,6 +156,7 @@ class AntiJumpPoseFilter(
             )
         }
 
+        isBlending = true
         val dt = input.deltaTime.value.coerceIn(0.001f, 0.25f)
         val alpha = 1f - exp(-dt / smoothingTimeConstant.value.coerceAtLeast(0.01f))
         displayedPosition = displayedPosition.lerp(input.arCorePosition, alpha)
@@ -151,8 +170,26 @@ class AntiJumpPoseFilter(
         )
     }
 
+    private fun shouldBlendArCorePose(
+        angularDelta: Degrees,
+        rawArCoreStep: Degrees,
+        positionDelta: Meters,
+    ): Boolean {
+        if (isBlending) {
+            val oriSettle = minOf(ORIENTATION_SETTLE_THRESHOLD, jumpBlendThreshold)
+            val posSettle = minOf(POSITION_SETTLE_THRESHOLD, positionJumpThreshold)
+            return angularDelta >= oriSettle || positionDelta >= posSettle
+        }
+        // Pixel 7 IMU leads camera exposure by ~33-66 ms; require ARCore itself to step sharply before blaming a snap.
+        val effectiveMinArStep = minOf(minArCoreStepForJump, jumpBlendThreshold)
+        val orientationJump =
+            angularDelta >= jumpBlendThreshold && (recoveringFromPause || rawArCoreStep >= effectiveMinArStep)
+        return orientationJump || positionDelta >= positionJumpThreshold
+    }
+
     private fun stepArCoreLivePaused(input: TrackingInput.ArCoreLivePaused): FilteredPose {
         val previousImu = lastRawImuOrientation
+        recoveringFromPause = true
 
         if (!hasInitialized || previousImu == null) {
             displayedOrientation = RotationMath.applyYawNudge(input.liveImuOrientation, input.yawNudge)
@@ -189,7 +226,10 @@ class AntiJumpPoseFilter(
         displayedPosition = input.recordedPosition
         displayedOrientation = RotationMath.applyYawNudge(input.recordedOrientation, input.yawNudge)
         lastRawImuOrientation = null
+        lastArCoreOrientation = input.recordedOrientation
         lastYawNudge = input.yawNudge
+        isBlending = false
+        recoveringFromPause = false
         hasInitialized = true
         return FilteredPose(
             position = displayedPosition,
@@ -214,6 +254,10 @@ class AntiJumpPoseFilter(
     }
 
     companion object {
-        private val POSITION_JUMP_THRESHOLD = Meters(0.08f)
+        private val DEFAULT_ORIENTATION_JUMP_THRESHOLD = Degrees(4.0f)
+        private val DEFAULT_MIN_ARCORE_STEP_FOR_JUMP = Degrees(3.0f)
+        private val DEFAULT_POSITION_JUMP_THRESHOLD = Meters(0.15f)
+        private val ORIENTATION_SETTLE_THRESHOLD = Degrees(0.5f)
+        private val POSITION_SETTLE_THRESHOLD = Meters(0.08f)
     }
 }

@@ -185,7 +185,7 @@ object SensorTraceCodec {
         jsonBlock: String,
         key: String,
     ): Float? {
-        val regex = Regex("\"$key\"\\s*:\\s*(-?\\d+(?:\\.\\d+)?)")
+        val regex = Regex("\"$key\"\\s*:\\s*(-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)")
         return regex.find(jsonBlock)?.groupValues?.get(1)?.toFloatOrNull()
     }
 
