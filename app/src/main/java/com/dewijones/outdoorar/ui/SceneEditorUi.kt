@@ -36,11 +36,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.dewijones.outdoorar.ar.math.CameraRay
 import com.dewijones.outdoorar.ar.math.Degrees
-import com.dewijones.outdoorar.ar.math.DisplayAlignedRotation
-import com.dewijones.outdoorar.ar.math.UnitVec3
-import com.dewijones.outdoorar.ar.math.Vec3
+import com.dewijones.outdoorar.ar.math.ViewportRays
 import com.dewijones.outdoorar.ar.scene.AnchorKind
 import com.dewijones.outdoorar.ar.scene.ArScene
 import com.dewijones.outdoorar.ar.scene.AssetCategory
@@ -52,6 +49,8 @@ import com.dewijones.outdoorar.ar.scene.PlacedObject
 import com.dewijones.outdoorar.ar.scene.PlacedObjectId
 import com.dewijones.outdoorar.ar.scene.PositiveScale
 import com.dewijones.outdoorar.ar.scene.SceneRepository
+import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectDrag
+import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectDragger
 import com.dewijones.outdoorar.ar.scene.mesh.SceneRayPicker
 import com.dewijones.outdoorar.ar.state.ArEngineAction
 import com.dewijones.outdoorar.ar.state.SceneEditorState
@@ -89,10 +88,42 @@ object SceneViewportInteractions {
         dispatch(ArEngineAction.SetSceneTool(next))
     }
 
+    fun grabObject(
+        editor: SceneEditorState,
+        rays: ViewportRays,
+    ): SceneObjectDrag? {
+        val activeScene = editor.activeScene ?: return null
+        return when (editor.activeTool) {
+            is SceneTool.Inspect ->
+                SceneObjectDragger.grab(
+                    rays = rays,
+                    objects = activeScene.objects,
+                    calibrationHeading = activeScene.calibrationHeading,
+                )
+            is SceneTool.Place,
+            is SceneTool.AlignOrigin,
+            -> null
+        }
+    }
+
+    fun handleObjectDrag(
+        editor: SceneEditorState,
+        drag: SceneObjectDrag,
+        rays: ViewportRays,
+        dispatch: (ArEngineAction) -> Unit,
+    ): SceneObjectDrag {
+        val activeScene = editor.activeScene ?: return drag
+        val current = activeScene.objects.firstOrNull { it.id == drag.objectId } ?: return drag
+        val step = SceneObjectDragger.step(drag, current, rays, activeScene.calibrationHeading)
+        step.position?.let { moved ->
+            dispatch(ArEngineAction.UpdatePlacedObject(current.copy(position = moved)))
+        }
+        return step.drag
+    }
+
     fun handleViewportTap(
         editor: SceneEditorState,
-        cameraOrigin: Vec3,
-        cameraOrientation: DisplayAlignedRotation,
+        rays: ViewportRays,
         dispatch: (ArEngineAction) -> Unit,
     ) {
         val activeScene = editor.activeScene ?: return
@@ -100,8 +131,7 @@ object SceneViewportInteractions {
             is SceneTool.Place -> {
                 val placementPos =
                     SceneRayPicker.computePlacementPosition(
-                        cameraOrigin = cameraOrigin,
-                        cameraOrientation = cameraOrientation,
+                        rays = rays,
                         anchorKind = tool.assetId.defaultAnchorKind,
                         calibrationHeading = activeScene.calibrationHeading,
                     )
@@ -115,11 +145,9 @@ object SceneViewportInteractions {
                 dispatch(ArEngineAction.AddPlacedObject(placed))
             }
             is SceneTool.Inspect -> {
-                val forward = cameraOrientation.quaternion.rotate(UnitVec3.FORWARD_NEG_Z)
-                val ray = CameraRay(origin = cameraOrigin, direction = forward)
                 val hitId =
                     SceneRayPicker.pickObject(
-                        ray = ray,
+                        rays = rays,
                         objects = activeScene.objects,
                         calibrationHeading = activeScene.calibrationHeading,
                     )

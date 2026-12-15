@@ -9,6 +9,7 @@ import android.opengl.Matrix
 import com.dewijones.outdoorar.ar.math.DisplayAlignedRotation
 import com.dewijones.outdoorar.ar.math.Opacity
 import com.dewijones.outdoorar.ar.math.RotationMath
+import com.dewijones.outdoorar.ar.math.ViewportCamera
 import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectRenderer
 import com.dewijones.outdoorar.ar.scene.mesh.SceneRenderSnapshot
 import com.google.ar.core.Frame
@@ -52,6 +53,10 @@ class TransparentSphereRenderer(
 
     @Volatile
     private var viewportHeight: Int = 1
+
+    @Volatile
+    var viewportCamera: ViewportCamera? = null
+        private set
 
     private var sphereMesh: SphereMesh? = null
     private var programId: Int = 0
@@ -158,6 +163,12 @@ class TransparentSphereRenderer(
 
         val skyViewMatrix = RotationMath.toOpenGlViewMatrix(orientationProvider())
         val worldViewMatrix = if (hasArCore6DoFView) arViewMatrix else skyViewMatrix
+        viewportCamera =
+            ViewportCamera(
+                projection = activeProjection,
+                worldView = worldViewMatrix,
+                skyView = skyViewMatrix,
+            )
         sceneObjectRenderer.drawScene(
             snapshot = sceneSnapshotProvider(),
             worldViewMatrix = worldViewMatrix,

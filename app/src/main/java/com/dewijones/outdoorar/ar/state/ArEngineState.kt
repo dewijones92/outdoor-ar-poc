@@ -110,10 +110,23 @@ data class SceneEditorState(
     }
 }
 
+enum class ControlDeckMode {
+    EXPANDED,
+    COMPACT,
+    ;
+
+    fun toggled(): ControlDeckMode =
+        when (this) {
+            EXPANDED -> COMPACT
+            COMPACT -> EXPANDED
+        }
+}
+
 data class ArEngineState(
     val sessionMode: ArSessionMode = ArSessionMode.Pure3DoF,
     val capturePhase: CapturePhase = CapturePhase.Idle,
     val sceneEditor: SceneEditorState = SceneEditorState(),
+    val controlDeck: ControlDeckMode = ControlDeckMode.EXPANDED,
     val isLifecycleResumed: Boolean = false,
     val opacity: Opacity = Opacity.DEFAULT,
     val textureLabel: String = DEFAULT_TEXTURE_LABEL,

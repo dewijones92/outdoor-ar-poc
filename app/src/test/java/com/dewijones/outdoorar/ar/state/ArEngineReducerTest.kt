@@ -208,6 +208,34 @@ class ArEngineReducerTest {
     }
 
     @Test
+    fun controlDeckCompactsForSceneWorkAndStaysUnderUserControl() {
+        val scene = ArScene(id = SceneId("scene_1"), name = "Garden Test", origin = GeoOrigin.DINEFWR_DEFAULT)
+        var state = ArEngineState()
+        assertEquals(ControlDeckMode.EXPANDED, state.controlDeck)
+
+        state = ArEngineReducer.reduce(state, ArEngineAction.OpenScene(scene))
+        assertEquals(ControlDeckMode.COMPACT, state.controlDeck)
+
+        state = ArEngineReducer.reduce(state, ArEngineAction.ToggleControlDeck)
+        assertEquals(ControlDeckMode.EXPANDED, state.controlDeck)
+
+        state = ArEngineReducer.reduce(state, ArEngineAction.SetSceneTool(SceneTool.AlignOrigin))
+        assertEquals(ControlDeckMode.EXPANDED, state.controlDeck)
+
+        state = ArEngineReducer.reduce(state, ArEngineAction.SetSceneTool(SceneTool.Place(AssetId.CAT)))
+        assertEquals(ControlDeckMode.COMPACT, state.controlDeck)
+        assertEquals("Tap where you want the Cat", state.bannerMessage)
+
+        val cat = PlacedObject(id = PlacedObjectId("cat_1"), assetId = AssetId.CAT)
+        state = ArEngineReducer.reduce(state, ArEngineAction.AddPlacedObject(cat, updatedAtEpochMs = 10L))
+        assertEquals(ControlDeckMode.COMPACT, state.controlDeck)
+        assertEquals("Placed Cat. Drag it to move it.", state.bannerMessage)
+
+        state = ArEngineReducer.reduce(state, ArEngineAction.CloseScene)
+        assertEquals(ControlDeckMode.EXPANDED, state.controlDeck)
+    }
+
+    @Test
     fun sceneEditorActionsHandleOpenPlaceInspectUpdateDuplicateDeleteAndAlign() {
         val scene =
             ArScene(
