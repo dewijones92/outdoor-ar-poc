@@ -59,6 +59,9 @@ data class CaptureMetadata(
     val telemetrySummary: TelemetrySummary,
     val userNote: String = "",
     val includesArCoreMp4: Boolean = false,
+    val activeSceneId: String? = null,
+    val activeSceneName: String? = null,
+    val placedObjectCount: Int = 0,
 )
 
 data class CaptureBundleResult(
