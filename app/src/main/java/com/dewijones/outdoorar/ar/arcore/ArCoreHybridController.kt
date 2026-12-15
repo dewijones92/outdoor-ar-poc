@@ -1,6 +1,7 @@
 package com.dewijones.outdoorar.ar.arcore
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import com.dewijones.outdoorar.ar.math.AntiJumpPoseFilter
 import com.dewijones.outdoorar.ar.math.CameraRay
@@ -17,9 +18,13 @@ import com.google.ar.core.Config
 import com.google.ar.core.DepthPoint
 import com.google.ar.core.Frame
 import com.google.ar.core.Plane
+import com.google.ar.core.PlaybackStatus
+import com.google.ar.core.RecordingStatus
 import com.google.ar.core.Session
 import com.google.ar.core.TrackingState
 import com.google.ar.core.exceptions.CameraNotAvailableException
+import com.google.ar.core.exceptions.PlaybackFailedException
+import com.google.ar.core.exceptions.RecordingFailedException
 import com.google.ar.core.exceptions.UnavailableException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -55,6 +60,9 @@ data class HybridTrackingSnapshot(
     val yawDegrees: Float = 0f,
     val pitchDegrees: Float = 0f,
     val depthApiSupported: Boolean = false,
+    val isRecording: Boolean = false,
+    val isReplaying: Boolean = false,
+    val datasetLabel: String? = null,
     val statusDetail: String = "3DoF Gyro Active",
 )
 
@@ -62,6 +70,7 @@ class ArCoreHybridController(
     private val context: Context,
     private val rotationTracker: GameRotationTracker,
     private val poseFilter: AntiJumpPoseFilter = AntiJumpPoseFilter(),
+    private val datasetManager: ArCoreDatasetManager = ArCoreDatasetManager(context),
 ) {
     private val sessionLock = Any()
 
@@ -78,6 +87,9 @@ class ArCoreHybridController(
     private var lastFrameTimestampNanos: Long = 0L
 
     private var pendingFirstRay: CameraRay? = null
+    private var activeRecordingName: String? = null
+    private var activePlaybackUri: Uri? = null
+    private var activePlaybackLabel: String? = null
 
     private val _state = MutableStateFlow(HybridTrackingSnapshot())
     val state: StateFlow<HybridTrackingSnapshot> = _state.asStateFlow()
@@ -111,6 +123,7 @@ class ArCoreHybridController(
                 _state.value =
                     _state.value.copy(
                         sessionActive = false,
+                        isRecording = false,
                         source = TrackingSource.ARCORE_IMU_FALLBACK,
                         statusDetail =
                             when (availability) {
@@ -123,14 +136,39 @@ class ArCoreHybridController(
             }
 
             val activeSession = session ?: createConfiguredSession() ?: return false
+            val playbackUri = activePlaybackUri
+            if (playbackUri != null && activeSession.playbackStatus == PlaybackStatus.NONE) {
+                try {
+                    activeSession.setPlaybackDatasetUri(playbackUri)
+                } catch (exc: PlaybackFailedException) {
+                    Log.w(TAG, "Failed to bind ARCore playback dataset URI", exc)
+                    activePlaybackUri = null
+                    activePlaybackLabel = null
+                    _state.value =
+                        _state.value.copy(
+                            isReplaying = false,
+                            datasetLabel = null,
+                            statusDetail = "Replay failed: ${exc.message ?: "invalid dataset"}",
+                        )
+                }
+            }
+
             return try {
                 activeSession.resume()
                 isResumed = true
                 lastFrameTimestampNanos = 0L
+                val replaying = activePlaybackUri != null
                 _state.value =
                     _state.value.copy(
                         sessionActive = true,
-                        statusDetail = "ARCore session resumed",
+                        isReplaying = replaying,
+                        datasetLabel = activePlaybackLabel ?: activeRecordingName,
+                        statusDetail =
+                            if (replaying) {
+                                "Replaying ${activePlaybackLabel ?: "ARCore dataset"}"
+                            } else {
+                                "ARCore session resumed"
+                            },
                     )
                 true
             } catch (exc: CameraNotAvailableException) {
@@ -139,6 +177,7 @@ class ArCoreHybridController(
                 _state.value =
                     _state.value.copy(
                         sessionActive = false,
+                        isRecording = false,
                         source = TrackingSource.ARCORE_IMU_FALLBACK,
                         statusDetail = "Camera busy; IMU fallback active",
                     )
@@ -148,21 +187,142 @@ class ArCoreHybridController(
 
     fun pauseSession() =
         synchronized(sessionLock) {
+            stopRecordingLocked()
             isResumed = false
             configuredTextureId = 0
             runCatching { session?.pause() }
-            _state.value = _state.value.copy(sessionActive = false)
+            _state.value = _state.value.copy(sessionActive = false, isRecording = false)
         }
 
     fun close() =
         synchronized(sessionLock) {
+            stopRecordingLocked()
             isResumed = false
             configuredTextureId = 0
             pendingFirstRay = null
+            activePlaybackUri = null
+            activePlaybackLabel = null
             runCatching { session?.close() }
             session = null
             poseFilter.reset()
-            _state.value = _state.value.copy(sessionActive = false)
+            _state.value =
+                _state.value.copy(
+                    sessionActive = false,
+                    isRecording = false,
+                    isReplaying = false,
+                    datasetLabel = null,
+                )
+        }
+
+    fun startRecording(): Result<String> =
+        synchronized(sessionLock) {
+            val activeSession = session
+            if (activeSession == null || !isResumed) {
+                return Result.failure(IllegalStateException("ARCore session must be active before recording"))
+            }
+            if (activePlaybackUri != null) {
+                return Result.failure(IllegalStateException("Exit replay before starting a new recording"))
+            }
+            if (activeSession.recordingStatus == RecordingStatus.OK) {
+                val existing = activeRecordingName ?: "recording.mp4"
+                return Result.success(existing)
+            }
+
+            val prepared =
+                datasetManager.prepareNewRecording().getOrElse { exc ->
+                    return Result.failure(exc)
+                }
+
+            return try {
+                val config = datasetManager.buildRecordingConfig(activeSession, prepared.uri)
+                activeSession.startRecording(config)
+                activeRecordingName = prepared.displayName
+                _state.value =
+                    _state.value.copy(
+                        isRecording = true,
+                        datasetLabel = prepared.displayName,
+                        statusDetail = "Recording ${prepared.displayName}",
+                    )
+                Result.success(prepared.displayName)
+            } catch (exc: RecordingFailedException) {
+                Log.w(TAG, "Failed to start ARCore recording", exc)
+                _state.value =
+                    _state.value.copy(
+                        isRecording = false,
+                        statusDetail = "Recording failed: ${exc.message ?: "unsupported"}",
+                    )
+                Result.failure(exc)
+            }
+        }
+
+    fun stopRecording(): Result<String?> =
+        synchronized(sessionLock) {
+            val savedName = stopRecordingLocked()
+            Result.success(savedName)
+        }
+
+    fun startPlayback(uri: Uri): Boolean =
+        synchronized(sessionLock) {
+            stopRecordingLocked()
+            val label = datasetManager.resolveDisplayName(uri)
+            resetSessionForModeSwitchLocked()
+            activePlaybackUri = uri
+            activePlaybackLabel = label
+
+            // ARCore requires setPlaybackDatasetUri on a paused session prior to resume().
+            val newSession = createConfiguredSession() ?: return false
+            return try {
+                newSession.setPlaybackDatasetUri(uri)
+                newSession.resume()
+                isResumed = true
+                lastFrameTimestampNanos = 0L
+                _state.value =
+                    _state.value.copy(
+                        sessionActive = true,
+                        isRecording = false,
+                        isReplaying = true,
+                        datasetLabel = label,
+                        statusDetail = "Replaying $label",
+                    )
+                true
+            } catch (exc: PlaybackFailedException) {
+                Log.w(TAG, "ARCore playback failed for $label", exc)
+                resetSessionForModeSwitchLocked()
+                activePlaybackUri = null
+                activePlaybackLabel = null
+                _state.value =
+                    _state.value.copy(
+                        sessionActive = false,
+                        isReplaying = false,
+                        datasetLabel = null,
+                        source = TrackingSource.ARCORE_IMU_FALLBACK,
+                        statusDetail = "Replay failed: ${exc.message ?: "incompatible MP4"}",
+                    )
+                false
+            } catch (exc: CameraNotAvailableException) {
+                Log.w(TAG, "Unable to resume playback session", exc)
+                resetSessionForModeSwitchLocked()
+                activePlaybackUri = null
+                activePlaybackLabel = null
+                _state.value =
+                    _state.value.copy(
+                        sessionActive = false,
+                        isReplaying = false,
+                        datasetLabel = null,
+                        source = TrackingSource.ARCORE_IMU_FALLBACK,
+                        statusDetail = "Replay interrupted; IMU fallback active",
+                    )
+                false
+            }
+        }
+
+    fun exitPlayback(): Boolean =
+        synchronized(sessionLock) {
+            activePlaybackUri = null
+            activePlaybackLabel = null
+            resetSessionForModeSwitchLocked()
+            _state.value = _state.value.copy(isReplaying = false, datasetLabel = null)
+            resumeSession()
         }
 
     fun resetFilter() {
@@ -198,7 +358,7 @@ class ArCoreHybridController(
                     return null
                 }
 
-            processArCoreFrame(frame)
+            processArCoreFrame(activeSession, frame)
             return frame
         }
 
@@ -246,6 +406,39 @@ class ArCoreHybridController(
 
     fun currentOrientation(): Quaternion = _state.value.orientation
 
+    private fun stopRecordingLocked(): String? {
+        val activeSession = session
+        val recordingName = activeRecordingName
+        if (activeSession != null && activeSession.recordingStatus == RecordingStatus.OK) {
+            try {
+                activeSession.stopRecording()
+            } catch (exc: RecordingFailedException) {
+                Log.w(TAG, "Error stopping ARCore recording", exc)
+            }
+        }
+        activeRecordingName = null
+        if (recordingName != null) {
+            _state.value =
+                _state.value.copy(
+                    isRecording = false,
+                    datasetLabel = activePlaybackLabel,
+                    statusDetail = "Saved $recordingName",
+                )
+        }
+        return recordingName
+    }
+
+    private fun resetSessionForModeSwitchLocked() {
+        isResumed = false
+        configuredTextureId = 0
+        lastFrameTimestampNanos = 0L
+        pendingFirstRay = null
+        runCatching { session?.pause() }
+        runCatching { session?.close() }
+        session = null
+        poseFilter.reset()
+    }
+
     private fun createConfiguredSession(): Session? =
         try {
             val newSession = Session(context)
@@ -276,13 +469,18 @@ class ArCoreHybridController(
                 _state.value.copy(
                     availability = ArCoreAvailabilityState.UNSUPPORTED,
                     sessionActive = false,
+                    isRecording = false,
+                    isReplaying = false,
                     source = TrackingSource.ARCORE_IMU_FALLBACK,
                     statusDetail = "ARCore unavailable; IMU fallback active",
                 )
             null
         }
 
-    private fun processArCoreFrame(frame: Frame) {
+    private fun processArCoreFrame(
+        activeSession: Session,
+        frame: Frame,
+    ) {
         val camera = frame.camera
         val imuSample = rotationTracker.orientation.value
         val nudge = rotationTracker.currentYawNudgeDegrees()
@@ -294,6 +492,10 @@ class ArCoreHybridController(
                 DEFAULT_FRAME_DT_SECONDS
             }
         lastFrameTimestampNanos = nowNanos
+
+        val recordingActive = activeSession.recordingStatus == RecordingStatus.OK
+        val playbackFinished =
+            activePlaybackUri != null && activeSession.playbackStatus == PlaybackStatus.FINISHED
 
         val filtered: FilteredPose =
             if (camera.trackingState == TrackingState.TRACKING) {
@@ -316,15 +518,16 @@ class ArCoreHybridController(
 
         val yawPitch = RotationMath.extractYawPitchDegrees(filtered.orientation)
         val detail =
-            when (filtered.source) {
-                TrackingSource.ARCORE_TRACKING ->
-                    if (filtered.wasSlerpBlended) {
-                        "ARCore 6DoF (smoothing relocalization)"
-                    } else {
-                        "ARCore 6DoF + Sky Dome"
-                    }
-                TrackingSource.ARCORE_IMU_FALLBACK -> "ARCore paused; IMU gyro carry-through"
-                TrackingSource.GYRO_3DOF -> "3DoF Gyro Active"
+            when {
+                playbackFinished -> "Replay finished (${activePlaybackLabel ?: "dataset"})"
+                recordingActive -> "Recording ${activeRecordingName ?: "dataset"}"
+                activePlaybackUri != null -> "Replaying ${activePlaybackLabel ?: "dataset"}"
+                filtered.source == TrackingSource.ARCORE_TRACKING && filtered.wasSlerpBlended ->
+                    "ARCore 6DoF (smoothing relocalization)"
+                filtered.source == TrackingSource.ARCORE_TRACKING -> "ARCore 6DoF + Sky Dome"
+                filtered.source == TrackingSource.ARCORE_IMU_FALLBACK ->
+                    "ARCore paused; IMU gyro carry-through"
+                else -> "3DoF Gyro Active"
             }
 
         _state.value =
@@ -334,6 +537,8 @@ class ArCoreHybridController(
                 orientation = filtered.orientation,
                 yawDegrees = yawPitch.yawDegrees,
                 pitchDegrees = yawPitch.pitchDegrees,
+                isRecording = recordingActive,
+                isReplaying = activePlaybackUri != null,
                 statusDetail = detail,
             )
     }
