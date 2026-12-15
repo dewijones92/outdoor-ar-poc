@@ -13,11 +13,10 @@ import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,7 +48,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -70,7 +68,6 @@ import com.dewijones.outdoorar.ar.math.DisplayRotation
 import com.dewijones.outdoorar.ar.math.Opacity
 import com.dewijones.outdoorar.ar.math.Seconds
 import com.dewijones.outdoorar.ar.math.TrackingSource
-import com.dewijones.outdoorar.ar.math.Vec3
 import com.dewijones.outdoorar.ar.scene.DeviceLocationProvider
 import com.dewijones.outdoorar.ar.scene.GeoOrigin
 import com.dewijones.outdoorar.ar.scene.SceneRepository
@@ -85,8 +82,10 @@ import com.dewijones.outdoorar.ar.state.ArEngineState
 import com.dewijones.outdoorar.ar.state.ArSessionMode
 import com.dewijones.outdoorar.ar.state.CameraOwner
 import com.dewijones.outdoorar.ar.state.CapturePhase
+import com.dewijones.outdoorar.ar.state.ControlDeckMode
 import com.dewijones.outdoorar.ar.state.PlaybackPhase
 import com.dewijones.outdoorar.ar.state.RecordingPhase
+import com.dewijones.outdoorar.ar.state.SceneEditorState
 import com.dewijones.outdoorar.ar.state.SceneTool
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -296,28 +295,7 @@ private fun OutdoorArViewport() {
         modifier =
             Modifier
                 .fillMaxSize()
-                .background(Color.Black)
-                .pointerInput(rotationTracker, stateRef) {
-                    detectHorizontalDragGestures { _, dragAmount ->
-                        SceneViewportInteractions.handleHorizontalDrag(
-                            dragAmountPx = dragAmount,
-                            degreesPerPixel = YAW_NUDGE_DEGREES_PER_PIXEL,
-                            activeTool = stateRef.get().sceneEditor.activeTool,
-                            onYawNudge = { rotationTracker.addYawNudge(it) },
-                            dispatch = dispatch,
-                        )
-                    }
-                }
-                .pointerInput(rotationTracker, arCoreController, stateRef) {
-                    detectTapGestures {
-                        dispatchViewportTap(
-                            state = stateRef.get(),
-                            arCoreController = arCoreController,
-                            rotationTracker = rotationTracker,
-                            dispatch = dispatch,
-                        )
-                    }
-                },
+                .background(Color.Black),
     ) {
         CameraPreviewLayer(
             active = engineState.cameraOwner == CameraOwner.CAMERAX,
@@ -326,6 +304,14 @@ private fun OutdoorArViewport() {
 
         SphereOverlayLayer(
             renderer = renderer,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        SceneViewportGestureLayer(
+            stateRef = stateRef,
+            renderer = renderer,
+            rotationTracker = rotationTracker,
+            dispatch = dispatch,
             modifier = Modifier.fillMaxSize(),
         )
 
@@ -425,6 +411,7 @@ private fun OutdoorArViewport() {
                 onToggleAlignSceneClick = {
                     SceneViewportInteractions.toggleAlignTool(engineState.sceneEditor.activeTool, dispatch)
                 },
+                onToggleDeckClick = { dispatch(ArEngineAction.ToggleControlDeck) },
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -500,28 +487,6 @@ private fun OutdoorArViewport() {
             uploadConfig = tokenStore.loadConfig()
         },
         onDismissSettings = { showSettingsDialog = false },
-    )
-}
-
-private fun dispatchViewportTap(
-    state: ArEngineState,
-    arCoreController: ArCoreHybridController,
-    rotationTracker: GameRotationTracker,
-    dispatch: (ArEngineAction) -> Unit,
-) {
-    val useArCore = state.cameraOwner == CameraOwner.ARCORE
-    val camOrigin = if (useArCore) arCoreController.telemetry.value.position else Vec3.ZERO
-    val camOri =
-        if (useArCore) {
-            arCoreController.currentOrientation()
-        } else {
-            rotationTracker.orientation.value.alignedOrientation
-        }
-    SceneViewportInteractions.handleViewportTap(
-        editor = state.sceneEditor,
-        cameraOrigin = camOrigin,
-        cameraOrientation = camOri,
-        dispatch = dispatch,
     )
 }
 
@@ -884,8 +849,10 @@ private fun ControlDeckCard(
     onOpenScenesClick: () -> Unit,
     onAddObjectClick: () -> Unit,
     onToggleAlignSceneClick: () -> Unit,
+    onToggleDeckClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val expanded = state.controlDeck == ControlDeckMode.EXPANDED
     ComposeSurface(
         color = Color(0xC80B161C),
         shape = RoundedCornerShape(16.dp),
@@ -895,159 +862,188 @@ private fun ControlDeckCard(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            ModeSwitcherRow(
-                isHybridSelected = state.isHybridSelected,
-                enabled = !state.isFieldCapturing && state.capturePhase !is CapturePhase.Packing,
-                onSelectPure3DoF = onSelectPure3DoF,
-                onSelectArCoreHybrid = onSelectArCoreHybrid,
-            )
+            if (expanded) {
+                ModeSwitcherRow(
+                    isHybridSelected = state.isHybridSelected,
+                    enabled = !state.isFieldCapturing && state.capturePhase !is CapturePhase.Packing,
+                    onSelectPure3DoF = onSelectPure3DoF,
+                    onSelectArCoreHybrid = onSelectArCoreHybrid,
+                )
 
-            Column {
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Sphere Opacity (drag screen horizontally to nudge yaw)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFB8CDD4),
+                        )
+                        Text(
+                            text = "${state.opacity.percentInt()}%",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                            color = Color.White,
+                        )
+                    }
+                    Slider(
+                        value = state.opacity.value,
+                        onValueChange = onOpacityChanged,
+                        valueRange = 0f..1f,
+                        colors =
+                            SliderDefaults.colors(
+                                thumbColor = MaterialTheme.colorScheme.primary,
+                                activeTrackColor = MaterialTheme.colorScheme.primary,
+                            ),
+                    )
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = "Sphere Opacity (drag screen horizontally to nudge yaw)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFB8CDD4),
-                    )
-                    Text(
-                        text = "${state.opacity.percentInt()}%",
-                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                        color = Color.White,
-                    )
-                }
-                Slider(
-                    value = state.opacity.value,
-                    onValueChange = onOpacityChanged,
-                    valueRange = 0f..1f,
-                    colors =
-                        SliderDefaults.colors(
-                            thumbColor = MaterialTheme.colorScheme.primary,
-                            activeTrackColor = MaterialTheme.colorScheme.primary,
-                        ),
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(
-                    onClick = onLoadPngClick,
-                    modifier = Modifier.weight(1.2f),
-                ) {
-                    Text(text = "Load 360 PNG", maxLines = 1)
-                }
-
-                if (state.isCustomTexture) {
                     OutlinedButton(
-                        onClick = onResetSampleClick,
-                        modifier = Modifier.weight(0.9f),
+                        onClick = onLoadPngClick,
+                        modifier = Modifier.weight(1.2f),
                     ) {
-                        Text(text = "Sample", maxLines = 1)
+                        Text(text = "Load 360 PNG", maxLines = 1)
                     }
-                }
 
-                OutlinedButton(
-                    onClick = onResetYawClick,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(text = "Reset Yaw", maxLines = 1)
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(
-                    onClick = onOpenScenesClick,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    val activeScene = state.sceneEditor.activeScene
-                    val scenesLabel =
-                        if (activeScene != null) {
-                            "Scenes (${activeScene.objects.size})"
-                        } else {
-                            "Scenes"
+                    if (state.isCustomTexture) {
+                        OutlinedButton(
+                            onClick = onResetSampleClick,
+                            modifier = Modifier.weight(0.9f),
+                        ) {
+                            Text(text = "Sample", maxLines = 1)
                         }
-                    Text(
-                        text = scenesLabel,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                    }
 
-                Button(
-                    onClick = onAddObjectClick,
-                    modifier = Modifier.weight(1f),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF1565C0),
-                            contentColor = Color.White,
-                        ),
-                ) {
-                    Text(text = "+ Object", maxLines = 1)
-                }
-
-                if (state.sceneEditor.activeScene != null) {
-                    val aligning = state.sceneEditor.activeTool is SceneTool.AlignOrigin
                     OutlinedButton(
-                        onClick = onToggleAlignSceneClick,
+                        onClick = onResetYawClick,
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text(text = if (aligning) "Lock Align" else "Align Scene", maxLines = 1)
+                        Text(text = "Reset Yaw", maxLines = 1)
                     }
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            SceneActionsRow(
+                sceneEditor = state.sceneEditor,
+                deckExpanded = expanded,
+                onOpenScenesClick = onOpenScenesClick,
+                onAddObjectClick = onAddObjectClick,
+                onToggleAlignSceneClick = onToggleAlignSceneClick,
+                onToggleDeckClick = onToggleDeckClick,
+            )
+
+            if (expanded) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = onToggleCaptureClick,
+                        enabled = !state.isReplaying && state.capturePhase !is CapturePhase.Packing,
+                        modifier = Modifier.weight(1.4f),
+                        colors =
+                            ButtonDefaults.buttonColors(
+                                containerColor =
+                                    if (state.isFieldCapturing) {
+                                        Color(0xFFD32F2F)
+                                    } else {
+                                        Color(0xFF1B5E20)
+                                    },
+                                contentColor = Color.White,
+                            ),
+                    ) {
+                        val captureLabel =
+                            when (state.capturePhase) {
+                                is CapturePhase.Capturing -> "Stop Capture"
+                                is CapturePhase.Packing -> "Packing..."
+                                else -> "Field Capture"
+                            }
+                        Text(text = captureLabel, maxLines = 1)
+                    }
+
+                    OutlinedButton(
+                        onClick = onOpenSettingsClick,
+                        modifier = Modifier.weight(0.8f),
+                    ) {
+                        Text(text = "Settings", maxLines = 1)
+                    }
+                }
+
+                if (state.isHybridSelected) {
+                    HybridDatasetRow(
+                        state = state,
+                        onToggleRecordingClick = onToggleRecordingClick,
+                        onReplayMp4Click = onReplayMp4Click,
+                        onExitReplayClick = onExitReplayClick,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SceneActionsRow(
+    sceneEditor: SceneEditorState,
+    deckExpanded: Boolean,
+    onOpenScenesClick: () -> Unit,
+    onAddObjectClick: () -> Unit,
+    onToggleAlignSceneClick: () -> Unit,
+    onToggleDeckClick: () -> Unit,
+) {
+    val activeScene = sceneEditor.activeScene
+    val buttonPadding = PaddingValues(horizontal = 8.dp)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedButton(
+            onClick = onOpenScenesClick,
+            contentPadding = buttonPadding,
+            modifier = Modifier.weight(1.2f),
+        ) {
+            Text(
+                text = if (activeScene != null) "Scenes (${activeScene.objects.size})" else "Scenes",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        Button(
+            onClick = onAddObjectClick,
+            contentPadding = buttonPadding,
+            modifier = Modifier.weight(1.1f),
+            colors =
+                ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF1565C0),
+                    contentColor = Color.White,
+                ),
+        ) {
+            Text(text = "+ Object", maxLines = 1)
+        }
+
+        if (activeScene != null) {
+            val aligning = sceneEditor.activeTool is SceneTool.AlignOrigin
+            OutlinedButton(
+                onClick = onToggleAlignSceneClick,
+                contentPadding = buttonPadding,
+                modifier = Modifier.weight(0.9f),
             ) {
-                Button(
-                    onClick = onToggleCaptureClick,
-                    enabled = !state.isReplaying && state.capturePhase !is CapturePhase.Packing,
-                    modifier = Modifier.weight(1.4f),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor =
-                                if (state.isFieldCapturing) {
-                                    Color(0xFFD32F2F)
-                                } else {
-                                    Color(0xFF1B5E20)
-                                },
-                            contentColor = Color.White,
-                        ),
-                ) {
-                    val captureLabel =
-                        when (state.capturePhase) {
-                            is CapturePhase.Capturing -> "Stop Capture"
-                            is CapturePhase.Packing -> "Packing..."
-                            else -> "Field Capture"
-                        }
-                    Text(text = captureLabel, maxLines = 1)
-                }
-
-                OutlinedButton(
-                    onClick = onOpenSettingsClick,
-                    modifier = Modifier.weight(0.8f),
-                ) {
-                    Text(text = "Settings", maxLines = 1)
-                }
+                Text(text = if (aligning) "Lock" else "Align", maxLines = 1)
             }
+        }
 
-            if (state.isHybridSelected) {
-                HybridDatasetRow(
-                    state = state,
-                    onToggleRecordingClick = onToggleRecordingClick,
-                    onReplayMp4Click = onReplayMp4Click,
-                    onExitReplayClick = onExitReplayClick,
-                )
-            }
+        OutlinedButton(
+            onClick = onToggleDeckClick,
+            contentPadding = buttonPadding,
+            modifier = Modifier.weight(0.9f),
+        ) {
+            Text(text = if (deckExpanded) "Less" else "More", maxLines = 1)
         }
     }
 }
@@ -1188,5 +1184,4 @@ private fun currentSurfaceRotation(context: Context): Int =
         windowManager.defaultDisplay?.rotation ?: Surface.ROTATION_0
     }
 
-private const val YAW_NUDGE_DEGREES_PER_PIXEL = 0.18f
 private const val CAMERA_HANDOFF_DELAY_MS = 120L

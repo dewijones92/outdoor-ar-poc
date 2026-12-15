@@ -140,6 +140,8 @@ sealed interface ArEngineAction {
         val opacity: Opacity,
     ) : Ui
 
+    data object ToggleControlDeck : Ui
+
     data class TextureLoaded(
         val label: String,
         val isCustom: Boolean,
@@ -284,6 +286,7 @@ object ArEngineReducer {
     ): ArEngineState =
         when (action) {
             is ArEngineAction.SetOpacity -> state.copy(opacity = action.opacity)
+            is ArEngineAction.ToggleControlDeck -> state.copy(controlDeck = state.controlDeck.toggled())
             is ArEngineAction.TextureLoaded ->
                 state.copy(
                     textureLabel = action.label,

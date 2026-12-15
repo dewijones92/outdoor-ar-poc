@@ -2,9 +2,11 @@ package com.dewijones.outdoorar.ar.scene
 
 import com.dewijones.outdoorar.ar.math.CameraRay
 import com.dewijones.outdoorar.ar.math.Degrees
-import com.dewijones.outdoorar.ar.math.DisplayAlignedRotation
+import com.dewijones.outdoorar.ar.math.TestViewport
 import com.dewijones.outdoorar.ar.math.UnitVec3
 import com.dewijones.outdoorar.ar.math.Vec3
+import com.dewijones.outdoorar.ar.math.ViewportFixture
+import com.dewijones.outdoorar.ar.math.ViewportRays
 import com.dewijones.outdoorar.ar.scene.mesh.SceneRayPicker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -26,12 +28,12 @@ class SceneRayPickerTest {
                 assetId = AssetId.WATCHTOWER,
                 position = SceneOffsetMeters(0f, 0f, -9f),
             )
-        val forwardRay = CameraRay(origin = Vec3(0f, 0.4f, 0f), direction = UnitVec3.FORWARD_NEG_Z)
-        val hit = SceneRayPicker.pickObject(forwardRay, listOf(farTower, nearCrate))
+        val forwardRays = sharedRay(Vec3(0f, 0.4f, 0f), UnitVec3.FORWARD_NEG_Z)
+        val hit = SceneRayPicker.pickObject(forwardRays, listOf(farTower, nearCrate))
         assertEquals(PlacedObjectId("near"), hit)
 
-        val sideRay = CameraRay(origin = Vec3(0f, 0.4f, 0f), direction = UnitVec3.UNIT_X)
-        assertNull(SceneRayPicker.pickObject(sideRay, listOf(farTower, nearCrate)))
+        val sideRays = sharedRay(Vec3(0f, 0.4f, 0f), UnitVec3.UNIT_X)
+        assertNull(SceneRayPicker.pickObject(sideRays, listOf(farTower, nearCrate)))
     }
 
     @Test
@@ -43,10 +45,10 @@ class SceneRayPickerTest {
                 position = SceneOffsetMeters(0f, 0f, -4f),
             )
         // Rotating scene heading +90 deg maps local -Z (0, 0, -4) onto world +X (4, 0, 0).
-        val eastRay = CameraRay(origin = Vec3(0f, 0.5f, 0f), direction = UnitVec3.UNIT_X)
+        val eastRays = sharedRay(Vec3(0f, 0.5f, 0f), UnitVec3.UNIT_X)
         val hit =
             SceneRayPicker.pickObject(
-                ray = eastRay,
+                rays = eastRays,
                 objects = listOf(objectNorth),
                 calibrationHeading = Degrees(90f),
             )
@@ -54,26 +56,119 @@ class SceneRayPickerTest {
     }
 
     @Test
-    fun computesGroundAndSkyPlacementInSceneLocalCoordinates() {
-        val groundPos =
-            SceneRayPicker.computePlacementPosition(
-                cameraOrigin = Vec3(0f, 1.5f, 0f),
-                cameraOrientation = DisplayAlignedRotation.IDENTITY,
-                anchorKind = AnchorKind.GROUND_6DOF,
-                defaultGroundDistanceMeters = 4.0f,
-            )
+    fun levelCentreTouchPlacesGroundAtDefaultDistanceAndSkyOnCameraCentredDome() {
+        val rays = TestViewport(position = Vec3(0f, 1.5f, 0f)).raysAt(540f, 1200f)
+
+        val groundPos = SceneRayPicker.computePlacementPosition(rays, AnchorKind.GROUND_6DOF)
         assertEquals(0f, groundPos.x, 1e-3f)
         assertEquals(0.3f, groundPos.y, 1e-3f)
-        assertEquals(-4.0f, groundPos.z, 1e-3f)
+        assertEquals(-3.5f, groundPos.z, 1e-3f)
 
-        val skyPos =
-            SceneRayPicker.computePlacementPosition(
-                cameraOrigin = Vec3(0f, 1.5f, 0f),
-                cameraOrientation = DisplayAlignedRotation.IDENTITY,
-                anchorKind = AnchorKind.SKY_DOME_3DOF,
-                defaultSkyDistanceMeters = 12.0f,
-            )
+        val skyPos = SceneRayPicker.computePlacementPosition(rays, AnchorKind.SKY_DOME_3DOF)
+        assertEquals(0f, skyPos.x, 1e-3f)
+        assertEquals(0f, skyPos.y, 1e-3f)
         assertEquals(-12.0f, skyPos.z, 1e-3f)
-        assertTrue(skyPos.y >= 1.5f)
     }
+
+    @Test
+    fun groundPlacementLandsUnderTheTouchedPixel() {
+        val viewport =
+            TestViewport(
+                position = Vec3(2f, 1.4f, -1f),
+                orientation = ViewportFixture.orientation(yaw = Degrees(40f), pitch = Degrees(-20f)),
+                projection = ViewportFixture.projection(offCentreX = 0.08f, offCentreY = -0.05f),
+            )
+        val heading = Degrees(30f)
+
+        for ((xPx, yPx) in listOf(250f to 1300f, 540f to 1300f, 900f to 1700f)) {
+            val placed =
+                SceneRayPicker.computePlacementPosition(
+                    rays = viewport.raysAt(xPx, yPx),
+                    anchorKind = AnchorKind.GROUND_6DOF,
+                    calibrationHeading = heading,
+                )
+            val reprojected = viewport.projectWorld(sceneLocalToWorld(placed, heading))
+            assertEquals(xPx, reprojected.xPx, 1f)
+            assertEquals(yPx, reprojected.yPx, 1f)
+            assertEquals(0.2f, placed.y, 1e-3f)
+        }
+    }
+
+    @Test
+    fun touchingLeftPlacesLeftOfTouchingCentre() {
+        val viewport = TestViewport(position = Vec3(0f, 1.5f, 0f))
+        val left = SceneRayPicker.computePlacementPosition(viewport.raysAt(250f, 1700f), AnchorKind.GROUND_6DOF)
+        val centre = SceneRayPicker.computePlacementPosition(viewport.raysAt(540f, 1700f), AnchorKind.GROUND_6DOF)
+
+        assertEquals(0f, centre.x, 1e-3f)
+        assertTrue("Expected a clear shift left but was ${left.x}", left.x < -0.5f)
+    }
+
+    @Test
+    fun groundPlacementDistanceIsBoundedAboveBelowAndNearTheHorizon() {
+        val level = TestViewport(position = Vec3(0f, 1.5f, 0f))
+        val aboveHorizon = SceneRayPicker.computePlacementPosition(level.raysAt(540f, 600f), AnchorKind.GROUND_6DOF)
+        assertEquals(-3.5f, aboveHorizon.z, 1e-3f)
+        assertEquals(0.3f, aboveHorizon.y, 1e-3f)
+
+        val justBelowHorizon =
+            SceneRayPicker.computePlacementPosition(level.raysAt(540f, 1210f), AnchorKind.GROUND_6DOF)
+        assertEquals(-15f, justBelowHorizon.z, 1e-2f)
+
+        val steep =
+            TestViewport(
+                position = Vec3(0f, 1.5f, 0f),
+                orientation = ViewportFixture.orientation(pitch = Degrees(-80f)),
+            )
+        val nearFeet = SceneRayPicker.computePlacementPosition(steep.raysAt(540f, 1200f), AnchorKind.GROUND_6DOF)
+        assertEquals(-1f, nearFeet.z, 1e-3f)
+    }
+
+    @Test
+    fun emptySkyTouchPicksNothingWhileAnObjectSitsAtTheCentre() {
+        val viewport = TestViewport(position = Vec3(0f, 0.5f, 0f))
+        val cube =
+            PlacedObject(
+                id = PlacedObjectId("cube"),
+                assetId = AssetId.METER_CUBE,
+                position = SceneOffsetMeters(0f, 0f, -4f),
+            )
+
+        assertEquals(cube.id, SceneRayPicker.pickObject(viewport.raysAt(540f, 1200f), listOf(cube)))
+        assertNull(SceneRayPicker.pickObject(viewport.raysAt(540f, 200f), listOf(cube)))
+    }
+
+    @Test
+    fun skyPlacementAndPickingAgreeWhenTheCameraIsAwayFromTheOrigin() {
+        val viewport =
+            TestViewport(
+                position = Vec3(6f, 1.5f, -9f),
+                orientation = ViewportFixture.orientation(yaw = Degrees(-25f), pitch = Degrees(15f)),
+            )
+        val heading = Degrees(50f)
+        val touch = ViewportFixture.touch(300f, 700f)
+        val rays = viewport.raysAt(touch)
+        val placed = SceneRayPicker.computePlacementPosition(rays, AnchorKind.SKY_DOME_3DOF, heading)
+        val bird = PlacedObject(id = PlacedObjectId("bird"), assetId = AssetId.BIRD, position = placed)
+
+        assertEquals(12f, placed.toVec3().length(), 1e-3f)
+        val drawnAt = viewport.projectSky(sceneLocalToWorld(placed, heading))
+        assertEquals(touch.xPx, drawnAt.xPx, 1f)
+        assertEquals(touch.yPx, drawnAt.yPx, 1f)
+        assertEquals(bird.id, SceneRayPicker.pickObject(rays, listOf(bird), heading))
+        assertNull(SceneRayPicker.pickObject(viewport.raysAt(900f, 1800f), listOf(bird), heading))
+    }
+
+    private fun sharedRay(
+        origin: Vec3,
+        direction: UnitVec3,
+    ): ViewportRays {
+        val ray = CameraRay(origin = origin, direction = direction)
+        return ViewportRays(world = ray, sky = ray)
+    }
+
+    private fun sceneLocalToWorld(
+        position: SceneOffsetMeters,
+        heading: Degrees,
+    ): Vec3 = SceneRayPicker.worldToSceneLocal(position.toVec3(), -heading).toVec3()
 }

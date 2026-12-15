@@ -21,6 +21,7 @@ internal object SceneStateReducer {
                             selectedObjectId = null,
                             activeTool = SceneTool.Inspect,
                         ),
+                    controlDeck = ControlDeckMode.COMPACT,
                     bannerMessage = "Scene active: ${action.scene.name}",
                 )
             is ArEngineAction.CloseScene ->
@@ -31,6 +32,7 @@ internal object SceneStateReducer {
                             selectedObjectId = null,
                             activeTool = SceneTool.Inspect,
                         ),
+                    controlDeck = ControlDeckMode.EXPANDED,
                     bannerMessage = null,
                 )
             is ArEngineAction.SelectObject ->
@@ -44,10 +46,17 @@ internal object SceneStateReducer {
             is ArEngineAction.SetSceneTool ->
                 state.copy(
                     sceneEditor = state.sceneEditor.copy(activeTool = action.tool),
+                    controlDeck =
+                        when (action.tool) {
+                            is SceneTool.Place -> ControlDeckMode.COMPACT
+                            is SceneTool.Inspect,
+                            is SceneTool.AlignOrigin,
+                            -> state.controlDeck
+                        },
                     bannerMessage =
                         when (val tool = action.tool) {
                             is SceneTool.Inspect -> null
-                            is SceneTool.Place -> "Tap viewport to place ${tool.assetId.displayName}"
+                            is SceneTool.Place -> "Tap where you want the ${tool.assetId.displayName}"
                             is SceneTool.AlignOrigin -> "Drag horizontally to align scene heading"
                         },
                 )
@@ -104,7 +113,7 @@ internal object SceneStateReducer {
                     selectedObjectId = placedObject.id,
                     activeTool = SceneTool.Inspect,
                 ),
-            bannerMessage = "Placed ${placedObject.assetId.displayName}",
+            bannerMessage = "Placed ${placedObject.assetId.displayName}. Drag it to move it.",
         )
     }
 
