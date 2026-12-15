@@ -330,6 +330,16 @@ class ScenePlacementReducerTest {
     }
 
     @Test
+    fun aReadingTakenAtTheCutOffIsLoggedAsOne() {
+        dispatch(ArEngineAction.LifecycleResumed, ArEngineAction.OpenScene(anchored))
+        finish(GeoFixture.survey().copy(isNorthSettled = false, isPositionConfirmed = false))
+
+        val ended = log.single { it.contains("ended") }
+        assertTrue(ended, ended.contains("north_reading=cut_off"))
+        assertTrue(ended, ended.contains("gps_confirmed=false"))
+    }
+
+    @Test
     fun decisionsAreLoggedOnceWithoutCoordinatesOrSceneNames() {
         dispatch(ArEngineAction.LifecycleResumed, ArEngineAction.OpenScene(anchored))
         finish(GeoFixture.survey(phone = GeoFixture.fromHome(north = -5f), trueNorth = Degrees(90f)))
@@ -340,8 +350,9 @@ class ScenePlacementReducerTest {
                 "dewidebug geo: tracking world NONE -> GYRO",
                 "dewidebug geo: measurement 1 started purpose=FIND_SCENE world=GYRO",
                 "dewidebug geo: scene hidden until placed",
-                "dewidebug geo: measurement 1 ended result=ok gps_accuracy_m=4.0 world_true_north_deg=90.0 " +
-                    "north_spread_deg=1.00 compass=GOOD yaw_nudge_deg=0.0",
+                "dewidebug geo: measurement 1 ended result=ok gps_accuracy_m=4.0 gps_confirmed=true " +
+                    "world_true_north_deg=90.0 north_spread_deg=1.00 north_reading=settled compass=GOOD " +
+                    "yaw_nudge_deg=0.0",
                 "dewidebug geo: scene placed by=FIND_SCENE heading_deg=-90.0 shift_x_m=-5.00",
             ),
             log.map { it.substringBefore(" shift_z_m") },

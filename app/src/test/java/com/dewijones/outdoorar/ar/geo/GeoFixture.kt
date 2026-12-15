@@ -34,5 +34,7 @@ object GeoFixture {
             trueNorth = trueNorth,
             northSpread = Degrees(1f),
             compassTrust = compassTrust,
+            isPositionConfirmed = true,
+            isNorthSettled = true,
         )
 }
