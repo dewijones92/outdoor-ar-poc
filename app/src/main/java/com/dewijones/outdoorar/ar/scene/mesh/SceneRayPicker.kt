@@ -17,9 +17,9 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 object SceneRayPicker {
+    val MIN_GROUND_DISTANCE = PositiveMeters.require(1f)
     val MAX_GROUND_DISTANCE = PositiveMeters.require(15f)
 
-    private val MIN_GROUND_DISTANCE = PositiveMeters.require(1f)
     private val DEFAULT_GROUND_DISTANCE = PositiveMeters.require(3.5f)
     private val CAMERA_HEIGHT_ABOVE_GROUND = PositiveMeters.require(1.2f)
     private val SKY_DISTANCE = PositiveMeters.require(12f)
@@ -72,16 +72,6 @@ object SceneRayPicker {
         return worldToSceneLocal(worldTarget, calibrationHeading)
     }
 
-    fun intersectHorizontalPlane(
-        ray: CameraRay,
-        planeHeight: Meters,
-    ): Vec3? {
-        val direction = ray.direction
-        if (abs(direction.y) < PARALLEL_EPSILON) return null
-        val t = (planeHeight.value - ray.origin.y) / direction.y
-        return if (t > 0f) ray.origin + direction * t else null
-    }
-
     fun horizontalDistance(
         from: Vec3,
         to: Vec3,
@@ -93,6 +83,21 @@ object SceneRayPicker {
     ): SceneOffsetMeters {
         val local = rotateAroundY(worldPoint, -calibrationHeading)
         return SceneOffsetMeters(local.x, local.y, local.z)
+    }
+
+    fun sceneLocalToWorld(
+        position: SceneOffsetMeters,
+        calibrationHeading: Degrees,
+    ): Vec3 = rotateAroundY(position.toVec3(), calibrationHeading)
+
+    private fun intersectHorizontalPlane(
+        ray: CameraRay,
+        planeHeight: Meters,
+    ): Vec3? {
+        val direction = ray.direction
+        if (abs(direction.y) < PARALLEL_EPSILON) return null
+        val t = (planeHeight.value - ray.origin.y) / direction.y
+        return if (t > 0f) ray.origin + direction * t else null
     }
 
     private fun groundTarget(ray: CameraRay): Vec3 {

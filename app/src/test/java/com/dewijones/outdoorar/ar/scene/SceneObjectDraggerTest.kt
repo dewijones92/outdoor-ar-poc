@@ -1,91 +1,147 @@
 package com.dewijones.outdoorar.ar.scene
 
+import com.dewijones.outdoorar.ar.math.CameraRay
 import com.dewijones.outdoorar.ar.math.Degrees
+import com.dewijones.outdoorar.ar.math.SkyDomeMath
 import com.dewijones.outdoorar.ar.math.TestViewport
 import com.dewijones.outdoorar.ar.math.Vec3
 import com.dewijones.outdoorar.ar.math.ViewportFixture
+import com.dewijones.outdoorar.ar.math.ViewportRays
+import com.dewijones.outdoorar.ar.scene.mesh.SceneDragStep
+import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectDrag
 import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectDragger
 import com.dewijones.outdoorar.ar.scene.mesh.SceneRayPicker
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
+import kotlin.math.cos
+import kotlin.math.sin
 
 class SceneObjectDraggerTest {
     private val heading = Degrees(35f)
+    private val camera = Vec3(1f, 1.5f, 2f)
     private val viewport =
         TestViewport(
-            position = Vec3(1f, 1.5f, 2f),
+            position = camera,
             orientation = ViewportFixture.orientation(pitch = Degrees(-15f)),
         )
 
     @Test
-    fun groundDragKeepsHeightAndGrabOffsetWithCalibrationHeading() {
-        val cubeWorld = Vec3(1f, 0.4f, -2f)
-        val cube = objectAt(cubeWorld, AssetId.METER_CUBE)
-        val grabPoint = cubeWorld + Vec3(0.3f, 0f, 0.2f)
-        val dropPoint = grabPoint + Vec3(-1.1f, 0f, -1.5f)
+    fun tallObjectGrabbedAboveTheHorizonSwingsWithTheFingerAtTheSameDistanceAndHeight() {
+        val tower = objectAt(fromCamera(bearing = 10f, distance = 6f, y = 0.3f), AssetId.WATCHTOWER)
+        val drag = grab(tower, touchAt(bearing = 12f, pitch = 5f))
 
-        val grabRays = viewport.raysAt(viewport.projectWorld(grabPoint))
-        val drag = requireNotNull(SceneObjectDragger.grab(grabRays, listOf(cube), heading))
-        assertEquals(cube.id, drag.objectId)
+        val moved = step(drag, tower, touchAt(bearing = 32f, pitch = 5f))
 
-        val held = requireNotNull(SceneObjectDragger.step(drag, cube, grabRays, heading).position)
-        assertVecEquals(cubeWorld, sceneLocalToWorld(held))
-
-        val dropRays = viewport.raysAt(viewport.projectWorld(dropPoint))
-        val moved = requireNotNull(SceneObjectDragger.step(drag, cube, dropRays, heading).position)
-        assertEquals(cube.position.y, moved.y, 0f)
-        assertVecEquals(cubeWorld + (dropPoint - grabPoint), sceneLocalToWorld(moved))
+        assertVecEquals(fromCamera(bearing = 30f, distance = 6f, y = 0.3f), worldPosition(moved))
+        assertEquals(tower.position.y, requireNotNull(moved.position).y, 0f)
     }
 
     @Test
-    fun groundDragIgnoresTouchesAboveTheHorizonAndBeyondMaximumReach() {
-        val cube = objectAt(Vec3(1f, 0.4f, -2f), AssetId.METER_CUBE)
-        val grabRays = viewport.raysAt(viewport.projectWorld(Vec3(1f, 0.4f, -2f)))
-        val drag = requireNotNull(SceneObjectDragger.grab(grabRays, listOf(cube), heading))
+    fun tallObjectGrabbedAboveTheHorizonComesCloserWhenDraggedDown() {
+        val tower = objectAt(fromCamera(bearing = 10f, distance = 6f, y = 0.3f), AssetId.WATCHTOWER)
+        val drag = grab(tower, touchAt(bearing = 12f, pitch = 5f))
 
-        val aboveHorizon = SceneObjectDragger.step(drag, cube, viewport.raysAt(540f, 100f), heading)
-        assertNull(aboveHorizon.position)
-        assertEquals(drag, aboveHorizon.drag)
+        val moved = step(drag, tower, touchAt(bearing = 12f, pitch = -5f))
 
-        val tooFar = viewport.raysAt(viewport.projectWorld(Vec3(1f, 0.4f, -14f)))
-        assertNull(SceneObjectDragger.step(drag, cube, tooFar, heading).position)
-
-        val inReach = viewport.raysAt(viewport.projectWorld(Vec3(1f, 0.4f, -12f)))
-        assertNotNull(SceneObjectDragger.step(drag, cube, inReach, heading).position)
+        assertVecEquals(fromCamera(bearing = 10f, distance = 3.076f, y = 0.3f), worldPosition(moved))
     }
 
     @Test
-    fun tallObjectGrabbedAboveTheHorizonDoesNotJumpOnceTheFingerReachesItsGround() {
-        val towerWorld = Vec3(1f, 0.3f, -4f)
-        val tower = objectAt(towerWorld, AssetId.WATCHTOWER)
-        val topOfTower = viewport.raysAt(viewport.projectWorld(towerWorld + Vec3(0f, 2.4f, 0f)))
-        val grabbed = requireNotNull(SceneObjectDragger.grab(topOfTower, listOf(tower), heading))
-        assertNull(grabbed.groundGrabOffset)
+    fun objectGrabbedAtItsBaseStaysUnderTheFinger() {
+        val baseWorld = Vec3(1.2f, 0.3f, -3f)
+        val cube = objectAt(baseWorld, AssetId.METER_CUBE)
+        val drag = grab(cube, viewport.raysAt(viewport.projectWorld(baseWorld)))
 
-        val firstGroundPoint = towerWorld + Vec3(0.5f, 0f, -3f)
-        val firstRays = viewport.raysAt(viewport.projectWorld(firstGroundPoint))
-        val first = SceneObjectDragger.step(grabbed, tower, firstRays, heading)
-        assertVecEquals(towerWorld, sceneLocalToWorld(requireNotNull(first.position)))
+        for (touch in listOf(ViewportFixture.touch(250f, 1700f), ViewportFixture.touch(800f, 1100f))) {
+            val drawnAt = viewport.projectWorld(worldPosition(step(drag, cube, viewport.raysAt(touch))))
+            assertEquals(touch.xPx, drawnAt.xPx, 1f)
+            assertEquals(touch.yPx, drawnAt.yPx, 1f)
+        }
+    }
 
-        val nextRays = viewport.raysAt(viewport.projectWorld(firstGroundPoint + Vec3(1f, 0f, 2f)))
-        val next = SceneObjectDragger.step(first.drag, tower, nextRays, heading)
-        assertVecEquals(towerWorld + Vec3(1f, 0f, 2f), sceneLocalToWorld(requireNotNull(next.position)))
+    @Test
+    fun nothingMovesOnTheFirstStep() {
+        val world = fromCamera(bearing = 10f, distance = 6f, y = 0.3f)
+        val tower = objectAt(world, AssetId.WATCHTOWER)
+
+        for (pitch in listOf(5f, -11.31f)) {
+            val rays = touchAt(bearing = 12f, pitch = pitch)
+            assertVecEquals(world, worldPosition(step(grab(tower, rays), tower, rays)))
+        }
+    }
+
+    @Test
+    fun distanceIsClampedAtTheHorizonAndAtTheFeet() {
+        val tower = objectAt(fromCamera(bearing = 10f, distance = 6f, y = 0.3f), AssetId.WATCHTOWER)
+        val drag = grab(tower, touchAt(bearing = 10f, pitch = 5f))
+
+        val farthest = step(drag, tower, touchAt(bearing = 10f, pitch = 40f))
+        assertVecEquals(fromCamera(bearing = 10f, distance = 15f, y = 0.3f), worldPosition(farthest))
+
+        val nearest = step(drag, tower, touchAt(bearing = 10f, pitch = -80f))
+        assertVecEquals(fromCamera(bearing = 10f, distance = 1f, y = 0.3f), worldPosition(nearest))
+    }
+
+    @Test
+    fun objectAlreadyBeyondTheLimitDoesNotJumpInWhenGrabbed() {
+        val world = fromCamera(bearing = 0f, distance = 17f, y = 0.3f)
+        val tower = objectAt(world, AssetId.WATCHTOWER)
+        val grabRays = touchAt(bearing = 0f, pitch = 2f)
+        val drag = grab(tower, grabRays)
+
+        assertVecEquals(world, worldPosition(step(drag, tower, grabRays)))
+        assertVecEquals(world, worldPosition(step(drag, tower, touchAt(bearing = 0f, pitch = 30f))))
+    }
+
+    @Test
+    fun objectRaisedNearOrAboveTheCameraMovesByBearingOnly() {
+        for ((baseY, grabPitch) in listOf(3.5f to 28f, 1.3f to 0f)) {
+            val cat = objectAt(fromCamera(bearing = 0f, distance = 4f, y = baseY), AssetId.CAT)
+            val drag = grab(cat, touchAt(bearing = 0f, pitch = grabPitch))
+
+            val moved = step(drag, cat, touchAt(bearing = 25f, pitch = -10f))
+
+            assertVecEquals(fromCamera(bearing = 25f, distance = 4f, y = baseY), worldPosition(moved))
+        }
+    }
+
+    @Test
+    fun bearingWrapsAcrossTheHalfTurn() {
+        val cube = objectAt(fromCamera(bearing = 175f, distance = 5f, y = 0.3f), AssetId.METER_CUBE)
+        val drag = grab(cube, touchAt(bearing = 178f, pitch = -10f))
+
+        val moved = step(drag, cube, touchAt(bearing = -172f, pitch = -10f))
+
+        assertVecEquals(fromCamera(bearing = -175f, distance = 5f, y = 0.3f), worldPosition(moved))
+    }
+
+    @Test
+    fun nearVerticalTouchIsIgnoredAndGrippingWaitsForAUsableBearing() {
+        val world = fromCamera(bearing = 20f, distance = 0.5f, y = 0.3f)
+        val cube = objectAt(world, AssetId.METER_CUBE)
+        val drag = grab(cube, touchAt(bearing = 150f, pitch = -88f))
+        assertNull(drag.groundGrip)
+        assertNull(step(drag, cube, touchAt(bearing = -60f, pitch = -89f)).position)
+
+        val usable = step(drag, cube, touchAt(bearing = 40f, pitch = -70f))
+        assertVecEquals(world, worldPosition(usable))
+
+        val turned = step(usable.drag, cube, touchAt(bearing = 70f, pitch = -70f))
+        assertVecEquals(fromCamera(bearing = 50f, distance = 0.5f, y = 0.3f), worldPosition(turned))
     }
 
     @Test
     fun skyDragKeepsDistanceAndFollowsTheFinger() {
         val birdSky = Vec3(0f, 2f, -9f)
         val bird = objectAt(birdSky, AssetId.BIRD)
-        val grabRays = viewport.raysAt(viewport.projectSky(birdSky))
-        val drag = requireNotNull(SceneObjectDragger.grab(grabRays, listOf(bird), heading))
+        val drag = grab(bird, viewport.raysAt(viewport.projectSky(birdSky)))
 
         val target = ViewportFixture.touch(200f, 500f)
-        val moved = requireNotNull(SceneObjectDragger.step(drag, bird, viewport.raysAt(target), heading).position)
-        val drawnAt = viewport.projectSky(sceneLocalToWorld(moved))
+        val moved = step(drag, bird, viewport.raysAt(target))
+        val drawnAt = viewport.projectSky(worldPosition(moved))
 
-        assertEquals(birdSky.length(), moved.toVec3().length(), 1e-3f)
+        assertEquals(birdSky.length(), requireNotNull(moved.position).toVec3().length(), 1e-3f)
         assertEquals(target.xPx, drawnAt.xPx, 1f)
         assertEquals(target.yPx, drawnAt.yPx, 1f)
     }
@@ -94,6 +150,37 @@ class SceneObjectDraggerTest {
     fun grabReturnsNullWhenNothingIsUnderTheFinger() {
         val cube = objectAt(Vec3(1f, 0.4f, -2f), AssetId.METER_CUBE)
         assertNull(SceneObjectDragger.grab(viewport.raysAt(540f, 100f), listOf(cube), heading))
+    }
+
+    private fun grab(
+        placedObject: PlacedObject,
+        rays: ViewportRays,
+    ): SceneObjectDrag = requireNotNull(SceneObjectDragger.grab(rays, listOf(placedObject), heading))
+
+    private fun step(
+        drag: SceneObjectDrag,
+        placedObject: PlacedObject,
+        rays: ViewportRays,
+    ): SceneDragStep = SceneObjectDragger.step(drag, placedObject, rays, heading)
+
+    private fun touchAt(
+        bearing: Float,
+        pitch: Float,
+    ): ViewportRays {
+        val direction = SkyDomeMath.azimuthElevationToUnitSphere(Degrees(bearing), Degrees(pitch))
+        return ViewportRays(
+            world = CameraRay(origin = camera, direction = direction),
+            sky = CameraRay(origin = Vec3.ZERO, direction = direction),
+        )
+    }
+
+    private fun fromCamera(
+        bearing: Float,
+        distance: Float,
+        y: Float,
+    ): Vec3 {
+        val radians = Degrees(bearing).toRadians().value
+        return Vec3(camera.x + sin(radians) * distance, y, camera.z - cos(radians) * distance)
     }
 
     private fun objectAt(
@@ -106,13 +193,13 @@ class SceneObjectDraggerTest {
             position = SceneRayPicker.worldToSceneLocal(worldPosition, heading),
         )
 
-    private fun sceneLocalToWorld(position: SceneOffsetMeters): Vec3 =
-        SceneRayPicker.worldToSceneLocal(position.toVec3(), -heading).toVec3()
+    private fun worldPosition(step: SceneDragStep): Vec3 =
+        SceneRayPicker.sceneLocalToWorld(requireNotNull(step.position), heading)
 
     private fun assertVecEquals(
         expected: Vec3,
         actual: Vec3,
     ) {
-        assertEquals("Expected $expected but was $actual", 0f, expected.distanceTo(actual), 2e-2f)
+        assertEquals("Expected $expected but was $actual", 0f, expected.distanceTo(actual), 1e-2f)
     }
 }
