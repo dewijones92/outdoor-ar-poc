@@ -104,6 +104,7 @@ class SceneSurveyor(
             GeoFix(
                 position = location.toGeoOrigin(),
                 cameraPosition = pose.position,
+                measuredAtMillis = location.elapsedRealtimeNanos / NANOS_PER_MILLI,
                 ageMillis = (SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / NANOS_PER_MILLI,
             )
         finishIfComplete(survey)
@@ -125,12 +126,10 @@ class SceneSurveyor(
             trust = trust,
             timestampNanos = event.timestamp,
         )
-        val reading = survey.estimator.reading()
-        if (reading is NorthReading.Ready) {
-            survey.north = reading
-            sensorManager.unregisterListener(this)
-            finishIfComplete(survey)
-        }
+        val north = survey.estimator.finalReadingOrNull() ?: return
+        survey.north = north
+        sensorManager.unregisterListener(this)
+        finishIfComplete(survey)
     }
 
     private fun finishIfComplete(survey: Survey) {

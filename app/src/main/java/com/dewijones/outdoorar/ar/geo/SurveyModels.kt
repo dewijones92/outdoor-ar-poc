@@ -39,6 +39,8 @@ data class WorldSurvey(
     val trueNorth: Degrees,
     val northSpread: Degrees,
     val compassTrust: CompassTrust,
+    val isPositionConfirmed: Boolean,
+    val isNorthSettled: Boolean,
 )
 
 sealed interface SurveyProblem {
@@ -92,6 +94,8 @@ sealed interface SurveyOutcome {
                                         (north.magneticNorth + declinationAt(fix.fix.position)).normalizedSigned(),
                                     northSpread = north.spread,
                                     compassTrust = north.trust,
+                                    isPositionConfirmed = fix.isConfirmed,
+                                    isNorthSettled = north.isSettled,
                                 ),
                             )
                     }

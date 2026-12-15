@@ -63,11 +63,13 @@ object ScenePlacementLog {
                 val survey = outcome.survey
                 String.format(
                     Locale.US,
-                    "result=ok gps_accuracy_m=%.1f world_true_north_deg=%.1f north_spread_deg=%.2f " +
-                        "compass=%s yaw_nudge_deg=%.1f",
+                    "result=ok gps_accuracy_m=%.1f gps_confirmed=%b world_true_north_deg=%.1f " +
+                        "north_spread_deg=%.2f north_reading=%s compass=%s yaw_nudge_deg=%.1f",
                     survey.phone.accuracyMeters?.value ?: Float.NaN,
+                    survey.isPositionConfirmed,
                     survey.trueNorth.value,
                     survey.northSpread.value,
+                    if (survey.isNorthSettled) "settled" else "cut_off",
                     survey.compassTrust,
                     action.yawNudge.value,
                 )
