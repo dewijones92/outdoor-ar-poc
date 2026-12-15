@@ -45,6 +45,10 @@ jobs:
             APK_NAME="outdoor-ar-poc-${RELEASE_TAG}.apk"
             TITLE="Outdoor AR PoC ${RELEASE_TAG}"
           elif [[ -n "${INPUT_TAG}" ]]; then
+            if [[ ! "${INPUT_TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
+              echo "::error::Invalid release_tag '${INPUT_TAG}'. Expected semantic tag like v0.1.0."
+              exit 1
+            fi
             RELEASE_TAG="${INPUT_TAG}"
             VERSION_NAME="${RELEASE_TAG#v}"
             IS_PRERELEASE="false"
@@ -81,19 +85,24 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Run quality checks, unit tests, lint, and build debug APK
+        env:
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
         run: |
           ./gradlew ktlintCheck detekt testDebugUnitTest lintDebug assembleDebug \
-            -PversionName="${{ steps.meta.outputs.version_name }}" \
-            -PversionCode="${{ steps.meta.outputs.version_code }}" \
+            -PversionName="${VERSION_NAME}" \
+            -PversionCode="${VERSION_CODE}" \
             --stacktrace
 
       - name: Package release APK and SHA256SUMS
+        env:
+          APK_NAME: ${{ steps.meta.outputs.apk_name }}
         run: |
           mkdir -p release-assets
-          cp app/build/outputs/apk/debug/app-debug.apk "release-assets/${{ steps.meta.outputs.apk_name }}"
+          cp app/build/outputs/apk/debug/app-debug.apk "release-assets/${APK_NAME}"
           (
             cd release-assets
-            sha256sum "${{ steps.meta.outputs.apk_name }}" > SHA256SUMS.txt
+            sha256sum "${APK_NAME}" > SHA256SUMS.txt
           )
           cat release-assets/SHA256SUMS.txt
 
@@ -119,6 +128,7 @@ jobs:
               gh release upload "${RELEASE_TAG}" "release-assets/${APK_NAME}" "release-assets/SHA256SUMS.txt" --clobber
             else
               gh release create "${RELEASE_TAG}" "release-assets/${APK_NAME}" "release-assets/SHA256SUMS.txt" \
+                --target "${GITHUB_SHA}" \
                 --prerelease \
                 --title "${TITLE}" \
                 --notes "${NOTES}"
@@ -129,6 +139,7 @@ jobs:
               gh release upload "${RELEASE_TAG}" "release-assets/${APK_NAME}" "release-assets/SHA256SUMS.txt" --clobber
             else
               gh release create "${RELEASE_TAG}" "release-assets/${APK_NAME}" "release-assets/SHA256SUMS.txt" \
+                --target "${GITHUB_SHA}" \
                 --title "${TITLE}" \
                 --generate-notes
             fi
