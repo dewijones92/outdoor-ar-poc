@@ -1,0 +1,24 @@
+# Security and Privacy Policy
+
+## Privacy and On-Device Processing
+
+`outdoor-ar-poc` processes all sensor and media data strictly on-device:
+
+- **Camera frames** (CameraX and ARCore) are used solely for live preview and local visual-inertial tracking. Frames are never uploaded to external servers.
+- **IMU sensor streams** (`TYPE_GAME_ROTATION_VECTOR`) remain in memory for real-time orientation tracking and are not transmitted or logged remotely.
+- **User-selected 360-degree PNG assets** loaded through the Android document picker are read locally as OpenGL textures and never leave the device.
+- **No analytics or telemetry SDKs** are bundled in this proof-of-concept.
+
+## Repository Secret Hygiene
+
+Signing keystores (`*.keystore`, `*.jks`, `*.p12`), API keys, `local.properties`, and service credentials must never be committed to this repository. The `pr-quality` CI workflow automatically rejects common secret and keystore file patterns on Pull Requests.
+
+## Reporting a Vulnerability
+
+If you discover a security or privacy issue in this repository:
+
+1. Do **not** open a public GitHub issue with exploit details.
+2. Report it privately using GitHub's **Report a vulnerability** feature under the repository's **Security** tab (GitHub Security Advisories).
+3. Include a clear description of the issue, affected files or versions, and steps to reproduce.
+
+Reports are acknowledged as soon as practical, typically within 5 business days.

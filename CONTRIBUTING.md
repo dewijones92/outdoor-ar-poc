@@ -1,0 +1,68 @@
+# Contributing to outdoor-ar-poc
+
+This repository uses a strict Pull Request workflow designed to keep changes small, verifiable, and easy to review.
+
+## Branching
+
+Never commit directly to `main`. Create a short-lived topic branch from `main` using a descriptive prefix:
+
+- `feat/<short-name>` -- New user-facing or AR engine capabilities
+- `fix/<short-name>` -- Bug fixes and tracking stability corrections
+- `chore/<short-name>` -- Tooling, repository configuration, dependency updates
+- `docs/<short-name>` -- Documentation and ADRs
+- `refactor/<short-name>` -- Internal restructuring without behavior change
+- `test/<short-name>` -- Test coverage additions or test harness improvements
+
+For stacked changes (for example, opening a feature PR while a foundation PR is still under review), branch off the base PR branch and target that base branch in GitHub. Note the stack relationship in the PR summary so reviewers know the merge order.
+
+## Commit Messages and PR Titles
+
+Both commit messages and Pull Request titles must follow [Conventional Commits](https://www.conventionalcommits.org/):
+
+```text
+<type>(<optional-scope>): <concise imperative summary>
+```
+
+Allowed types: `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `ci`, `build`, `perf`, `style`, `revert`.
+
+Rules:
+- Use lowercase type and imperative mood (`feat(sphere): add yaw nudge gesture`, not `Added yaw nudge`).
+- Do not use emojis in commit messages, PR titles, PR descriptions, documentation, or source code.
+- Explain *why* a change is needed in the commit body or PR description rather than restating the diff.
+
+## Local Quality Verification
+
+Before pushing or marking a PR ready for review, run the full local check suite matching `.github/workflows/android-ci.yml`:
+
+```bash
+./gradlew ktlintCheck detekt testDebugUnitTest lintDebug assembleDebug
+```
+
+Fix all formatting, static analysis, lint, and unit test failures locally before requesting review.
+
+## Pull Request Quality Bar
+
+Every PR must pass automated CI checks (`pr-quality` and `android-ci`) and meet the following self-review bar:
+
+- **Focused scope:** One logical change per PR; avoid bundling unrelated refactors with feature work.
+- **Complete PR description:** Fill out every applicable section of [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md) with real verification output.
+- **Genuine unit tests:** Pure math, coordinate transforms, triangulation, and tracking state transitions must have deterministic JUnit tests covering edge cases, not tautological assertions.
+- **Lifecycle and sensor hygiene:** Every camera, ARCore session, OpenGL surface, and `SensorManager` listener must pause and release cleanly with the Android lifecycle.
+- **No secrets or oversized assets:** Never commit signing keystores, `local.properties`, credentials, or binary files exceeding 5 MB.
+
+## Code Comment Discipline
+
+Write clear, self-explanatory Kotlin with descriptive names and small cohesive functions.
+
+- **Avoid** trivial comments that narrate what the next line of code already says.
+- **Put the "why"** in commit messages, PR descriptions, and Architecture Decision Records (ADRs).
+- **Reserve inline comments** for genuinely non-obvious constraints: coordinate-system basis conversions, OpenGL ES / EGL surface ordering invariants, ARCore frame/pose quirks, or Pixel 7 hardware limits.
+
+## Architecture Decision Records (ADRs)
+
+Any significant design decision affecting tracking strategy, rendering architecture, dependencies, or repository governance should be recorded as an ADR under `docs/adr/`:
+
+1. Copy the structure of an existing ADR (for example [docs/adr/0001-hybrid-6dof-and-3dof-sky-dome.md](docs/adr/0001-hybrid-6dof-and-3dof-sky-dome.md)).
+2. Number sequentially (`NNNN-short-kebab-title.md`).
+3. Include **Status**, **Context**, **Decision**, and **Consequences** (both positive and negative trade-offs).
+4. Include the ADR in the same PR as the change it governs, or in a dedicated `docs/` PR beforehand.
