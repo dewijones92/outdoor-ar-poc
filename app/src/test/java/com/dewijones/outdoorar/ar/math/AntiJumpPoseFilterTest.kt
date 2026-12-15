@@ -236,6 +236,88 @@ class AntiJumpPoseFilterTest {
         assertEquals(18f, RotationMath.extractYawPitch(nudged.orientation).yaw.value, 1e-2f)
     }
 
+    @Test
+    fun pixel7ImuPhaseLeadDuringFastTurnStartDoesNotTriggerFalseSlerp() {
+        val filter = AntiJumpPoseFilter()
+        val dt = Seconds.require(1f / 30f)
+        filter.step(
+            TrackingInput.ArCoreLiveTracking(
+                arCorePosition = Vec3(0f, 1.5f, 0f),
+                arCoreOrientation = DisplayAlignedRotation.IDENTITY,
+                liveImuOrientation = DisplayAlignedRotation.IDENTITY,
+                deltaTime = dt,
+            ),
+        )
+
+        // Mirrors real Pixel 7 turn-start exposure lead: IMU jumps 8.1 deg while camera pose steps 1.4 deg.
+        val pose =
+            filter.step(
+                TrackingInput.ArCoreLiveTracking(
+                    arCorePosition = Vec3(0.01f, 1.5f, 0f),
+                    arCoreOrientation = yawRotation(Degrees(1.4f)),
+                    liveImuOrientation = yawRotation(Degrees(8.1f)),
+                    deltaTime = dt,
+                ),
+            )
+
+        assertFalse("Camera-vs-IMU exposure lead must not trigger false slerp", pose.wasSlerpBlended)
+        assertEquals(1.4f, RotationMath.extractYawPitch(pose.orientation).yaw.value, 1e-2f)
+    }
+
+    @Test
+    fun stationaryRelocalizationSnapBlendsSmoothlyUntilSettled() {
+        val filter = AntiJumpPoseFilter()
+        val dt = Seconds.require(1f / 30f)
+        val origin = DisplayAlignedRotation.IDENTITY
+        filter.step(
+            TrackingInput.ArCoreLiveTracking(
+                arCorePosition = Vec3.ZERO,
+                arCoreOrientation = origin,
+                liveImuOrientation = origin,
+                deltaTime = dt,
+            ),
+        )
+
+        val snappedTarget = yawRotation(Degrees(4.5f))
+        val frame1 =
+            filter.step(
+                TrackingInput.ArCoreLiveTracking(
+                    arCorePosition = Vec3.ZERO,
+                    arCoreOrientation = snappedTarget,
+                    liveImuOrientation = origin,
+                    deltaTime = dt,
+                ),
+            )
+        assertTrue("Genuine 4.5 deg stationary snap must start slerp blending", frame1.wasSlerpBlended)
+
+        // On frame 2 ARCore holds the new pose (rawArCoreStep == 0), yet blend must continue smoothly via hysteresis.
+        val frame2 =
+            filter.step(
+                TrackingInput.ArCoreLiveTracking(
+                    arCorePosition = Vec3.ZERO,
+                    arCoreOrientation = snappedTarget,
+                    liveImuOrientation = origin,
+                    deltaTime = dt,
+                ),
+            )
+        assertTrue("Active slerp blend must continue smoothly instead of snapping on frame 2", frame2.wasSlerpBlended)
+
+        var latest = frame2
+        repeat(30) {
+            latest =
+                filter.step(
+                    TrackingInput.ArCoreLiveTracking(
+                        arCorePosition = Vec3.ZERO,
+                        arCoreOrientation = snappedTarget,
+                        liveImuOrientation = origin,
+                        deltaTime = dt,
+                    ),
+                )
+        }
+        assertFalse("Filter must exit blending once settled within threshold", latest.wasSlerpBlended)
+        assertEquals(4.5f, RotationMath.extractYawPitch(latest.orientation).yaw.value, 1e-2f)
+    }
+
     private fun yawRotation(yaw: Degrees): DisplayAlignedRotation =
         DisplayAlignedRotation(
             UnitQuaternion.fromAxisAngle(UnitVec3.UNIT_Y, (-yaw).toRadians()),
