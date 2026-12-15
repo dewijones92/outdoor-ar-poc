@@ -30,12 +30,9 @@ data class Vec3(
 
     fun distanceTo(other: Vec3): Float = (this - other).length()
 
-    fun normalized(): Vec3 {
-        val len = length()
-        if (len <= EPSILON) return ZERO
-        val inv = 1f / len
-        return Vec3(x * inv, y * inv, z * inv)
-    }
+    fun distanceMetersTo(other: Vec3): Meters = Meters(distanceTo(other))
+
+    fun toUnitOrNull(): UnitVec3? = UnitVec3.fromOrNull(this)
 
     fun lerp(
         target: Vec3,
@@ -50,11 +47,6 @@ data class Vec3(
     }
 
     companion object {
-        private const val EPSILON = 1e-7f
-
         val ZERO = Vec3(0f, 0f, 0f)
-        val UNIT_X = Vec3(1f, 0f, 0f)
-        val UNIT_Y = Vec3(0f, 1f, 0f)
-        val UNIT_Z = Vec3(0f, 0f, 1f)
     }
 }

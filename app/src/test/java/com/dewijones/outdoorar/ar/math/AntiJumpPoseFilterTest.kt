@@ -4,94 +4,109 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.PI
 
 class AntiJumpPoseFilterTest {
     @Test
     fun gyro3DofModeAppliesYawNudgeAndKeepsOriginPosition() {
         val filter = AntiJumpPoseFilter()
-        val rawImu = Quaternion.fromAxisAngle(Vec3.UNIT_Y, (-10.0 * PI / 180.0).toFloat())
+        val rawImu = yawRotation(Degrees(10f))
 
-        val pose = filter.updateGyro3Dof(rawImu, yawNudgeDegrees = 25f)
+        val pose =
+            filter.step(
+                TrackingInput.Gyro3Dof(
+                    imuOrientation = rawImu,
+                    yawNudge = Degrees(25f),
+                ),
+            )
 
         assertEquals(TrackingSource.GYRO_3DOF, pose.source)
         assertEquals(Vec3.ZERO, pose.position)
         assertFalse(pose.wasSlerpBlended)
-        val yawPitch = RotationMath.extractYawPitchDegrees(pose.orientation)
-        assertEquals(35f, yawPitch.yawDegrees, 1e-2f)
+        assertEquals(35f, RotationMath.extractYawPitch(pose.orientation).yaw.value, 1e-2f)
     }
 
     @Test
     fun arCoreLoopClosureJumpIsSlerpBlendedInsteadOfSingleFrameSnap() {
         val filter =
             AntiJumpPoseFilter(
-                smoothingTimeConstantSeconds = 0.12f,
-                jumpBlendThresholdDegrees = 1.5f,
+                smoothingTimeConstant = Seconds.require(0.12f),
+                jumpBlendThreshold = Degrees(1.5f),
             )
-        val initialOri = Quaternion.IDENTITY
+        val dt = Seconds.require(1f / 30f)
+        val initialOri = DisplayAlignedRotation.IDENTITY
         val firstPose =
-            filter.updateArCoreTracking(
-                arCorePosition = Vec3(0f, 1.5f, 0f),
-                arCoreWorldFromCamera = initialOri,
-                imuWorldFromCamera = initialOri,
-                deltaTimeSeconds = 1f / 30f,
+            filter.step(
+                TrackingInput.ArCoreLiveTracking(
+                    arCorePosition = Vec3(0f, 1.5f, 0f),
+                    arCoreOrientation = initialOri,
+                    liveImuOrientation = initialOri,
+                    deltaTime = dt,
+                ),
             )
         assertFalse(firstPose.wasSlerpBlended)
 
-        val jumpedTargetOri = Quaternion.fromAxisAngle(Vec3.UNIT_Y, (-24.0 * PI / 180.0).toFloat())
+        val jumpedTargetOri = yawRotation(Degrees(24f))
         val jumpedTargetPos = Vec3(0.35f, 1.5f, 0f)
 
         val blended =
-            filter.updateArCoreTracking(
-                arCorePosition = jumpedTargetPos,
-                arCoreWorldFromCamera = jumpedTargetOri,
-                imuWorldFromCamera = initialOri,
-                deltaTimeSeconds = 1f / 30f,
+            filter.step(
+                TrackingInput.ArCoreLiveTracking(
+                    arCorePosition = jumpedTargetPos,
+                    arCoreOrientation = jumpedTargetOri,
+                    liveImuOrientation = initialOri,
+                    deltaTime = dt,
+                ),
             )
 
         assertEquals(TrackingSource.ARCORE_TRACKING, blended.source)
         assertTrue(blended.wasSlerpBlended)
-        val yawAfterOneFrame = RotationMath.extractYawPitchDegrees(blended.orientation).yawDegrees
-        assertTrue("Expected partial blend, got $yawAfterOneFrame", yawAfterOneFrame > 2f && yawAfterOneFrame < 12f)
-        assertTrue(blended.position.x > 0.03f && blended.position.x < 0.2f)
+        val yawAfterOneFrame = RotationMath.extractYawPitch(blended.orientation).yaw.value
+        assertTrue("Expected partial blend, got $yawAfterOneFrame", yawAfterOneFrame in 2f..12f)
+        assertTrue(blended.position.x in 0.03f..0.2f)
 
-        // Repeated updates converge cleanly to the relocalized target pose.
         var latest = blended
         repeat(40) {
             latest =
-                filter.updateArCoreTracking(
-                    arCorePosition = jumpedTargetPos,
-                    arCoreWorldFromCamera = jumpedTargetOri,
-                    imuWorldFromCamera = jumpedTargetOri,
-                    deltaTimeSeconds = 1f / 30f,
+                filter.step(
+                    TrackingInput.ArCoreLiveTracking(
+                        arCorePosition = jumpedTargetPos,
+                        arCoreOrientation = jumpedTargetOri,
+                        liveImuOrientation = jumpedTargetOri,
+                        deltaTime = dt,
+                    ),
                 )
         }
-        assertEquals(24f, RotationMath.extractYawPitchDegrees(latest.orientation).yawDegrees, 0.5f)
+        assertEquals(24f, RotationMath.extractYawPitch(latest.orientation).yaw.value, 0.5f)
         assertEquals(0.35f, latest.position.x, 0.01f)
     }
 
     @Test
     fun arCoreOffScreenRelocalizationSnapsImmediatelyWhenRequested() {
         val filter = AntiJumpPoseFilter()
-        filter.updateArCoreTracking(
-            arCorePosition = Vec3(0f, 1.5f, 0f),
-            arCoreWorldFromCamera = Quaternion.IDENTITY,
-            imuWorldFromCamera = Quaternion.IDENTITY,
-            deltaTimeSeconds = 1f / 30f,
+        val dt = Seconds.require(1f / 30f)
+        filter.step(
+            TrackingInput.ArCoreLiveTracking(
+                arCorePosition = Vec3(0f, 1.5f, 0f),
+                arCoreOrientation = DisplayAlignedRotation.IDENTITY,
+                liveImuOrientation = DisplayAlignedRotation.IDENTITY,
+                deltaTime = dt,
+            ),
         )
 
-        val relocalized = Quaternion.fromAxisAngle(Vec3.UNIT_Y, (-30.0 * PI / 180.0).toFloat())
+        val relocalized = yawRotation(Degrees(30f))
         val snapped =
-            filter.updateArCoreTracking(
-                arCorePosition = Vec3(0.5f, 1.5f, -0.2f),
-                arCoreWorldFromCamera = relocalized,
-                imuWorldFromCamera = relocalized,
-                deltaTimeSeconds = 1f / 30f,
-                snapImmediately = true,
+            filter.step(
+                TrackingInput.ArCoreLiveTracking(
+                    arCorePosition = Vec3(0.5f, 1.5f, -0.2f),
+                    arCoreOrientation = relocalized,
+                    liveImuOrientation = relocalized,
+                    deltaTime = dt,
+                    snapImmediately = true,
+                ),
             )
 
         assertFalse(snapped.wasSlerpBlended)
-        assertEquals(30f, RotationMath.extractYawPitchDegrees(snapped.orientation).yawDegrees, 1e-2f)
+        assertEquals(30f, RotationMath.extractYawPitch(snapped.orientation).yaw.value, 1e-2f)
         assertEquals(0.5f, snapped.position.x, 1e-4f)
     }
 
@@ -99,111 +114,130 @@ class AntiJumpPoseFilterTest {
     fun pausedArCoreTrackingCarriesOrientationWithImuDeltasWhileHoldingPosition() {
         val filter = AntiJumpPoseFilter()
         val trackedPosition = Vec3(1.2f, 1.6f, -3.4f)
-        val initialArCore = Quaternion.fromAxisAngle(Vec3.UNIT_Y, (-15.0 * PI / 180.0).toFloat())
-        val initialImu = Quaternion.fromAxisAngle(Vec3.UNIT_Y, (-5.0 * PI / 180.0).toFloat())
+        val initialArCore = yawRotation(Degrees(15f))
+        val initialImu = yawRotation(Degrees(5f))
 
-        filter.updateArCoreTracking(
-            arCorePosition = trackedPosition,
-            arCoreWorldFromCamera = initialArCore,
-            imuWorldFromCamera = initialImu,
-            deltaTimeSeconds = 1f / 30f,
+        filter.step(
+            TrackingInput.ArCoreLiveTracking(
+                arCorePosition = trackedPosition,
+                arCoreOrientation = initialArCore,
+                liveImuOrientation = initialImu,
+                deltaTime = Seconds.require(1f / 30f),
+            ),
         )
 
-        // User tilts up 20 deg and turns right 10 deg while ARCore drops to PAUSED.
         val imuAfterSkyPan =
-            initialImu *
-                Quaternion.fromAxisAngle(Vec3.UNIT_Y, (-10.0 * PI / 180.0).toFloat()) *
-                Quaternion.fromAxisAngle(Vec3.UNIT_X, (20.0 * PI / 180.0).toFloat())
+            DisplayAlignedRotation(
+                initialImu.quaternion *
+                    UnitQuaternion.fromAxisAngle(UnitVec3.UNIT_Y, Degrees(-10f).toRadians()) *
+                    UnitQuaternion.fromAxisAngle(UnitVec3.UNIT_X, Degrees(20f).toRadians()),
+            )
 
-        val fallback = filter.updateArCorePausedWithImuFallback(imuWorldFromCamera = imuAfterSkyPan)
+        val fallback =
+            filter.step(
+                TrackingInput.ArCoreLivePaused(liveImuOrientation = imuAfterSkyPan),
+            )
 
         assertEquals(TrackingSource.ARCORE_IMU_FALLBACK, fallback.source)
         assertEquals(trackedPosition, fallback.position)
-        val yawPitch = RotationMath.extractYawPitchDegrees(fallback.orientation)
-        assertEquals(25f, yawPitch.yawDegrees, 0.2f)
-        assertEquals(20f, yawPitch.pitchDegrees, 0.2f)
+        val yawPitch = RotationMath.extractYawPitch(fallback.orientation)
+        assertEquals(25f, yawPitch.yaw.value, 0.2f)
+        assertEquals(20f, yawPitch.pitch.value, 0.2f)
     }
 
     @Test
     fun fastNormalPanMatchedByImuHasZeroSlerpLag() {
         val filter =
             AntiJumpPoseFilter(
-                smoothingTimeConstantSeconds = 0.12f,
-                jumpBlendThresholdDegrees = 1.5f,
+                smoothingTimeConstant = Seconds.require(0.12f),
+                jumpBlendThreshold = Degrees(1.5f),
             )
-        val dt = 1f / 30f
-        val stepDegrees = 2.4f // 72 deg/s fast outdoor pan at 30 fps
+        val dt = Seconds.require(1f / 30f)
+        val stepDegrees = Degrees(2.4f) // 72 deg/s fast outdoor pan at 30 fps
 
-        var currentYaw = 0f
-        var orientation = Quaternion.IDENTITY
-        filter.updateArCoreTracking(
-            arCorePosition = Vec3(0f, 1.5f, 0f),
-            arCoreWorldFromCamera = orientation,
-            imuWorldFromCamera = orientation,
-            deltaTimeSeconds = dt,
+        var currentYaw = Degrees.ZERO
+        var orientation = DisplayAlignedRotation.IDENTITY
+        filter.step(
+            TrackingInput.ArCoreLiveTracking(
+                arCorePosition = Vec3(0f, 1.5f, 0f),
+                arCoreOrientation = orientation,
+                liveImuOrientation = orientation,
+                deltaTime = dt,
+            ),
         )
 
         repeat(20) {
             currentYaw += stepDegrees
-            orientation = Quaternion.fromAxisAngle(Vec3.UNIT_Y, (-currentYaw * PI / 180.0).toFloat())
+            orientation = yawRotation(currentYaw)
             val pose =
-                filter.updateArCoreTracking(
-                    arCorePosition = Vec3(0f, 1.5f, 0f),
-                    arCoreWorldFromCamera = orientation,
-                    imuWorldFromCamera = orientation,
-                    deltaTimeSeconds = dt,
+                filter.step(
+                    TrackingInput.ArCoreLiveTracking(
+                        arCorePosition = Vec3(0f, 1.5f, 0f),
+                        arCoreOrientation = orientation,
+                        liveImuOrientation = orientation,
+                        deltaTime = dt,
+                    ),
                 )
             assertFalse("Normal IMU-matched pan must not trigger slerp lag", pose.wasSlerpBlended)
-            assertEquals(currentYaw, RotationMath.extractYawPitchDegrees(pose.orientation).yawDegrees, 1e-2f)
+            assertEquals(currentYaw.value, RotationMath.extractYawPitch(pose.orientation).yaw.value, 1e-2f)
         }
     }
 
     @Test
-    fun replayHoldPausedPoseFreezesPositionAndOrientationWhileHonoringYawNudge() {
+    fun replayFrameInputsStayIsolatedFromLiveImuAndHonorYawNudge() {
         val filter = AntiJumpPoseFilter()
         val recordedPos = Vec3(2.5f, 1.5f, -4.0f)
-        val recordedOri = Quaternion.fromAxisAngle(Vec3.UNIT_Y, (-40.0 * PI / 180.0).toFloat())
+        val recordedOri = yawRotation(Degrees(40f))
 
         val tracked =
-            filter.updateArCoreTracking(
-                arCorePosition = recordedPos,
-                arCoreWorldFromCamera = recordedOri,
-                imuWorldFromCamera = null,
-                deltaTimeSeconds = 1f / 30f,
-                yawNudgeDegrees = 0f,
-                snapImmediately = true,
+            filter.step(
+                TrackingInput.ReplayFrameTracking(
+                    recordedPosition = recordedPos,
+                    recordedOrientation = recordedOri,
+                    yawNudge = Degrees.ZERO,
+                ),
             )
         assertFalse(tracked.wasSlerpBlended)
+        assertEquals(40f, RotationMath.extractYawPitch(tracked.orientation).yaw.value, 1e-2f)
 
-        val held = filter.holdPausedPose(yawNudgeDegrees = 0f)
+        val held = filter.step(TrackingInput.ReplayFramePaused(yawNudge = Degrees.ZERO))
         assertEquals(TrackingSource.ARCORE_IMU_FALLBACK, held.source)
         assertEquals(recordedPos, held.position)
-        assertEquals(40f, RotationMath.extractYawPitchDegrees(held.orientation).yawDegrees, 1e-2f)
+        assertEquals(40f, RotationMath.extractYawPitch(held.orientation).yaw.value, 1e-2f)
 
-        val nudged = filter.holdPausedPose(yawNudgeDegrees = 12f)
+        val nudged = filter.step(TrackingInput.ReplayFramePaused(yawNudge = Degrees(12f)))
         assertEquals(recordedPos, nudged.position)
-        assertEquals(52f, RotationMath.extractYawPitchDegrees(nudged.orientation).yawDegrees, 1e-2f)
+        assertEquals(52f, RotationMath.extractYawPitch(nudged.orientation).yaw.value, 1e-2f)
     }
 
     @Test
     fun yawNudgeDuringPausedImuFallbackUpdatesDisplayedYawImmediately() {
         val filter = AntiJumpPoseFilter()
-        val baseImu = Quaternion.IDENTITY
-        filter.updateArCoreTracking(
-            arCorePosition = Vec3(0f, 1.5f, 0f),
-            arCoreWorldFromCamera = Quaternion.IDENTITY,
-            imuWorldFromCamera = baseImu,
-            deltaTimeSeconds = 1f / 30f,
-            yawNudgeDegrees = 0f,
+        val baseImu = DisplayAlignedRotation.IDENTITY
+        filter.step(
+            TrackingInput.ArCoreLiveTracking(
+                arCorePosition = Vec3(0f, 1.5f, 0f),
+                arCoreOrientation = DisplayAlignedRotation.IDENTITY,
+                liveImuOrientation = baseImu,
+                deltaTime = Seconds.require(1f / 30f),
+                yawNudge = Degrees.ZERO,
+            ),
         )
 
         val nudged =
-            filter.updateArCorePausedWithImuFallback(
-                imuWorldFromCamera = baseImu,
-                yawNudgeDegrees = 18f,
+            filter.step(
+                TrackingInput.ArCoreLivePaused(
+                    liveImuOrientation = baseImu,
+                    yawNudge = Degrees(18f),
+                ),
             )
 
         assertEquals(TrackingSource.ARCORE_IMU_FALLBACK, nudged.source)
-        assertEquals(18f, RotationMath.extractYawPitchDegrees(nudged.orientation).yawDegrees, 1e-2f)
+        assertEquals(18f, RotationMath.extractYawPitch(nudged.orientation).yaw.value, 1e-2f)
     }
+
+    private fun yawRotation(yaw: Degrees): DisplayAlignedRotation =
+        DisplayAlignedRotation(
+            UnitQuaternion.fromAxisAngle(UnitVec3.UNIT_Y, (-yaw).toRadians()),
+        )
 }

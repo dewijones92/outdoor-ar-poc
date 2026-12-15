@@ -6,20 +6,23 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.view.Surface
-import com.dewijones.outdoorar.ar.math.Quaternion
+import com.dewijones.outdoorar.ar.math.Degrees
+import com.dewijones.outdoorar.ar.math.DisplayAlignedRotation
+import com.dewijones.outdoorar.ar.math.DisplayRotation
 import com.dewijones.outdoorar.ar.math.RotationMath
+import com.dewijones.outdoorar.ar.math.SensorWorldRotation
+import com.dewijones.outdoorar.ar.math.UnitQuaternion
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 data class OrientationSample(
-    val rawWorldFromCamera: Quaternion = Quaternion.IDENTITY,
-    val worldFromCamera: Quaternion = Quaternion.IDENTITY,
-    val yawDegrees: Float = 0f,
-    val pitchDegrees: Float = 0f,
-    val yawNudgeDegrees: Float = 0f,
+    val rawAlignedOrientation: DisplayAlignedRotation = DisplayAlignedRotation.IDENTITY,
+    val alignedOrientation: DisplayAlignedRotation = DisplayAlignedRotation.IDENTITY,
+    val yaw: Degrees = Degrees.ZERO,
+    val pitch: Degrees = Degrees.ZERO,
+    val yawNudge: Degrees = Degrees.ZERO,
     val sensorAvailable: Boolean = true,
     val isTracking: Boolean = false,
     val timestampNanos: Long = 0L,
@@ -33,9 +36,9 @@ class GameRotationTracker(
     // Magnetometer-free fusion avoids compass jumps near steel fence posts, poles, and vehicles.
     private val gameRotationSensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
 
-    private val displayRotationDegrees = AtomicInteger(0)
-    private val yawNudgeDegrees = AtomicReference(0f)
-    private val latestRawOpenGlOrientation = AtomicReference(Quaternion.IDENTITY)
+    private val displayRotation = AtomicReference(DisplayRotation.ROTATION_0)
+    private val yawNudge = AtomicReference(Degrees.ZERO)
+    private val latestRawAlignedOrientation = AtomicReference(DisplayAlignedRotation.IDENTITY)
 
     @Volatile
     private var isRegistered = false
@@ -79,48 +82,50 @@ class GameRotationTracker(
     }
 
     fun updateDisplayRotation(surfaceRotation: Int) {
-        displayRotationDegrees.set(surfaceRotationToDegrees(surfaceRotation))
+        displayRotation.set(DisplayRotation.fromSurfaceRotation(surfaceRotation))
     }
 
-    fun addYawNudge(deltaDegrees: Float) {
-        val updated = RotationMath.normalizeSignedAngleDegrees(yawNudgeDegrees.get() + deltaDegrees)
-        yawNudgeDegrees.set(updated)
+    fun addYawNudge(delta: Degrees) {
+        val updated = (yawNudge.get() + delta).normalizedSigned()
+        yawNudge.set(updated)
         emitSample(
-            rawOpenGl = latestRawOpenGlOrientation.get(),
+            rawAligned = latestRawAlignedOrientation.get(),
             timestampNanos = _orientation.value.timestampNanos,
         )
     }
 
     fun resetYawNudge() {
-        yawNudgeDegrees.set(0f)
+        yawNudge.set(Degrees.ZERO)
         emitSample(
-            rawOpenGl = latestRawOpenGlOrientation.get(),
+            rawAligned = latestRawAlignedOrientation.get(),
             timestampNanos = _orientation.value.timestampNanos,
         )
     }
 
-    fun currentYawNudgeDegrees(): Float = yawNudgeDegrees.get()
+    fun currentYawNudge(): Degrees = yawNudge.get()
 
     override fun onSensorChanged(event: SensorEvent) {
         if (event.sensor.type != Sensor.TYPE_GAME_ROTATION_VECTOR) return
         if (event.values.size < 3) return
 
         val rw = if (event.values.size >= 4) event.values[3] else null
-        val sensorQuat =
-            RotationMath.rotationVectorToQuaternion(
-                rx = event.values[0],
-                ry = event.values[1],
-                rz = event.values[2],
-                rw = rw,
+        val sensorRotation =
+            SensorWorldRotation(
+                UnitQuaternion.fromRotationVector(
+                    rx = event.values[0],
+                    ry = event.values[1],
+                    rz = event.values[2],
+                    rw = rw,
+                ),
             )
-        val rawOpenGl =
-            RotationMath.androidRotationVectorToOpenGlWorld(
-                sensorQuaternion = sensorQuat,
-                displayRotationDegrees = displayRotationDegrees.get(),
-                yawNudgeDegrees = 0f,
+        val rawAligned =
+            RotationMath.toDisplayAligned(
+                sensorRotation = sensorRotation,
+                displayRotation = displayRotation.get(),
+                yawNudge = Degrees.ZERO,
             )
-        latestRawOpenGlOrientation.set(rawOpenGl)
-        emitSample(rawOpenGl = rawOpenGl, timestampNanos = event.timestamp)
+        latestRawAlignedOrientation.set(rawAligned)
+        emitSample(rawAligned = rawAligned, timestampNanos = event.timestamp)
     }
 
     override fun onAccuracyChanged(
@@ -129,32 +134,22 @@ class GameRotationTracker(
     ) = Unit
 
     private fun emitSample(
-        rawOpenGl: Quaternion,
+        rawAligned: DisplayAlignedRotation,
         timestampNanos: Long,
     ) {
-        val nudge = yawNudgeDegrees.get()
-        val nudged = RotationMath.applyYawNudge(rawOpenGl, nudge)
-        val yawPitch = RotationMath.extractYawPitchDegrees(nudged)
+        val nudge = yawNudge.get()
+        val nudged = RotationMath.applyYawNudge(rawAligned, nudge)
+        val yawPitch = RotationMath.extractYawPitch(nudged)
         _orientation.value =
             OrientationSample(
-                rawWorldFromCamera = rawOpenGl,
-                worldFromCamera = nudged,
-                yawDegrees = yawPitch.yawDegrees,
-                pitchDegrees = yawPitch.pitchDegrees,
-                yawNudgeDegrees = nudge,
+                rawAlignedOrientation = rawAligned,
+                alignedOrientation = nudged,
+                yaw = yawPitch.yaw,
+                pitch = yawPitch.pitch,
+                yawNudge = nudge,
                 sensorAvailable = gameRotationSensor != null,
                 isTracking = isRegistered,
                 timestampNanos = timestampNanos,
             )
-    }
-
-    companion object {
-        fun surfaceRotationToDegrees(surfaceRotation: Int): Int =
-            when (surfaceRotation) {
-                Surface.ROTATION_90 -> 90
-                Surface.ROTATION_180 -> 180
-                Surface.ROTATION_270 -> 270
-                else -> 0
-            }
     }
 }

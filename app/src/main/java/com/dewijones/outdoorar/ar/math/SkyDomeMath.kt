@@ -1,7 +1,5 @@
 package com.dewijones.outdoorar.ar.math
 
-import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -12,47 +10,52 @@ data class EquirectangularUv(
     val v: Float,
 )
 
+data class AzimuthElevation(
+    val azimuth: Degrees,
+    val elevation: Degrees,
+)
+
 data class OffScreenBearing(
-    val relativeYawDegrees: Float,
-    val relativePitchDegrees: Float,
+    val relativeYaw: Degrees,
+    val relativePitch: Degrees,
     val isInView: Boolean,
-    val screenEdgeAngleRadians: Float,
+    val screenEdgeAngle: Radians,
 )
 
 object SkyDomeMath {
-    private const val DEG_TO_RAD = (PI / 180.0).toFloat()
-    private const val RAD_TO_DEG = (180.0 / PI).toFloat()
+    val DEFAULT_HORIZONTAL_FOV = Degrees(60f)
+    val DEFAULT_VERTICAL_FOV = Degrees(75f)
 
     // OpenGL world convention: azimuth 0 deg = -Z forward, +90 deg = +X right, elevation +90 deg = +Y zenith.
     fun azimuthElevationToUnitSphere(
-        azimuthDegrees: Float,
-        elevationDegrees: Float,
-    ): Vec3 {
-        val clampedElevation = elevationDegrees.coerceIn(-90f, 90f)
-        val azRad = azimuthDegrees * DEG_TO_RAD
-        val elRad = clampedElevation * DEG_TO_RAD
+        azimuth: Degrees,
+        elevation: Degrees,
+    ): UnitVec3 {
+        val clampedElevation = Degrees(elevation.value.coerceIn(-90f, 90f))
+        val azRad = azimuth.toRadians().value
+        val elRad = clampedElevation.toRadians().value
         val cosEl = cos(elRad)
-        return Vec3(
-            x = cosEl * sin(azRad),
-            y = sin(elRad),
-            z = -cosEl * cos(azRad),
+        return UnitVec3.require(
+            Vec3(
+                x = cosEl * sin(azRad),
+                y = sin(elRad),
+                z = -cosEl * cos(azRad),
+            ),
         )
     }
 
-    fun unitSphereToAzimuthElevation(direction: Vec3): Pair<Float, Float> {
-        val unit = direction.normalized()
-        if (unit == Vec3.ZERO) return 0f to 0f
-        val azimuth = RotationMath.normalizeSignedAngleDegrees(atan2(unit.x, -unit.z) * RAD_TO_DEG)
-        val elevation = asin(unit.y.coerceIn(-1f, 1f)) * RAD_TO_DEG
-        return azimuth to elevation
+    fun unitSphereToAzimuthElevation(direction: UnitVec3): AzimuthElevation {
+        val azimuth = Radians(atan2(direction.x, -direction.z)).toDegrees().normalizedSigned()
+        val elevation = Radians(asin(direction.y.coerceIn(-1f, 1f))).toDegrees()
+        return AzimuthElevation(azimuth = azimuth, elevation = elevation)
     }
 
     fun azimuthElevationToEquirectangularUv(
-        azimuthDegrees: Float,
-        elevationDegrees: Float,
+        azimuth: Degrees,
+        elevation: Degrees,
     ): EquirectangularUv {
-        val wrappedAzimuth = RotationMath.normalizeSignedAngleDegrees(azimuthDegrees)
-        val clampedElevation = elevationDegrees.coerceIn(-90f, 90f)
+        val wrappedAzimuth = azimuth.normalizedSigned().value
+        val clampedElevation = elevation.value.coerceIn(-90f, 90f)
         // Center u = 0.5 on azimuth 0 deg so forward-facing markers never split across the 0/1 texture seam.
         val u =
             ((wrappedAzimuth / 360f) + 0.5f).let { raw ->
@@ -69,33 +72,33 @@ object SkyDomeMath {
     fun equirectangularUvToAzimuthElevation(
         u: Float,
         v: Float,
-    ): Pair<Float, Float> {
+    ): AzimuthElevation {
         val wrappedU = ((u % 1f) + 1f) % 1f
         val clampedV = v.coerceIn(0f, 1f)
-        val azimuth = RotationMath.normalizeSignedAngleDegrees((wrappedU - 0.5f) * 360f)
-        val elevation = (0.5f - clampedV) * 180f
-        return azimuth to elevation
+        val azimuth = Degrees((wrappedU - 0.5f) * 360f).normalizedSigned()
+        val elevation = Degrees((0.5f - clampedV) * 180f)
+        return AzimuthElevation(azimuth = azimuth, elevation = elevation)
     }
 
     fun computeOffScreenBearing(
-        viewerYawDegrees: Float,
-        viewerPitchDegrees: Float,
-        targetAzimuthDegrees: Float,
-        targetElevationDegrees: Float,
-        horizontalFovDegrees: Float = 60f,
-        verticalFovDegrees: Float = 75f,
+        viewerYaw: Degrees,
+        viewerPitch: Degrees,
+        targetAzimuth: Degrees,
+        targetElevation: Degrees,
+        horizontalFov: Degrees = DEFAULT_HORIZONTAL_FOV,
+        verticalFov: Degrees = DEFAULT_VERTICAL_FOV,
     ): OffScreenBearing {
-        val relativeYaw = RotationMath.normalizeSignedAngleDegrees(targetAzimuthDegrees - viewerYawDegrees)
-        val relativePitch = (targetElevationDegrees - viewerPitchDegrees).coerceIn(-180f, 180f)
+        val relativeYaw = (targetAzimuth - viewerYaw).normalizedSigned()
+        val relativePitch = Degrees((targetElevation - viewerPitch).value.coerceIn(-180f, 180f))
         val isInView =
-            abs(relativeYaw) <= horizontalFovDegrees * 0.5f &&
-                abs(relativePitch) <= verticalFovDegrees * 0.5f
-        val screenEdgeAngle = atan2(relativePitch, relativeYaw)
+            relativeYaw.abs() <= horizontalFov * 0.5f &&
+                relativePitch.abs() <= verticalFov * 0.5f
+        val screenEdgeAngle = Radians(atan2(relativePitch.value, relativeYaw.value))
         return OffScreenBearing(
-            relativeYawDegrees = relativeYaw,
-            relativePitchDegrees = relativePitch,
+            relativeYaw = relativeYaw,
+            relativePitch = relativePitch,
             isInView = isInView,
-            screenEdgeAngleRadians = screenEdgeAngle,
+            screenEdgeAngle = screenEdgeAngle,
         )
     }
 }

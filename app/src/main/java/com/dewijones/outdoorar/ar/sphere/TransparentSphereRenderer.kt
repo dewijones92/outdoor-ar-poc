@@ -6,10 +6,12 @@ import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
 import android.opengl.Matrix
-import com.dewijones.outdoorar.ar.math.Quaternion
+import com.dewijones.outdoorar.ar.math.DisplayAlignedRotation
+import com.dewijones.outdoorar.ar.math.Opacity
 import com.dewijones.outdoorar.ar.math.RotationMath
 import com.google.ar.core.Frame
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
@@ -23,7 +25,7 @@ fun interface ArFrameProvider {
 }
 
 class TransparentSphereRenderer(
-    private val orientationProvider: () -> Quaternion,
+    private val orientationProvider: () -> DisplayAlignedRotation,
     private val arFrameProvider: ArFrameProvider? = null,
     private val displayRotationProvider: () -> Int = { 0 },
     private val onDisplayRotationChanged: ((Int) -> Unit)? = null,
@@ -31,13 +33,11 @@ class TransparentSphereRenderer(
     private val bitmapLock = Any()
     private var activeBitmap: Bitmap? = null
     private val textureDirty = AtomicBoolean(false)
+    private val sphereOpacity = AtomicReference(Opacity.DEFAULT)
 
     private val projectionMatrix = FloatArray(16)
     private val arProjectionMatrix = FloatArray(16)
     private val mvpMatrix = FloatArray(16)
-
-    @Volatile
-    private var sphereOpacity: Float = 0.85f
 
     @Volatile
     private var arBackgroundEnabled: Boolean = false
@@ -59,8 +59,8 @@ class TransparentSphereRenderer(
 
     private val arBackgroundRenderer = ArCoreCameraBackgroundRenderer()
 
-    fun setOpacity(opacity: Float) {
-        sphereOpacity = opacity.coerceIn(0f, 1f)
+    fun setOpacity(opacity: Opacity) {
+        sphereOpacity.set(opacity)
     }
 
     fun setArBackgroundEnabled(enabled: Boolean) {
@@ -144,13 +144,13 @@ class TransparentSphereRenderer(
             }
         }
 
-        val currentOpacity = sphereOpacity
+        val currentOpacity = sphereOpacity.get()
         val mesh = sphereMesh
-        if (mesh == null || programId == 0 || textureId == 0 || currentOpacity <= 0.001f) {
+        if (mesh == null || programId == 0 || textureId == 0 || !currentOpacity.isVisible) {
             return
         }
 
-        val viewMatrix = RotationMath.quaternionToOpenGlViewMatrix(orientationProvider())
+        val viewMatrix = RotationMath.toOpenGlViewMatrix(orientationProvider())
         Matrix.multiplyMM(mvpMatrix, 0, activeProjection, 0, viewMatrix, 0)
 
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
@@ -165,7 +165,7 @@ class TransparentSphereRenderer(
 
         GLES30.glUseProgram(programId)
         GLES30.glUniformMatrix4fv(mvpMatrixHandle, 1, false, mvpMatrix, 0)
-        GLES30.glUniform1f(opacityHandle, currentOpacity)
+        GLES30.glUniform1f(opacityHandle, currentOpacity.value)
 
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textureId)

@@ -1,25 +1,24 @@
 package com.dewijones.outdoorar.ar.math
 
-import kotlin.math.PI
 import kotlin.math.acos
 
 data class CameraRay(
     val origin: Vec3,
-    val direction: Vec3,
+    val direction: UnitVec3,
 )
 
 sealed interface TriangulationResult {
     data class Success(
         val point: Vec3,
-        val distanceFromSecondCameraMeters: Float,
-        val baselineMeters: Float,
-        val parallaxAngleDegrees: Float,
-        val raySeparationMeters: Float,
+        val distanceFromSecondCamera: Meters,
+        val baseline: Meters,
+        val parallaxAngle: Degrees,
+        val raySeparation: Meters,
     ) : TriangulationResult
 
     data class InsufficientParallax(
-        val baselineMeters: Float,
-        val parallaxAngleDegrees: Float,
+        val baseline: Meters,
+        val parallaxAngle: Degrees,
     ) : TriangulationResult
 
     data class DivergingRays(
@@ -29,34 +28,31 @@ sealed interface TriangulationResult {
 }
 
 object TwoRayTriangulator {
-    private const val RAD_TO_DEG = (180.0 / PI).toFloat()
     private const val DENOM_EPSILON = 1e-6f
+
+    val DEFAULT_MIN_BASELINE = PositiveMeters.require(0.25f)
+    val DEFAULT_MIN_PARALLAX = Degrees(1.5f)
+    val DEFAULT_MAX_RAY_SEPARATION = PositiveMeters.require(2.0f)
 
     fun triangulate(
         firstRay: CameraRay,
         secondRay: CameraRay,
-        minBaselineMeters: Float = 0.25f,
-        minParallaxDegrees: Float = 1.5f,
-        maxRaySeparationMeters: Float = 2.0f,
+        minBaseline: PositiveMeters = DEFAULT_MIN_BASELINE,
+        minParallax: Degrees = DEFAULT_MIN_PARALLAX,
+        maxRaySeparation: PositiveMeters = DEFAULT_MAX_RAY_SEPARATION,
     ): TriangulationResult {
-        val d1 = firstRay.direction.normalized()
-        val d2 = secondRay.direction.normalized()
-        val baselineVec = secondRay.origin - firstRay.origin
-        val baselineMeters = baselineVec.length()
+        val d1 = firstRay.direction
+        val d2 = secondRay.direction
+        val baseline = firstRay.origin.distanceMetersTo(secondRay.origin)
 
-        val hasZeroDirection = d1 == Vec3.ZERO || d2 == Vec3.ZERO
         val cosAngle = d1.dot(d2).coerceIn(-1f, 1f)
-        val parallaxAngleDegrees = if (hasZeroDirection) 0f else acos(cosAngle) * RAD_TO_DEG
+        val parallaxAngle = Radians(acos(cosAngle)).toDegrees()
         val denom = 1f - cosAngle * cosAngle
-        val hasInsufficientParallax =
-            baselineMeters < minBaselineMeters ||
-                parallaxAngleDegrees < minParallaxDegrees ||
-                denom <= DENOM_EPSILON
 
-        if (hasZeroDirection || hasInsufficientParallax) {
+        if (baseline < minBaseline.toMeters() || parallaxAngle < minParallax || denom <= DENOM_EPSILON) {
             return TriangulationResult.InsufficientParallax(
-                baselineMeters = baselineMeters,
-                parallaxAngleDegrees = parallaxAngleDegrees,
+                baseline = baseline,
+                parallaxAngle = parallaxAngle,
             )
         }
 
@@ -73,18 +69,18 @@ object TwoRayTriangulator {
 
         val pointOnFirst = firstRay.origin + d1 * t1
         val pointOnSecond = secondRay.origin + d2 * t2
-        val raySeparationMeters = pointOnFirst.distanceTo(pointOnSecond)
+        val raySeparation = pointOnFirst.distanceMetersTo(pointOnSecond)
 
-        return if (raySeparationMeters > maxRaySeparationMeters) {
+        return if (raySeparation > maxRaySeparation.toMeters()) {
             TriangulationResult.DivergingRays(t1 = t1, t2 = t2)
         } else {
             val midpoint = (pointOnFirst + pointOnSecond) * 0.5f
             TriangulationResult.Success(
                 point = midpoint,
-                distanceFromSecondCameraMeters = midpoint.distanceTo(secondRay.origin),
-                baselineMeters = baselineMeters,
-                parallaxAngleDegrees = parallaxAngleDegrees,
-                raySeparationMeters = raySeparationMeters,
+                distanceFromSecondCamera = midpoint.distanceMetersTo(secondRay.origin),
+                baseline = baseline,
+                parallaxAngle = parallaxAngle,
+                raySeparation = raySeparation,
             )
         }
     }
