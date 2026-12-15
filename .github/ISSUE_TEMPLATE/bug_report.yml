@@ -1,0 +1,50 @@
+name: Bug Report
+description: Report a defect, crash, rendering issue, or tracking regression
+title: "fix: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Provide reproducible details so the bug can be diagnosed and covered by a regression test.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Concise description of the observed bug vs expected behavior.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      placeholder: "e.g. Google Pixel 7, Android 15 (build AP3A...)"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: AR Mode
+      options:
+        - Pure 3DoF Transparent Sphere
+        - ARCore 6DoF Hybrid
+        - Both / General UI
+        - Build / CI
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open app and grant camera permission
+        2. Switch to ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logcat / stack trace
+      render: shell
+    validations:
+      required: false

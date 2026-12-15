@@ -1,0 +1,53 @@
+# Gradle and Android build artifacts
+.gradle/
+build/
+**/build/
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+captures/
+.cxx/
+.externalNativeBuild/
+.navigation/
+.kotlin/
+
+# Signing keystores, credentials, and environment secrets
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+keystore.properties
+google-services.json
+.env
+.env.*
+!.env.example
+
+# IntelliJ / Android Studio
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+
+# VS Code
+.vscode/
+
+# OS metadata
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+
+# Local diagnostic dumps and field-test video captures
+*.hprof
+*.trace
+*.log
+*.mp4
+*.mov
+*.ts
+*.profraw
