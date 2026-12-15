@@ -49,6 +49,41 @@ jobs:
         if: steps.check_gradle.outputs.has_gradle == 'true'
         run: ./gradlew ktlintCheck detekt testDebugUnitTest lintDebug assembleDebug --stacktrace
 
+      - name: Set up Python for visual AR replay verification
+        if: steps.check_gradle.outputs.has_gradle == 'true' && success()
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: datasets/manifest.json
+
+      - name: Cache external ARCore test datasets
+        if: steps.check_gradle.outputs.has_gradle == 'true' && success()
+        uses: actions/cache@v4
+        with:
+          path: datasets/cache
+          key: ar-datasets-${{ hashFiles('datasets/manifest.json') }}
+
+      - name: Fetch verified dataset and render 63.5s CI AR visual preview
+        if: steps.check_gradle.outputs.has_gradle == 'true' && success()
+        run: |
+          python3 -m pip install --quiet numpy pillow matplotlib
+          python3 tools/fetch_datasets.py
+          python3 tools/render_ci_ar_preview.py --save-sample-frames
+
+      - name: Upload CI AR visual preview and jitter diagnostics
+        if: steps.check_gradle.outputs.has_gradle == 'true' && success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ar-visual-replay-preview
+          path: |
+            app/build/reports/ar-replay/ci_ar_output.mp4
+            app/build/reports/ar-replay/jitter_report.png
+            app/build/reports/ar-replay/pixel7_garden_63s_filtered.json
+            app/build/reports/ar-replay/sample_frames/*.png
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload debug APK artifact
         if: steps.check_gradle.outputs.has_gradle == 'true' && success()
         uses: actions/upload-artifact@v4
