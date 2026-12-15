@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -167,53 +168,13 @@ private fun OutdoorArViewport() {
             }
     }
 
-    DisposableEffect(lifecycleOwner, rotationTracker, arCoreController) {
-        val observer =
-            LifecycleEventObserver { _, event ->
-                when (event) {
-                    Lifecycle.Event.ON_RESUME -> {
-                        isLifecycleResumed = true
-                        rotationTracker.start(currentSurfaceRotation(context))
-                    }
-                    Lifecycle.Event.ON_PAUSE -> {
-                        isLifecycleResumed = false
-                        arCoreController.pauseSession()
-                        rotationTracker.stop()
-                    }
-                    else -> Unit
-                }
-            }
-        lifecycleOwner.lifecycle.addObserver(observer)
-
-        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-            isLifecycleResumed = true
-            rotationTracker.start(currentSurfaceRotation(context))
-        }
-
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            arCoreController.close()
-            rotationTracker.stop()
-        }
-    }
-
-    DisposableEffect(context, rotationTracker) {
-        val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
-        val listener =
-            object : DisplayManager.DisplayListener {
-                override fun onDisplayAdded(displayId: Int) = Unit
-
-                override fun onDisplayRemoved(displayId: Int) = Unit
-
-                override fun onDisplayChanged(displayId: Int) {
-                    rotationTracker.updateDisplayRotation(currentSurfaceRotation(context))
-                }
-            }
-        displayManager?.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
-        onDispose {
-            displayManager?.unregisterDisplayListener(listener)
-        }
-    }
+    BindArLifecycleEffect(
+        context = context,
+        lifecycleOwner = lifecycleOwner,
+        rotationTracker = rotationTracker,
+        arCoreController = arCoreController,
+        onResumedChanged = { resumed -> isLifecycleResumed = resumed },
+    )
 
     SyncArModeEffect(
         mode = mode,
@@ -244,6 +205,27 @@ private fun OutdoorArViewport() {
             }
         }
 
+    var pendingReplayUri by remember { mutableStateOf<Uri?>(null) }
+    val replayPickerLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            if (uri != null) {
+                mode = ArViewMode.ARCORE_HYBRID
+                pendingReplayUri = uri
+            }
+        }
+
+    LaunchReplayEffect(
+        pendingReplayUri = pendingReplayUri,
+        isLifecycleResumed = isLifecycleResumed,
+        renderer = renderer,
+        arCoreController = arCoreController,
+        onConsumed = { pendingReplayUri = null },
+        onFallbackChanged = { fallback -> arCoreFallbackToCameraX = fallback },
+        onBannerChanged = { message -> bannerMessage = message },
+    )
+
     val useCameraX = mode == ArViewMode.SPHERE_3DOF || arCoreFallbackToCameraX
     val isArCoreActive = mode == ArViewMode.ARCORE_HYBRID && hybridState.sessionActive
     val displayedYaw = if (isArCoreActive) hybridState.yawDegrees else orientationSample.yawDegrees
@@ -254,6 +236,8 @@ private fun OutdoorArViewport() {
             sensorAvailable = orientationSample.sensorAvailable,
             hybridSessionActive = hybridState.sessionActive,
             hybridSource = hybridState.source,
+            isRecording = hybridState.isRecording,
+            isReplaying = hybridState.isReplaying,
         )
 
     Box(
@@ -284,7 +268,7 @@ private fun OutdoorArViewport() {
             pitchDegrees = displayedPitch,
             yawNudgeDegrees = orientationSample.yawNudgeDegrees,
             textureLabel = textureLabel,
-            bannerMessage = bannerMessage,
+            bannerMessage = bannerMessage ?: hybridState.datasetLabel?.let { hybridState.statusDetail },
             modifier =
                 Modifier
                     .align(Alignment.TopCenter)
@@ -297,6 +281,9 @@ private fun OutdoorArViewport() {
             selectedMode = mode,
             opacity = opacity,
             isCustomTexture = isCustomTexture,
+            isRecording = hybridState.isRecording,
+            isReplaying = hybridState.isReplaying,
+            canRecord = isArCoreActive && !hybridState.isReplaying,
             onModeSelected = { selected -> mode = selected },
             onOpacityChanged = { updated -> opacity = updated },
             onLoadPngClick = { pngPickerLauncher.launch(arrayOf("image/png")) },
@@ -312,6 +299,21 @@ private fun OutdoorArViewport() {
                 }
             },
             onResetYawClick = { rotationTracker.resetYawNudge() },
+            onToggleRecordingClick = {
+                bannerMessage = toggleArCoreRecording(arCoreController, hybridState.isRecording)
+            },
+            onReplayMp4Click = { replayPickerLauncher.launch(arrayOf("video/mp4")) },
+            onExitReplayClick = {
+                val resumedLive = arCoreController.exitPlayback()
+                renderer.setArBackgroundEnabled(resumedLive)
+                arCoreFallbackToCameraX = !resumedLive
+                bannerMessage =
+                    if (resumedLive) {
+                        "Returned to live ARCore camera"
+                    } else {
+                        arCoreController.state.value.statusDetail
+                    }
+            },
             modifier =
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -319,6 +321,86 @@ private fun OutdoorArViewport() {
                     .padding(horizontal = 12.dp, vertical = 12.dp)
                     .fillMaxWidth(),
         )
+    }
+}
+
+@Composable
+private fun BindArLifecycleEffect(
+    context: Context,
+    lifecycleOwner: androidx.lifecycle.LifecycleOwner,
+    rotationTracker: GameRotationTracker,
+    arCoreController: ArCoreHybridController,
+    onResumedChanged: (Boolean) -> Unit,
+) {
+    DisposableEffect(lifecycleOwner, rotationTracker, arCoreController) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_RESUME -> {
+                        onResumedChanged(true)
+                        rotationTracker.start(currentSurfaceRotation(context))
+                    }
+                    Lifecycle.Event.ON_PAUSE -> {
+                        onResumedChanged(false)
+                        arCoreController.pauseSession()
+                        rotationTracker.stop()
+                    }
+                    else -> Unit
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            onResumedChanged(true)
+            rotationTracker.start(currentSurfaceRotation(context))
+        }
+
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            arCoreController.close()
+            rotationTracker.stop()
+        }
+    }
+
+    DisposableEffect(context, rotationTracker) {
+        val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+        val listener =
+            object : DisplayManager.DisplayListener {
+                override fun onDisplayAdded(displayId: Int) = Unit
+
+                override fun onDisplayRemoved(displayId: Int) = Unit
+
+                override fun onDisplayChanged(displayId: Int) {
+                    rotationTracker.updateDisplayRotation(currentSurfaceRotation(context))
+                }
+            }
+        displayManager?.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
+        onDispose {
+            displayManager?.unregisterDisplayListener(listener)
+        }
+    }
+}
+
+@Composable
+private fun LaunchReplayEffect(
+    pendingReplayUri: Uri?,
+    isLifecycleResumed: Boolean,
+    renderer: TransparentSphereRenderer,
+    arCoreController: ArCoreHybridController,
+    onConsumed: () -> Unit,
+    onFallbackChanged: (Boolean) -> Unit,
+    onBannerChanged: (String?) -> Unit,
+) {
+    LaunchedEffect(pendingReplayUri, isLifecycleResumed) {
+        val uri = pendingReplayUri ?: return@LaunchedEffect
+        if (!isLifecycleResumed) return@LaunchedEffect
+        onConsumed()
+        onFallbackChanged(false)
+        delay(CAMERA_HANDOFF_DELAY_MS)
+        val started = arCoreController.startPlayback(uri)
+        renderer.setArBackgroundEnabled(started)
+        onFallbackChanged(!started)
+        onBannerChanged(arCoreController.state.value.statusDetail)
     }
 }
 
@@ -359,6 +441,26 @@ private fun SyncArModeEffect(
     }
 }
 
+private fun toggleArCoreRecording(
+    controller: ArCoreHybridController,
+    currentlyRecording: Boolean,
+): String =
+    if (currentlyRecording) {
+        controller.stopRecording()
+            .fold(
+                onSuccess = { saved ->
+                    if (saved != null) "Saved dataset $saved" else "Recording stopped"
+                },
+                onFailure = { exc -> exc.message ?: "Unable to stop recording" },
+            )
+    } else {
+        controller.startRecording()
+            .fold(
+                onSuccess = { name -> "Recording $name" },
+                onFailure = { exc -> exc.message ?: "Unable to start recording" },
+            )
+    }
+
 private data class TrackingBadge(
     val label: String,
     val dotColor: Color,
@@ -369,21 +471,19 @@ private fun resolveTrackingBadge(
     sensorAvailable: Boolean,
     hybridSessionActive: Boolean,
     hybridSource: TrackingSource,
+    isRecording: Boolean,
+    isReplaying: Boolean,
 ): TrackingBadge =
-    when (mode) {
-        ArViewMode.SPHERE_3DOF ->
-            if (sensorAvailable) {
-                TrackingBadge("Gyro 3DoF", Color(0xFF56D8C2))
-            } else {
-                TrackingBadge("No Gyro Sensor", Color(0xFFFF7043))
-            }
-        ArViewMode.ARCORE_HYBRID ->
-            when {
-                hybridSessionActive && hybridSource == TrackingSource.ARCORE_TRACKING ->
-                    TrackingBadge("ARCore Tracking", Color(0xFF66BB6A))
-                else ->
-                    TrackingBadge("IMU Fallback", Color(0xFFFFB74D))
-            }
+    when {
+        mode == ArViewMode.SPHERE_3DOF && sensorAvailable -> TrackingBadge("Gyro 3DoF", Color(0xFF56D8C2))
+        mode == ArViewMode.SPHERE_3DOF -> TrackingBadge("No Gyro Sensor", Color(0xFFFF7043))
+        isRecording -> TrackingBadge("REC | ARCore", Color(0xFFEF5350))
+        isReplaying && hybridSource == TrackingSource.ARCORE_TRACKING ->
+            TrackingBadge("REPLAY | ARCore", Color(0xFF64B5F6))
+        isReplaying -> TrackingBadge("REPLAY | IMU Fallback", Color(0xFFFFB74D))
+        hybridSessionActive && hybridSource == TrackingSource.ARCORE_TRACKING ->
+            TrackingBadge("ARCore Tracking", Color(0xFF66BB6A))
+        else -> TrackingBadge("IMU Fallback", Color(0xFFFFB74D))
     }
 
 @Composable
@@ -468,11 +568,17 @@ private fun ControlDeckCard(
     selectedMode: ArViewMode,
     opacity: Float,
     isCustomTexture: Boolean,
+    isRecording: Boolean,
+    isReplaying: Boolean,
+    canRecord: Boolean,
     onModeSelected: (ArViewMode) -> Unit,
     onOpacityChanged: (Float) -> Unit,
     onLoadPngClick: () -> Unit,
     onResetSampleClick: () -> Unit,
     onResetYawClick: () -> Unit,
+    onToggleRecordingClick: () -> Unit,
+    onReplayMp4Click: () -> Unit,
+    onExitReplayClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     ComposeSurface(
@@ -572,6 +678,43 @@ private fun ControlDeckCard(
                     modifier = Modifier.weight(1f),
                 ) {
                     Text(text = "Reset Yaw", maxLines = 1)
+                }
+            }
+
+            if (selectedMode == ArViewMode.ARCORE_HYBRID) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = onToggleRecordingClick,
+                        enabled = canRecord || isRecording,
+                        modifier = Modifier.weight(1f),
+                        colors =
+                            ButtonDefaults.buttonColors(
+                                containerColor = if (isRecording) Color(0xFFD32F2F) else Color(0xFF1D313B),
+                                contentColor = Color.White,
+                            ),
+                    ) {
+                        Text(text = if (isRecording) "Stop Rec" else "Rec", maxLines = 1)
+                    }
+
+                    if (isReplaying) {
+                        OutlinedButton(
+                            onClick = onExitReplayClick,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(text = "Exit Replay", maxLines = 1)
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = onReplayMp4Click,
+                            enabled = !isRecording,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(text = "Replay MP4", maxLines = 1)
+                        }
+                    }
                 }
             }
         }
