@@ -1,3 +1,6 @@
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -5,6 +8,25 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.detekt)
 }
+
+val resolvedVersionName: String =
+    providers.gradleProperty("versionName").orElse("0.1.0-dev").get()
+
+val resolvedVersionCode: Int =
+    providers.gradleProperty("versionCode").map { it.toInt() }.orElse(1).get()
+
+val resolvedGitSha: String =
+    providers.exec {
+        commandLine("git", "rev-parse", "--short=7", "HEAD")
+        isIgnoreExitValue = true
+    }.standardOutput.asText.map { raw ->
+        raw.trim().ifEmpty { "unknown" }
+    }.orElse("unknown").get()
+
+val resolvedBuildTimeUtc: String =
+    providers.gradleProperty("buildTimeUtc")
+        .orElse(Instant.now().truncatedTo(ChronoUnit.SECONDS).toString())
+        .get()
 
 android {
     namespace = "com.dewijones.outdoorar"
@@ -14,8 +36,12 @@ android {
         applicationId = "com.dewijones.outdoorar"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-poc"
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
+
+        buildConfigField("String", "GIT_SHA", "\"$resolvedGitSha\"")
+        buildConfigField("String", "BUILD_TIME_UTC", "\"$resolvedBuildTimeUtc\"")
+        buildConfigField("String", "DEFAULT_CAPTURE_REPO", "\"dewijones92/outdoor-ar-captures\"")
     }
 
     buildTypes {
@@ -39,6 +65,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     lint {
