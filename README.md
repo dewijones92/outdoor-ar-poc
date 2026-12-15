@@ -1,3 +1,72 @@
 # outdoor-ar-poc
 
-Native Android proof-of-concept for jump-free outdoor AR on Google Pixel 7.
+Native Android (Kotlin + Jetpack Compose) proof-of-concept for smooth, jump-free outdoor AR on Google Pixel 7, built as the runtime foundation for a future heritage AR experience covering the Roman forts at Dinefwr Park, Llandeilo, Carmarthenshire.
+
+## Problem Statement
+
+Outdoor consumer AR on a phone without LiDAR faces two opposing failure modes:
+
+- **Pure 3DoF gyro-only tracking** (`TYPE_GAME_ROTATION_VECTOR` over CameraX) never jumps during standing pans, sky tilt, or low-light motion blur, but breaks as soon as the user walks because nearby objects slide with the viewer instead of showing real parallax.
+- **Naive ARCore 6DoF placement** (`InstantPlacement` + unguarded anchors) handles close walking parallax well, but suffers depth-guess slide on distant targets (>5 m), tracking pauses during fast dim-light pans or featureless sky tilt, and jarring single-frame relocalization snaps after walking away and returning.
+
+This PoC addresses both by implementing two complementary modes sharing the same sensor, math, and rendering primitives.
+
+## Modes and Capabilities
+
+### 1. Pure 3DoF Transparent Sphere Mode
+- Live CameraX camera feed (`PreviewView` in `COMPATIBLE` / `TextureView` mode) composited underneath a translucent OpenGL ES 3.0 inverted sphere (`EGL_ALPHA_SIZE=8`, `PixelFormat.TRANSLUCENT`).
+- Driven by magnetometer-free `Sensor.TYPE_GAME_ROTATION_VECTOR` (gravity-locked pitch/roll, immune to metal fences and poles, zero compass snaps).
+- Loads transparent 360-degree equirectangular RGBA PNG overlays (ships with a bundled test overlay and supports loading custom PNGs via Android's document picker).
+- Includes an opacity slider (0% to 100%) and one-finger horizontal drag yaw nudge for rapid outdoor horizon alignment.
+
+### 2. ARCore 6DoF Hybrid Mode
+- **Layer 1 (Local 6DoF World):** Plane/Depth placement for near surfaces within Pixel 7's reliable monocular depth zone (~0.5 m to 5 m, such as a garden fence) and two-ray triangulation for distant targets (~6 m to 15 m, such as a tree trunk) to avoid depth-guess parallax slide.
+- **Layer 2 (Camera-Centered 3DoF Sky Dome):** Translates with the camera and rotates with fused orientation for infinite-distance targets (such as a bird in featureless overcast sky) and 360-degree horizon overlays.
+- **Anti-Jump Pose Guard:** Deliberately disables `InstantPlacement` auto-refinement snaps, carries orientation seamlessly through `PAUSED` tracking states using `TYPE_GAME_ROTATION_VECTOR` deltas, and blends loop-closure pose updates smoothly via slerp or off-screen snapping.
+
+## Bridge to Dinefwr Park Roman Forts
+
+This PoC is not throwaway code. Open rural pastures over the Roman fort earthworks at Dinefwr Park will frequently return `VpsAvailability.UNAVAILABLE`, and seasonal foliage prevents reliable visual relocalization across open fields.
+
+The production Dinefwr Park architecture builds directly on this runtime via a **localize-then-lock** pattern:
+
+1. **Bootstrap once at a viewpoint:** Query ARCore Geospatial VPS / `TerrainAnchor` where available, or fall back to Pixel 7 dual-frequency GNSS (L1+L5) combined with two-landmark alignment or a physical trail signpost marker.
+2. **Lock and run:** Freeze the geospatial-to-local transform and hand rendering to this exact hybrid local 6DoF + 3DoF Sky Dome + IMU-guarded engine so visitors can walk around nearby fort earthworks with true parallax and zero GPS jitter.
+
+See [docs/architecture.md](docs/architecture.md) for full technical details and [docs/adr/](docs/adr/0001-hybrid-6dof-and-3dof-sky-dome.md) for architectural decisions.
+
+## Target Hardware and Requirements
+
+- **Primary test device:** Google Pixel 7 (Android 14+, ARCore Tier-1 certified, 50 MP binned main camera ~82 deg diagonal FOV, monocular Depth-from-Motion ~0.5 m to 5 m effective range, no LiDAR/ToF).
+- **Build toolchain:** JDK 21 (Temurin recommended), Android SDK with platform and build tools matching `gradle/libs.versions.toml`, Gradle Wrapper (`./gradlew`).
+
+## Build and Verification Quickstart
+
+Once the Android Gradle project is present on your branch:
+
+```bash
+export ANDROID_HOME=/path/to/android-sdk
+
+# Run formatting, static analysis, unit tests, Android Lint, and build debug APK
+./gradlew ktlintCheck detekt testDebugUnitTest lintDebug assembleDebug
+
+# Install debug build onto a connected Pixel 7
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+## Development Workflow
+
+All changes land via Pull Requests targeting `main`. Direct pushes, force pushes, and branch deletion on `main` are blocked by repository rulesets, and `pr-quality` + `android-ci` checks must pass before merge.
+
+- [CONTRIBUTING.md](CONTRIBUTING.md) -- Branching, Conventional Commits, PR bar, local commands, and ADR workflow.
+- [AGENTS.md](AGENTS.md) -- Repository rules and domain invariants for AI coding agents.
+- [docs/architecture.md](docs/architecture.md) -- Pixel 7 sensor constraints, dual-layer pipeline, anti-jump rules, and Dinefwr Park roadmap.
+- [docs/adr/0001-hybrid-6dof-and-3dof-sky-dome.md](docs/adr/0001-hybrid-6dof-and-3dof-sky-dome.md) -- Hybrid 6DoF + 3DoF Sky Dome architecture decision.
+- [docs/adr/0002-native-kotlin-arcore-and-camerax.md](docs/adr/0002-native-kotlin-arcore-and-camerax.md) -- Native Kotlin, Jetpack Compose, ARCore, CameraX, and OpenGL ES choice.
+- [docs/adr/0003-pr-only-quality-gates.md](docs/adr/0003-pr-only-quality-gates.md) -- PR-only workflow and automated quality gates.
+- [SECURITY.md](SECURITY.md) -- Privacy stance (on-device processing) and vulnerability reporting.
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -- Community participation standards.
+
+## License
+
+MIT License. See [LICENSE](LICENSE).
