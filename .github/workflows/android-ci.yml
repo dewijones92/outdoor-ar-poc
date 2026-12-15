@@ -67,6 +67,7 @@ jobs:
       - name: Fetch verified dataset and render 63.5s CI AR visual preview
         if: steps.check_gradle.outputs.has_gradle == 'true' && success()
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           python3 -m pip install --quiet numpy pillow matplotlib
           python3 tools/fetch_datasets.py
           python3 tools/render_ci_ar_preview.py --save-sample-frames
