@@ -1,11 +1,16 @@
 package com.dewijones.outdoorar.ar.state
 
 import com.dewijones.outdoorar.ar.capture.TelemetrySummary
+import com.dewijones.outdoorar.ar.geo.ScenePlacement
+import com.dewijones.outdoorar.ar.geo.SurveyRequest
+import com.dewijones.outdoorar.ar.geo.TrackingWorld
+import com.dewijones.outdoorar.ar.math.Degrees
 import com.dewijones.outdoorar.ar.math.Opacity
 import com.dewijones.outdoorar.ar.scene.ArScene
 import com.dewijones.outdoorar.ar.scene.AssetId
 import com.dewijones.outdoorar.ar.scene.PlacedObject
 import com.dewijones.outdoorar.ar.scene.PlacedObjectId
+import com.dewijones.outdoorar.ar.scene.SceneTransform
 import com.dewijones.outdoorar.ar.scene.mesh.SceneRenderSnapshot
 
 sealed interface ArCoreHardwarePhase {
@@ -91,23 +96,44 @@ sealed interface SceneTool {
     data object AlignOrigin : SceneTool
 }
 
+enum class SceneMoveDirection {
+    LEFT,
+    RIGHT,
+    NEARER,
+    FURTHER,
+}
+
 data class SceneEditorState(
     val activeScene: ArScene? = null,
     val savedScenes: List<ArScene> = emptyList(),
     val selectedObjectId: PlacedObjectId? = null,
     val activeTool: SceneTool = SceneTool.Inspect,
+    val placement: ScenePlacement = ScenePlacement.NotAnchored(),
+    val survey: SurveyRequest? = null,
+    val surveysStarted: Int = 0,
 ) {
     val selectedObject: PlacedObject?
         get() = activeScene?.objects?.firstOrNull { it.id == selectedObjectId }
 
-    fun toRenderSnapshot(): SceneRenderSnapshot {
-        val scene = activeScene ?: return SceneRenderSnapshot()
-        return SceneRenderSnapshot(
-            objects = scene.objects,
+    val visibleObjects: List<PlacedObject>
+        get() =
+            when (placement) {
+                is ScenePlacement.Locating -> emptyList()
+                is ScenePlacement.NotAnchored,
+                is ScenePlacement.Placed,
+                is ScenePlacement.ShownHere,
+                -> activeScene?.objects.orEmpty()
+            }
+
+    val sceneToWorld: SceneTransform
+        get() = placement.transform.turnedBy(activeScene?.calibrationHeading ?: Degrees.ZERO)
+
+    fun toRenderSnapshot(): SceneRenderSnapshot =
+        SceneRenderSnapshot(
+            objects = visibleObjects,
             selectedObjectId = selectedObjectId,
-            calibrationHeading = scene.calibrationHeading,
+            transform = sceneToWorld,
         )
-    }
 }
 
 enum class ControlDeckMode {
@@ -153,6 +179,18 @@ data class ArEngineState(
                     }
             }
         }
+
+    val trackingWorld: TrackingWorld
+        get() =
+            if (isReplaying) {
+                TrackingWorld.REPLAY
+            } else {
+                when (cameraOwner) {
+                    CameraOwner.NONE -> TrackingWorld.NONE
+                    CameraOwner.CAMERAX -> TrackingWorld.GYRO
+                    CameraOwner.ARCORE -> TrackingWorld.ARCORE
+                }
+            }
 
     val isHybridSelected: Boolean
         get() = sessionMode !is ArSessionMode.Pure3DoF

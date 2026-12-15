@@ -110,4 +110,58 @@ class SceneRepositoryCodecTest {
         assertFalse(repo.delete(created.id))
         assertEquals(1, repo.listAll().size)
     }
+
+    @Test
+    fun savedSpotSurvivesTheJsonRoundTrip() {
+        val scene =
+            ArScene(
+                id = SceneId("scene_1"),
+                name = "Garden",
+                origin =
+                    GeoOrigin(
+                        latitude = Latitude.clamped(52.1234567),
+                        longitude = Longitude.clamped(-3.7654321),
+                        accuracyMeters = PositiveMeters.require(4.2f),
+                    ),
+                sceneNorth = Degrees(-123.456f),
+                calibrationHeading = Degrees(15f),
+            )
+
+        assertEquals(scene, SceneJsonCodec.parseJson(SceneJsonCodec.toJson(scene)))
+    }
+
+    @Test
+    fun fileFromBeforeSpotsWereSavedLoadsAsNotAnchored() {
+        val old =
+            """
+            {
+              "id": "scene_old",
+              "name": "Old Garden",
+              "latitude": 51.8819000,
+              "longitude": -4.0108000,
+              "calibrationHeadingDeg": 12.000,
+              "createdAtEpochMs": 1000,
+              "updatedAtEpochMs": 2000,
+              "objects": []
+            }
+            """.trimIndent()
+
+        val loaded = SceneJsonCodec.parseJson(old)
+
+        assertNull(loaded.sceneNorth)
+        assertNull(loaded.anchor)
+        assertEquals(12f, loaded.calibrationHeading.value, 1e-3f)
+        assertEquals(51.8819, requireNotNull(loaded.origin).latitude.value, 1e-7)
+    }
+
+    @Test
+    fun sceneWithoutAPositionIsSavedWithoutCoordinates() {
+        val created = SceneRepository(tempFolder.newFolder("no_spot")).create(name = "Garden", nowEpochMs = 1_000L)
+        val json = SceneJsonCodec.toJson(created)
+
+        assertFalse(json.contains("latitude"))
+        assertFalse(json.contains("sceneNorthDeg"))
+        assertNull(SceneJsonCodec.parseJson(json).origin)
+        assertNull(SceneJsonCodec.parseJson(json).anchor)
+    }
 }

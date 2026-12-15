@@ -1,7 +1,6 @@
 package com.dewijones.outdoorar.ar.scene.mesh
 
 import com.dewijones.outdoorar.ar.math.CameraRay
-import com.dewijones.outdoorar.ar.math.Degrees
 import com.dewijones.outdoorar.ar.math.Meters
 import com.dewijones.outdoorar.ar.math.PositiveMeters
 import com.dewijones.outdoorar.ar.math.UnitVec3
@@ -11,9 +10,8 @@ import com.dewijones.outdoorar.ar.scene.AnchorKind
 import com.dewijones.outdoorar.ar.scene.PlacedObject
 import com.dewijones.outdoorar.ar.scene.PlacedObjectId
 import com.dewijones.outdoorar.ar.scene.SceneOffsetMeters
+import com.dewijones.outdoorar.ar.scene.SceneTransform
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlin.math.sqrt
 
 object SceneRayPicker {
@@ -28,7 +26,7 @@ object SceneRayPicker {
     fun pickObject(
         rays: ViewportRays,
         objects: List<PlacedObject>,
-        calibrationHeading: Degrees = Degrees.ZERO,
+        transform: SceneTransform = SceneTransform(),
         meshProvider: AssetMeshProvider = ProceduralMeshCatalog,
         hitPaddingMeters: Float = 0.25f,
     ): PlacedObjectId? {
@@ -42,13 +40,8 @@ object SceneRayPicker {
                     AnchorKind.SKY_DOME_3DOF -> rays.sky
                 }
             val mesh = meshProvider.meshFor(obj.assetId)
-            val localCenter =
-                Vec3(
-                    x = obj.position.x,
-                    y = obj.position.y + mesh.boundingCenterY * obj.scale.value,
-                    z = obj.position.z,
-                )
-            val worldCenter = rotateAroundY(localCenter, calibrationHeading)
+            val localCenter = obj.position.translated(dy = mesh.boundingCenterY * obj.scale.value)
+            val worldCenter = transform.toWorld(localCenter, obj.anchorKind)
             val radius = (mesh.boundingRadius * obj.scale.value + hitPaddingMeters).coerceAtLeast(0.35f)
             val hitT = raySphereIntersect(ray, worldCenter, radius)
             if (hitT != null && hitT < bestT) {
@@ -62,33 +55,20 @@ object SceneRayPicker {
     fun computePlacementPosition(
         rays: ViewportRays,
         anchorKind: AnchorKind,
-        calibrationHeading: Degrees = Degrees.ZERO,
+        transform: SceneTransform = SceneTransform(),
     ): SceneOffsetMeters {
         val worldTarget =
             when (anchorKind) {
                 AnchorKind.GROUND_6DOF -> groundTarget(rays.world)
                 AnchorKind.SKY_DOME_3DOF -> rays.sky.direction * SKY_DISTANCE.value
             }
-        return worldToSceneLocal(worldTarget, calibrationHeading)
+        return transform.toLocal(worldTarget, anchorKind)
     }
 
     fun horizontalDistance(
         from: Vec3,
         to: Vec3,
     ): Meters = Meters(Vec3(to.x - from.x, 0f, to.z - from.z).length())
-
-    fun worldToSceneLocal(
-        worldPoint: Vec3,
-        calibrationHeading: Degrees,
-    ): SceneOffsetMeters {
-        val local = rotateAroundY(worldPoint, -calibrationHeading)
-        return SceneOffsetMeters(local.x, local.y, local.z)
-    }
-
-    fun sceneLocalToWorld(
-        position: SceneOffsetMeters,
-        calibrationHeading: Degrees,
-    ): Vec3 = rotateAroundY(position.toVec3(), calibrationHeading)
 
     private fun intersectHorizontalPlane(
         ray: CameraRay,
@@ -116,20 +96,6 @@ object SceneRayPicker {
             x = origin.x + bearing.x * distance.value,
             y = groundHeight.value,
             z = origin.z + bearing.z * distance.value,
-        )
-    }
-
-    private fun rotateAroundY(
-        v: Vec3,
-        heading: Degrees,
-    ): Vec3 {
-        val rad = (-heading).toRadians().value
-        val c = cos(rad)
-        val s = sin(rad)
-        return Vec3(
-            x = v.x * c + v.z * s,
-            y = v.y,
-            z = -v.x * s + v.z * c,
         )
     }
 

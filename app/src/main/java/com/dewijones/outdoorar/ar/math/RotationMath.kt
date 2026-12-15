@@ -86,6 +86,14 @@ object RotationMath {
         )
     }
 
+    fun headingBetween(
+        reference: DisplayAlignedRotation,
+        tracked: DisplayAlignedRotation,
+    ): Degrees {
+        val trackedToReference = reference.quaternion * tracked.quaternion.conjugate()
+        return Radians(-2f * atan2(trackedToReference.y, trackedToReference.w)).toDegrees().normalizedSigned()
+    }
+
     fun extractYawPitch(orientation: DisplayAlignedRotation): YawPitch {
         val forward = orientation.quaternion.rotate(UnitVec3.FORWARD_NEG_Z)
         val yawRad = Radians(atan2(forward.x, -forward.z))

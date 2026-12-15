@@ -6,6 +6,7 @@
 
 - **Camera frames** (CameraX and ARCore) are used solely for live preview and local visual-inertial tracking. Frames are never uploaded to external servers.
 - **IMU sensor streams** (`TYPE_GAME_ROTATION_VECTOR`) remain in memory for real-time orientation tracking and are not transmitted or logged remotely.
+- **Location and compass** are read for up to 15 seconds when you create, open, locate or save the spot of a scene, and again if tracking restarts while that scene is open. The coordinates are stored only in that scene's file in the app's private storage. They are never written to logs, telemetry or capture bundles. Android's own backup can include the app's files if you have it turned on.
 - **User-selected 360-degree PNG assets** loaded through the Android document picker are read locally as OpenGL textures and never leave the device.
 - **No analytics or telemetry SDKs** are bundled in this proof-of-concept.
 

@@ -14,17 +14,9 @@ object SceneJsonCodec {
             append("{\n")
             append("  \"id\": \"").append(escapeJson(scene.id.value)).append("\",\n")
             append("  \"name\": \"").append(escapeJson(scene.name)).append("\",\n")
-            append(
-                "  \"latitude\": ",
-            ).append(String.format(Locale.US, "%.7f", scene.origin.latitude.value)).append(",\n")
-            append(
-                "  \"longitude\": ",
-            ).append(String.format(Locale.US, "%.7f", scene.origin.longitude.value)).append(",\n")
-            scene.origin.altitudeMeters?.let { alt ->
-                append("  \"altitudeMeters\": ").append(String.format(Locale.US, "%.2f", alt.value)).append(",\n")
-            }
-            scene.origin.accuracyMeters?.let { acc ->
-                append("  \"accuracyMeters\": ").append(String.format(Locale.US, "%.2f", acc.value)).append(",\n")
+            scene.origin?.let { appendOrigin(it) }
+            scene.sceneNorth?.let { north ->
+                append("  \"sceneNorthDeg\": ").append(String.format(Locale.US, "%.3f", north.value)).append(",\n")
             }
             append("  \"calibrationHeadingDeg\": ")
                 .append(String.format(Locale.US, "%.3f", scene.calibrationHeading.value)).append(",\n")
@@ -53,10 +45,7 @@ object SceneJsonCodec {
         val header = jsonText.substringBefore("\"objects\"")
         val id = extractString(header, "id") ?: error("Missing scene id")
         val name = extractString(header, "name") ?: "Untitled Scene"
-        val lat = extractDouble(header, "latitude") ?: 0.0
-        val lon = extractDouble(header, "longitude") ?: 0.0
-        val alt = extractDouble(header, "altitudeMeters")?.let { Meters(it.toFloat()) }
-        val acc = extractDouble(header, "accuracyMeters")?.let { PositiveMeters.ofOrNull(it.toFloat()) }
+        val sceneNorth = extractDouble(header, "sceneNorthDeg")?.let { Degrees(it.toFloat()) }
         val heading = Degrees((extractDouble(header, "calibrationHeadingDeg") ?: 0.0).toFloat())
         val createdAt = extractLong(header, "createdAtEpochMs") ?: 0L
         val updatedAt = extractLong(header, "updatedAtEpochMs") ?: 0L
@@ -87,11 +76,34 @@ object SceneJsonCodec {
         return ArScene(
             id = SceneId(id),
             name = name,
-            origin = GeoOrigin(Latitude.clamped(lat), Longitude.clamped(lon), alt, acc),
+            origin = parseOrigin(header),
+            sceneNorth = sceneNorth,
             calibrationHeading = heading,
             createdAtEpochMs = createdAt,
             updatedAtEpochMs = updatedAt,
             objects = objects,
+        )
+    }
+
+    private fun StringBuilder.appendOrigin(origin: GeoOrigin) {
+        append("  \"latitude\": ").append(String.format(Locale.US, "%.7f", origin.latitude.value)).append(",\n")
+        append("  \"longitude\": ").append(String.format(Locale.US, "%.7f", origin.longitude.value)).append(",\n")
+        origin.altitudeMeters?.let { alt ->
+            append("  \"altitudeMeters\": ").append(String.format(Locale.US, "%.2f", alt.value)).append(",\n")
+        }
+        origin.accuracyMeters?.let { acc ->
+            append("  \"accuracyMeters\": ").append(String.format(Locale.US, "%.2f", acc.value)).append(",\n")
+        }
+    }
+
+    private fun parseOrigin(header: String): GeoOrigin? {
+        val latitude = extractDouble(header, "latitude")?.let { Latitude.ofOrNull(it) } ?: return null
+        val longitude = extractDouble(header, "longitude")?.let { Longitude.ofOrNull(it) } ?: return null
+        return GeoOrigin(
+            latitude = latitude,
+            longitude = longitude,
+            altitudeMeters = extractDouble(header, "altitudeMeters")?.let { Meters(it.toFloat()) },
+            accuracyMeters = extractDouble(header, "accuracyMeters")?.let { PositiveMeters.ofOrNull(it.toFloat()) },
         )
     }
 
@@ -134,7 +146,7 @@ class SceneRepository(
 ) {
     fun create(
         name: String,
-        origin: GeoOrigin,
+        origin: GeoOrigin? = null,
         nowEpochMs: Long = System.currentTimeMillis(),
     ): ArScene {
         val scene =

@@ -5,7 +5,6 @@ import com.dewijones.outdoorar.ar.math.Degrees
 import com.dewijones.outdoorar.ar.math.Opacity
 import com.dewijones.outdoorar.ar.scene.ArScene
 import com.dewijones.outdoorar.ar.scene.AssetId
-import com.dewijones.outdoorar.ar.scene.GeoOrigin
 import com.dewijones.outdoorar.ar.scene.PlacedObject
 import com.dewijones.outdoorar.ar.scene.PlacedObjectId
 import com.dewijones.outdoorar.ar.scene.PositiveScale
@@ -209,7 +208,7 @@ class ArEngineReducerTest {
 
     @Test
     fun controlDeckCompactsForSceneWorkAndStaysUnderUserControl() {
-        val scene = ArScene(id = SceneId("scene_1"), name = "Garden Test", origin = GeoOrigin.DINEFWR_DEFAULT)
+        val scene = ArScene(id = SceneId("scene_1"), name = "Garden Test")
         var state = ArEngineState()
         assertEquals(ControlDeckMode.EXPANDED, state.controlDeck)
 
@@ -241,7 +240,6 @@ class ArEngineReducerTest {
             ArScene(
                 id = SceneId("scene_1"),
                 name = "Garden Test",
-                origin = GeoOrigin.DINEFWR_DEFAULT,
             )
         var state = ArEngineReducer.reduce(ArEngineState(), ArEngineAction.OpenScene(scene))
         assertEquals(scene.id, state.sceneEditor.activeScene?.id)

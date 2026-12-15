@@ -11,6 +11,7 @@ import com.dewijones.outdoorar.ar.scene.AnchorKind
 import com.dewijones.outdoorar.ar.scene.PlacedObject
 import com.dewijones.outdoorar.ar.scene.PlacedObjectId
 import com.dewijones.outdoorar.ar.scene.SceneOffsetMeters
+import com.dewijones.outdoorar.ar.scene.SceneTransform
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.tan
@@ -38,24 +39,24 @@ object SceneObjectDragger {
     fun grab(
         rays: ViewportRays,
         objects: List<PlacedObject>,
-        calibrationHeading: Degrees,
+        transform: SceneTransform,
     ): SceneObjectDrag? {
-        val pickedId = SceneRayPicker.pickObject(rays, objects, calibrationHeading) ?: return null
+        val pickedId = SceneRayPicker.pickObject(rays, objects, transform) ?: return null
         val picked = objects.first { it.id == pickedId }
-        return step(SceneObjectDrag(pickedId), picked, rays, calibrationHeading).drag
+        return step(SceneObjectDrag(pickedId), picked, rays, transform).drag
     }
 
     fun step(
         drag: SceneObjectDrag,
         placedObject: PlacedObject,
         rays: ViewportRays,
-        calibrationHeading: Degrees,
+        transform: SceneTransform,
     ): SceneDragStep =
         when (placedObject.anchorKind) {
-            AnchorKind.GROUND_6DOF -> stepGround(drag, placedObject, rays, calibrationHeading)
+            AnchorKind.GROUND_6DOF -> stepGround(drag, placedObject, rays, transform)
             AnchorKind.SKY_DOME_3DOF -> {
                 val target = rays.sky.direction * placedObject.position.toVec3().length()
-                SceneDragStep(drag, SceneRayPicker.worldToSceneLocal(target, calibrationHeading))
+                SceneDragStep(drag, transform.toLocal(target, placedObject.anchorKind))
             }
         }
 
@@ -63,14 +64,14 @@ object SceneObjectDragger {
         drag: SceneObjectDrag,
         placedObject: PlacedObject,
         rays: ViewportRays,
-        calibrationHeading: Degrees,
+        transform: SceneTransform,
     ): SceneDragStep {
         val ignored = SceneDragStep(drag, position = null)
         val touch = SkyDomeMath.unitSphereToAzimuthElevation(rays.world.direction)
         if (touch.elevation.abs() > MAX_TOUCH_PITCH) return ignored
 
         val camera = rays.world.origin
-        val base = SceneRayPicker.sceneLocalToWorld(placedObject.position, calibrationHeading)
+        val base = transform.toWorld(placedObject.position, placedObject.anchorKind)
         val grip = drag.groundGrip ?: gripAt(touch, camera, base) ?: return ignored
 
         val cameraHeight = Meters(camera.y - base.y)
@@ -89,9 +90,7 @@ object SceneObjectDragger {
             )
         return SceneDragStep(
             drag = drag.copy(groundGrip = grip),
-            position =
-                SceneRayPicker.worldToSceneLocal(target, calibrationHeading)
-                    .copy(y = placedObject.position.y),
+            position = transform.toLocal(target, placedObject.anchorKind).copy(y = placedObject.position.y),
         )
     }
 

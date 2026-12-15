@@ -5,45 +5,69 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
+import android.os.Looper
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import com.dewijones.outdoorar.ar.math.Meters
 import com.dewijones.outdoorar.ar.math.PositiveMeters
 
 class DeviceLocationProvider(
     private val context: Context,
 ) {
-    fun hasLocationPermission(): Boolean {
-        val fine =
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
-                PackageManager.PERMISSION_GRANTED
-        val coarse =
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
-                PackageManager.PERMISSION_GRANTED
-        return fine || coarse
-    }
+    private val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+
+    val isLocationTurnedOn: Boolean
+        get() = manager != null && LocationManagerCompat.isLocationEnabled(manager)
+
+    fun hasLocationPermission(): Boolean =
+        hasPreciseLocationPermission() || isGranted(Manifest.permission.ACCESS_COARSE_LOCATION)
+
+    fun hasPreciseLocationPermission(): Boolean = isGranted(Manifest.permission.ACCESS_FINE_LOCATION)
 
     @SuppressLint("MissingPermission")
     fun lastKnownGeoOrigin(): GeoOrigin? {
-        if (!hasLocationPermission()) return null
-        val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
-        val providers =
-            listOf(
-                LocationManager.GPS_PROVIDER,
-                LocationManager.NETWORK_PROVIDER,
-                LocationManager.PASSIVE_PROVIDER,
-            )
-        val bestLocation =
-            providers
-                .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
-                .minWithOrNull(compareBy<Location> { it.accuracy }.thenByDescending { it.time })
-                ?: return null
+        if (!hasLocationPermission() || manager == null) return null
+        return manager.allProviders
+            .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
+            .maxByOrNull { it.elapsedRealtimeNanos }
+            ?.toGeoOrigin()
+    }
 
-        return GeoOrigin(
-            latitude = Latitude.clamped(bestLocation.latitude),
-            longitude = Longitude.clamped(bestLocation.longitude),
-            altitudeMeters = if (bestLocation.hasAltitude()) Meters(bestLocation.altitude.toFloat()) else null,
-            accuracyMeters = if (bestLocation.hasAccuracy()) PositiveMeters.ofOrNull(bestLocation.accuracy) else null,
-        )
+    @SuppressLint("MissingPermission")
+    fun startUpdates(listener: LocationListener) {
+        if (!hasPreciseLocationPermission() || manager == null) return
+        manager.getProviders(true)
+            .filterNot { it == LocationManager.PASSIVE_PROVIDER }
+            .forEach { provider ->
+                manager.requestLocationUpdates(
+                    provider,
+                    UPDATE_INTERVAL_MILLIS,
+                    0f,
+                    listener,
+                    Looper.getMainLooper(),
+                )
+            }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun stopUpdates(listener: LocationListener) {
+        manager?.removeUpdates(listener)
+    }
+
+    private fun isGranted(permission: String): Boolean =
+        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+    private companion object {
+        const val UPDATE_INTERVAL_MILLIS = 500L
     }
 }
+
+fun Location.toGeoOrigin(): GeoOrigin =
+    GeoOrigin(
+        latitude = Latitude.clamped(latitude),
+        longitude = Longitude.clamped(longitude),
+        altitudeMeters = if (hasAltitude()) Meters(altitude.toFloat()) else null,
+        accuracyMeters = if (hasAccuracy()) PositiveMeters.ofOrNull(accuracy) else null,
+    )

@@ -36,15 +36,15 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.dewijones.outdoorar.ar.geo.ScenePlacement
 import com.dewijones.outdoorar.ar.math.Degrees
+import com.dewijones.outdoorar.ar.math.ViewportCamera
 import com.dewijones.outdoorar.ar.math.ViewportRays
 import com.dewijones.outdoorar.ar.scene.AnchorKind
 import com.dewijones.outdoorar.ar.scene.ArScene
 import com.dewijones.outdoorar.ar.scene.AssetCategory
 import com.dewijones.outdoorar.ar.scene.AssetId
 import com.dewijones.outdoorar.ar.scene.GeoOrigin
-import com.dewijones.outdoorar.ar.scene.Latitude
-import com.dewijones.outdoorar.ar.scene.Longitude
 import com.dewijones.outdoorar.ar.scene.PlacedObject
 import com.dewijones.outdoorar.ar.scene.PlacedObjectId
 import com.dewijones.outdoorar.ar.scene.PositiveScale
@@ -54,6 +54,8 @@ import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectDragger
 import com.dewijones.outdoorar.ar.scene.mesh.SceneRayPicker
 import com.dewijones.outdoorar.ar.state.ArEngineAction
 import com.dewijones.outdoorar.ar.state.SceneEditorState
+import com.dewijones.outdoorar.ar.state.SceneMoveDirection
+import com.dewijones.outdoorar.ar.state.ScenePlacementText
 import com.dewijones.outdoorar.ar.state.SceneTool
 import java.util.Locale
 import java.util.UUID
@@ -91,19 +93,26 @@ object SceneViewportInteractions {
     fun grabObject(
         editor: SceneEditorState,
         rays: ViewportRays,
-    ): SceneObjectDrag? {
-        val activeScene = editor.activeScene ?: return null
-        return when (editor.activeTool) {
+    ): SceneObjectDrag? =
+        when (editor.activeTool) {
             is SceneTool.Inspect ->
                 SceneObjectDragger.grab(
                     rays = rays,
-                    objects = activeScene.objects,
-                    calibrationHeading = activeScene.calibrationHeading,
+                    objects = editor.visibleObjects,
+                    transform = editor.sceneToWorld,
                 )
             is SceneTool.Place,
             is SceneTool.AlignOrigin,
             -> null
         }
+
+    fun moveScene(
+        direction: SceneMoveDirection,
+        camera: ViewportCamera?,
+        dispatch: (ArEngineAction) -> Unit,
+    ) {
+        if (camera == null) return
+        dispatch(ArEngineAction.MoveScene(direction = direction, cameraFacing = camera.groundFacing()))
     }
 
     fun handleObjectDrag(
@@ -112,9 +121,8 @@ object SceneViewportInteractions {
         rays: ViewportRays,
         dispatch: (ArEngineAction) -> Unit,
     ): SceneObjectDrag {
-        val activeScene = editor.activeScene ?: return drag
-        val current = activeScene.objects.firstOrNull { it.id == drag.objectId } ?: return drag
-        val step = SceneObjectDragger.step(drag, current, rays, activeScene.calibrationHeading)
+        val current = editor.visibleObjects.firstOrNull { it.id == drag.objectId } ?: return drag
+        val step = SceneObjectDragger.step(drag, current, rays, editor.sceneToWorld)
         step.position?.let { moved ->
             dispatch(ArEngineAction.UpdatePlacedObject(current.copy(position = moved)))
         }
@@ -126,14 +134,14 @@ object SceneViewportInteractions {
         rays: ViewportRays,
         dispatch: (ArEngineAction) -> Unit,
     ) {
-        val activeScene = editor.activeScene ?: return
+        if (editor.activeScene == null || editor.placement is ScenePlacement.Locating) return
         when (val tool = editor.activeTool) {
             is SceneTool.Place -> {
                 val placementPos =
                     SceneRayPicker.computePlacementPosition(
                         rays = rays,
                         anchorKind = tool.assetId.defaultAnchorKind,
-                        calibrationHeading = activeScene.calibrationHeading,
+                        transform = editor.sceneToWorld,
                     )
                 val placed =
                     PlacedObject(
@@ -148,8 +156,8 @@ object SceneViewportInteractions {
                 val hitId =
                     SceneRayPicker.pickObject(
                         rays = rays,
-                        objects = activeScene.objects,
-                        calibrationHeading = activeScene.calibrationHeading,
+                        objects = editor.visibleObjects,
+                        transform = editor.sceneToWorld,
                     )
                 dispatch(ArEngineAction.SelectObject(hitId))
             }
@@ -163,8 +171,7 @@ fun ScenesManagerDialog(
     scenes: List<ArScene>,
     activeScene: ArScene?,
     currentGeoOrigin: GeoOrigin?,
-    onRequestGps: () -> Unit,
-    onCreateScene: (name: String, origin: GeoOrigin) -> Unit,
+    onCreateScene: (name: String) -> Unit,
     onOpenScene: (ArScene) -> Unit,
     onRenameScene: (ArScene, String) -> Unit,
     onDuplicateScene: (ArScene) -> Unit,
@@ -173,30 +180,12 @@ fun ScenesManagerDialog(
     onDismiss: () -> Unit,
 ) {
     var nameInput by remember { mutableStateOf("Garden Test") }
-    var latInput by remember(currentGeoOrigin) {
-        mutableStateOf(
-            String.format(
-                Locale.US,
-                "%.6f",
-                (currentGeoOrigin ?: GeoOrigin.DINEFWR_DEFAULT).latitude.value,
-            ),
-        )
-    }
-    var lonInput by remember(currentGeoOrigin) {
-        mutableStateOf(
-            String.format(
-                Locale.US,
-                "%.6f",
-                (currentGeoOrigin ?: GeoOrigin.DINEFWR_DEFAULT).longitude.value,
-            ),
-        )
-    }
     var renamingScene by remember { mutableStateOf<ArScene?>(null) }
     var renameText by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(text = "AR Scenes (Lat / Long)") },
+        title = { Text(text = "AR Scenes") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -206,46 +195,16 @@ fun ScenesManagerDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(
+                Button(
+                    onClick = { onCreateScene(nameInput.trim().ifEmpty { "Garden Scene" }) },
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    OutlinedTextField(
-                        value = latInput,
-                        onValueChange = { latInput = it },
-                        label = { Text("Lat") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedTextField(
-                        value = lonInput,
-                        onValueChange = { lonInput = it },
-                        label = { Text("Lon") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Text(text = "Create here", maxLines = 1)
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = onRequestGps,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(text = "Use GPS", maxLines = 1)
-                    }
-                    Button(
-                        onClick = {
-                            val lat = Latitude.clamped(latInput.toDoubleOrNull() ?: 51.8819)
-                            val lon = Longitude.clamped(lonInput.toDoubleOrNull() ?: -4.0108)
-                            onCreateScene(nameInput.trim().ifEmpty { "Garden Scene" }, GeoOrigin(lat, lon))
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(text = "Create", maxLines = 1)
-                    }
-                }
+                Text(
+                    text = "Saves this spot with GPS and the compass, so the scene reopens here.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
 
                 HorizontalDivider()
 
@@ -328,15 +287,13 @@ private fun SceneListRow(
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val distanceLabel =
-        currentGeoOrigin?.let { userGeo ->
-            val meters = userGeo.distanceTo(scene.origin).value
-            if (meters >= 1000f) {
-                String.format(Locale.US, "%.1f km", meters / 1000f)
-            } else {
-                String.format(Locale.US, "%.0f m", meters)
-            }
-        } ?: String.format(Locale.US, "%.4f, %.4f", scene.origin.latitude.value, scene.origin.longitude.value)
+    val anchor = scene.anchor
+    val spotLabel =
+        when {
+            anchor == null -> "no spot"
+            currentGeoOrigin == null -> "spot saved"
+            else -> ScenePlacementText.distance(currentGeoOrigin.distanceTo(anchor.origin))
+        }
 
     Surface(
         color = if (isActive) Color(0xFF1A3A46) else Color(0xFF12232C),
@@ -358,7 +315,7 @@ private fun SceneListRow(
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = "${scene.objects.size} obj | $distanceLabel",
+                    text = "${scene.objects.size} obj | $spotLabel",
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                     color = Color(0xFF90B8C4),
                 )
@@ -586,7 +543,7 @@ fun SceneEditorModalHost(
     dialogState: SceneDialogState,
     editorState: SceneEditorState,
     sceneRepository: SceneRepository,
-    onRequestGps: () -> Unit,
+    withPreciseLocation: (() -> Unit) -> Unit,
     onDismissScenes: () -> Unit,
     onDismissAssetPicker: () -> Unit,
     dispatch: (ArEngineAction) -> Unit,
@@ -596,15 +553,19 @@ fun SceneEditorModalHost(
             scenes = editorState.savedScenes,
             activeScene = editorState.activeScene,
             currentGeoOrigin = dialogState.currentGeoOrigin,
-            onRequestGps = onRequestGps,
-            onCreateScene = { name, origin ->
-                val created = sceneRepository.create(name = name, origin = origin)
-                dispatch(ArEngineAction.OpenScene(created))
+            onCreateScene = { name ->
                 onDismissScenes()
+                withPreciseLocation {
+                    dispatch(ArEngineAction.SceneCreated(sceneRepository.create(name = name)))
+                }
             },
             onOpenScene = { scene ->
-                dispatch(ArEngineAction.OpenScene(scene))
                 onDismissScenes()
+                if (scene.anchor == null) {
+                    dispatch(ArEngineAction.OpenScene(scene))
+                } else {
+                    withPreciseLocation { dispatch(ArEngineAction.OpenScene(scene)) }
+                }
             },
             onRenameScene = { scene, newName ->
                 sceneRepository.rename(scene.id, newName)

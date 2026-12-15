@@ -2,6 +2,7 @@ package com.dewijones.outdoorar.ar.scene
 
 import com.dewijones.outdoorar.ar.math.CameraRay
 import com.dewijones.outdoorar.ar.math.Degrees
+import com.dewijones.outdoorar.ar.math.Meters
 import com.dewijones.outdoorar.ar.math.SkyDomeMath
 import com.dewijones.outdoorar.ar.math.TestViewport
 import com.dewijones.outdoorar.ar.math.Vec3
@@ -10,7 +11,6 @@ import com.dewijones.outdoorar.ar.math.ViewportRays
 import com.dewijones.outdoorar.ar.scene.mesh.SceneDragStep
 import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectDrag
 import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectDragger
-import com.dewijones.outdoorar.ar.scene.mesh.SceneRayPicker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -18,7 +18,13 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 class SceneObjectDraggerTest {
-    private val heading = Degrees(35f)
+    private val transform =
+        SceneTransform(
+            heading = Degrees(35f),
+            shiftX = Meters(-6f),
+            shiftZ = Meters(9f),
+            skyTurn = Degrees(-20f),
+        )
     private val camera = Vec3(1f, 1.5f, 2f)
     private val viewport =
         TestViewport(
@@ -139,7 +145,7 @@ class SceneObjectDraggerTest {
 
         val target = ViewportFixture.touch(200f, 500f)
         val moved = step(drag, bird, viewport.raysAt(target))
-        val drawnAt = viewport.projectSky(worldPosition(moved))
+        val drawnAt = viewport.projectSky(worldPosition(moved, AnchorKind.SKY_DOME_3DOF))
 
         assertEquals(birdSky.length(), requireNotNull(moved.position).toVec3().length(), 1e-3f)
         assertEquals(target.xPx, drawnAt.xPx, 1f)
@@ -149,19 +155,19 @@ class SceneObjectDraggerTest {
     @Test
     fun grabReturnsNullWhenNothingIsUnderTheFinger() {
         val cube = objectAt(Vec3(1f, 0.4f, -2f), AssetId.METER_CUBE)
-        assertNull(SceneObjectDragger.grab(viewport.raysAt(540f, 100f), listOf(cube), heading))
+        assertNull(SceneObjectDragger.grab(viewport.raysAt(540f, 100f), listOf(cube), transform))
     }
 
     private fun grab(
         placedObject: PlacedObject,
         rays: ViewportRays,
-    ): SceneObjectDrag = requireNotNull(SceneObjectDragger.grab(rays, listOf(placedObject), heading))
+    ): SceneObjectDrag = requireNotNull(SceneObjectDragger.grab(rays, listOf(placedObject), transform))
 
     private fun step(
         drag: SceneObjectDrag,
         placedObject: PlacedObject,
         rays: ViewportRays,
-    ): SceneDragStep = SceneObjectDragger.step(drag, placedObject, rays, heading)
+    ): SceneDragStep = SceneObjectDragger.step(drag, placedObject, rays, transform)
 
     private fun touchAt(
         bearing: Float,
@@ -190,11 +196,13 @@ class SceneObjectDraggerTest {
         PlacedObject(
             id = PlacedObjectId("dragged"),
             assetId = assetId,
-            position = SceneRayPicker.worldToSceneLocal(worldPosition, heading),
+            position = transform.toLocal(worldPosition, assetId.defaultAnchorKind),
         )
 
-    private fun worldPosition(step: SceneDragStep): Vec3 =
-        SceneRayPicker.sceneLocalToWorld(requireNotNull(step.position), heading)
+    private fun worldPosition(
+        step: SceneDragStep,
+        anchorKind: AnchorKind = AnchorKind.GROUND_6DOF,
+    ): Vec3 = transform.toWorld(requireNotNull(step.position), anchorKind)
 
     private fun assertVecEquals(
         expected: Vec3,

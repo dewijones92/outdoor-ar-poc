@@ -1,5 +1,7 @@
 package com.dewijones.outdoorar.ar.math
 
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 data class Vec3(
@@ -33,6 +35,17 @@ data class Vec3(
     fun distanceMetersTo(other: Vec3): Meters = Meters(distanceTo(other))
 
     fun toUnitOrNull(): UnitVec3? = UnitVec3.fromOrNull(this)
+
+    fun turnedClockwise(heading: Degrees): Vec3 {
+        val radians = heading.toRadians().value
+        val c = cos(radians)
+        val s = sin(radians)
+        return Vec3(
+            x = x * c - z * s,
+            y = y,
+            z = x * s + z * c,
+        )
+    }
 
     fun lerp(
         target: Vec3,

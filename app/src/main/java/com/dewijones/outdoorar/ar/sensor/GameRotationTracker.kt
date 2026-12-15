@@ -10,8 +10,8 @@ import com.dewijones.outdoorar.ar.math.Degrees
 import com.dewijones.outdoorar.ar.math.DisplayAlignedRotation
 import com.dewijones.outdoorar.ar.math.DisplayRotation
 import com.dewijones.outdoorar.ar.math.RotationMath
-import com.dewijones.outdoorar.ar.math.SensorWorldRotation
-import com.dewijones.outdoorar.ar.math.UnitQuaternion
+import com.dewijones.outdoorar.ar.math.TrackedPose
+import com.dewijones.outdoorar.ar.math.Vec3
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -104,20 +104,21 @@ class GameRotationTracker(
 
     fun currentYawNudge(): Degrees = yawNudge.get()
 
+    fun currentDisplayRotation(): DisplayRotation = displayRotation.get()
+
+    fun currentPoseOrNull(): TrackedPose? {
+        val sample = _orientation.value
+        if (!sample.isTracking || sample.timestampNanos <= 0L) return null
+        return TrackedPose(
+            orientation = sample.rawAlignedOrientation,
+            position = Vec3.ZERO,
+            sensorTimestampNanos = sample.timestampNanos,
+        )
+    }
+
     override fun onSensorChanged(event: SensorEvent) {
         if (event.sensor.type != Sensor.TYPE_GAME_ROTATION_VECTOR) return
-        if (event.values.size < 3) return
-
-        val rw = if (event.values.size >= 4) event.values[3] else null
-        val sensorRotation =
-            SensorWorldRotation(
-                UnitQuaternion.fromRotationVector(
-                    rx = event.values[0],
-                    ry = event.values[1],
-                    rz = event.values[2],
-                    rw = rw,
-                ),
-            )
+        val sensorRotation = event.toSensorWorldRotationOrNull() ?: return
         val rawAligned =
             RotationMath.toDisplayAligned(
                 sensorRotation = sensorRotation,

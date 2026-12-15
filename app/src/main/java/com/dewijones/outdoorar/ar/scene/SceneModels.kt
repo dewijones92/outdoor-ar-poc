@@ -75,11 +75,38 @@ data class GeoOrigin(
         return Meters((EARTH_RADIUS_METERS * c).toFloat())
     }
 
+    fun offsetTo(other: GeoOrigin): GeoOffset {
+        val middleLatitude = Math.toRadians((latitude.value + other.latitude.value) / 2.0)
+        val eastRadians = Math.toRadians(wrapDegrees(other.longitude.value - longitude.value))
+        val northRadians = Math.toRadians(other.latitude.value - latitude.value)
+        return GeoOffset(
+            east = Meters((EARTH_RADIUS_METERS * eastRadians * cos(middleLatitude)).toFloat()),
+            north = Meters((EARTH_RADIUS_METERS * northRadians).toFloat()),
+        )
+    }
+
+    fun displacedBy(offset: GeoOffset): GeoOrigin {
+        val newLatitude = latitude.value + Math.toDegrees(offset.north.value / EARTH_RADIUS_METERS)
+        val middleLatitude = Math.toRadians((latitude.value + newLatitude) / 2.0)
+        val eastDegrees = Math.toDegrees(offset.east.value / (EARTH_RADIUS_METERS * cos(middleLatitude)))
+        return GeoOrigin(
+            latitude = Latitude.clamped(newLatitude),
+            longitude = Longitude.clamped(wrapDegrees(longitude.value + eastDegrees)),
+            accuracyMeters = accuracyMeters,
+        )
+    }
+
+    private fun wrapDegrees(degrees: Double): Double = (degrees + 540.0).mod(360.0) - 180.0
+
     companion object {
         private const val EARTH_RADIUS_METERS = 6_371_000.0
-        val DINEFWR_DEFAULT = GeoOrigin(Latitude.clamped(51.8819), Longitude.clamped(-4.0108))
     }
 }
+
+data class GeoAnchor(
+    val origin: GeoOrigin,
+    val sceneNorth: Degrees,
+)
 
 enum class AssetCategory(val displayName: String) {
     ANIMALS("Animals"),
@@ -171,9 +198,13 @@ data class PlacedObject(
 data class ArScene(
     val id: SceneId,
     val name: String,
-    val origin: GeoOrigin,
+    val origin: GeoOrigin? = null,
+    val sceneNorth: Degrees? = null,
     val calibrationHeading: Degrees = Degrees.ZERO,
     val createdAtEpochMs: Long = 0L,
     val updatedAtEpochMs: Long = 0L,
     val objects: List<PlacedObject> = emptyList(),
-)
+) {
+    val anchor: GeoAnchor?
+        get() = if (origin != null && sceneNorth != null) GeoAnchor(origin, sceneNorth) else null
+}

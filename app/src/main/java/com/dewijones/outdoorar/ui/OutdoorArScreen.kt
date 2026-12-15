@@ -63,6 +63,7 @@ import com.dewijones.outdoorar.ar.arcore.ArCoreHybridController
 import com.dewijones.outdoorar.ar.capture.CaptureFrameSample
 import com.dewijones.outdoorar.ar.capture.CaptureTokenStore
 import com.dewijones.outdoorar.ar.capture.TelemetryRecorder
+import com.dewijones.outdoorar.ar.geo.ScenePlacement
 import com.dewijones.outdoorar.ar.math.Degrees
 import com.dewijones.outdoorar.ar.math.DisplayRotation
 import com.dewijones.outdoorar.ar.math.Opacity
@@ -73,6 +74,7 @@ import com.dewijones.outdoorar.ar.scene.GeoOrigin
 import com.dewijones.outdoorar.ar.scene.SceneRepository
 import com.dewijones.outdoorar.ar.sensor.GameRotationTracker
 import com.dewijones.outdoorar.ar.sensor.OrientationSample
+import com.dewijones.outdoorar.ar.sensor.SceneSurveyor
 import com.dewijones.outdoorar.ar.sphere.LandmarkManifest
 import com.dewijones.outdoorar.ar.sphere.TransparentSphereRenderer
 import com.dewijones.outdoorar.ar.state.ArCoreHardwarePhase
@@ -86,6 +88,7 @@ import com.dewijones.outdoorar.ar.state.ControlDeckMode
 import com.dewijones.outdoorar.ar.state.PlaybackPhase
 import com.dewijones.outdoorar.ar.state.RecordingPhase
 import com.dewijones.outdoorar.ar.state.SceneEditorState
+import com.dewijones.outdoorar.ar.state.ScenePlacementText
 import com.dewijones.outdoorar.ar.state.SceneTool
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -136,8 +139,14 @@ private fun OutdoorArViewport() {
     val dispatch: (ArEngineAction) -> Unit =
         remember(stateRef) {
             { action ->
-                val next = stateRef.updateAndGet { current -> ArEngineReducer.reduce(current, action) }
+                var previous = stateRef.get()
+                val next =
+                    stateRef.updateAndGet { current ->
+                        previous = current
+                        ArEngineReducer.reduce(current, action)
+                    }
                 engineState = next
+                logPlacementDecisions(before = previous, action = action, after = next)
             }
         }
 
@@ -155,12 +164,7 @@ private fun OutdoorArViewport() {
     var showAssetPickerDialog by remember { mutableStateOf(false) }
     var currentGeoOrigin by remember { mutableStateOf<GeoOrigin?>(null) }
 
-    val locationPermissionLauncher =
-        rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.RequestMultiplePermissions(),
-        ) {
-            currentGeoOrigin = locationProvider.lastKnownGeoOrigin()
-        }
+    val withPreciseLocation = rememberPreciseLocationGate(locationProvider)
 
     val arCoreController =
         remember(context, rotationTracker, telemetryRecorder) {
@@ -170,6 +174,8 @@ private fun OutdoorArViewport() {
                 telemetryRecorder = telemetryRecorder,
             )
         }
+
+    val surveyor = rememberSceneSurveyor(context, locationProvider, rotationTracker, arCoreController)
 
     val orientationSample by rotationTracker.orientation.collectAsState()
     val telemetry by arCoreController.telemetry.collectAsState()
@@ -244,6 +250,14 @@ private fun OutdoorArViewport() {
         rotationTracker = rotationTracker,
         arCoreController = arCoreController,
         telemetryRecorder = telemetryRecorder,
+        surveyor = surveyor,
+        dispatch = dispatch,
+    )
+
+    RunSceneSurveyEffect(
+        request = engineState.sceneEditor.survey,
+        surveyor = surveyor,
+        rotationTracker = rotationTracker,
         dispatch = dispatch,
     )
 
@@ -323,6 +337,7 @@ private fun OutdoorArViewport() {
             yawNudge = orientationSample.yawNudge,
             textureLabel = engineState.textureLabel,
             bannerMessage = engineState.bannerMessage,
+            sceneStatus = ScenePlacementText.statusFor(engineState.sceneEditor),
             modifier =
                 Modifier
                     .align(Alignment.TopCenter)
@@ -411,6 +426,14 @@ private fun OutdoorArViewport() {
                 onToggleAlignSceneClick = {
                     SceneViewportInteractions.toggleAlignTool(engineState.sceneEditor.activeTool, dispatch)
                 },
+                spotActions =
+                    SceneSpotActions(
+                        onMove = { direction ->
+                            SceneViewportInteractions.moveScene(direction, renderer.viewportCamera, dispatch)
+                        },
+                        onLocateAgain = { withPreciseLocation { dispatch(ArEngineAction.LocateScene) } },
+                        onSaveSpot = { withPreciseLocation { dispatch(ArEngineAction.SaveSceneSpot) } },
+                    ),
                 onToggleDeckClick = { dispatch(ArEngineAction.ToggleControlDeck) },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -426,18 +449,7 @@ private fun OutdoorArViewport() {
             ),
         editorState = engineState.sceneEditor,
         sceneRepository = sceneRepository,
-        onRequestGps = {
-            if (locationProvider.hasLocationPermission()) {
-                currentGeoOrigin = locationProvider.lastKnownGeoOrigin()
-            } else {
-                locationPermissionLauncher.launch(
-                    arrayOf(
-                        Manifest.permission.ACCESS_FINE_LOCATION,
-                        Manifest.permission.ACCESS_COARSE_LOCATION,
-                    ),
-                )
-            }
-        },
+        withPreciseLocation = withPreciseLocation,
         onDismissScenes = { showScenesDialog = false },
         onDismissAssetPicker = { showAssetPickerDialog = false },
         dispatch = dispatch,
@@ -565,9 +577,10 @@ private fun BindArLifecycleEffect(
     rotationTracker: GameRotationTracker,
     arCoreController: ArCoreHybridController,
     telemetryRecorder: TelemetryRecorder,
+    surveyor: SceneSurveyor,
     dispatch: (ArEngineAction) -> Unit,
 ) {
-    DisposableEffect(lifecycleOwner, rotationTracker, arCoreController, telemetryRecorder) {
+    DisposableEffect(lifecycleOwner, rotationTracker, arCoreController, telemetryRecorder, surveyor) {
         val observer =
             LifecycleEventObserver { _, event ->
                 when (event) {
@@ -576,6 +589,7 @@ private fun BindArLifecycleEffect(
                         dispatch(ArEngineAction.LifecycleResumed)
                     }
                     Lifecycle.Event.ON_PAUSE -> {
+                        surveyor.stop()
                         telemetryRecorder.reset()
                         arCoreController.pauseSession()
                         rotationTracker.stop()
@@ -593,6 +607,7 @@ private fun BindArLifecycleEffect(
 
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            surveyor.stop()
             arCoreController.close()
             rotationTracker.stop()
         }
@@ -754,6 +769,7 @@ private fun StatusHudCard(
     yawNudge: Degrees,
     textureLabel: String,
     bannerMessage: String?,
+    sceneStatus: String?,
     modifier: Modifier = Modifier,
 ) {
     ComposeSurface(
@@ -821,6 +837,14 @@ private fun StatusHudCard(
                 overflow = TextOverflow.Ellipsis,
             )
 
+            if (sceneStatus != null) {
+                Text(
+                    text = sceneStatus,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White,
+                )
+            }
+
             if (!bannerMessage.isNullOrBlank()) {
                 Text(
                     text = bannerMessage,
@@ -849,6 +873,7 @@ private fun ControlDeckCard(
     onOpenScenesClick: () -> Unit,
     onAddObjectClick: () -> Unit,
     onToggleAlignSceneClick: () -> Unit,
+    spotActions: SceneSpotActions,
     onToggleDeckClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -937,6 +962,8 @@ private fun ControlDeckCard(
                 onToggleDeckClick = onToggleDeckClick,
             )
 
+            SceneSpotControls(state = state, actions = spotActions)
+
             if (expanded) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -997,6 +1024,7 @@ private fun SceneActionsRow(
     onToggleDeckClick: () -> Unit,
 ) {
     val activeScene = sceneEditor.activeScene
+    val canEdit = sceneEditor.placement !is ScenePlacement.Locating
     val buttonPadding = PaddingValues(horizontal = 8.dp)
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1016,6 +1044,7 @@ private fun SceneActionsRow(
 
         Button(
             onClick = onAddObjectClick,
+            enabled = canEdit,
             contentPadding = buttonPadding,
             modifier = Modifier.weight(1.1f),
             colors =
@@ -1031,6 +1060,7 @@ private fun SceneActionsRow(
             val aligning = sceneEditor.activeTool is SceneTool.AlignOrigin
             OutlinedButton(
                 onClick = onToggleAlignSceneClick,
+                enabled = canEdit,
                 contentPadding = buttonPadding,
                 modifier = Modifier.weight(0.9f),
             ) {

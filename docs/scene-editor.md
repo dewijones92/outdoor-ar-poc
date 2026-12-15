@@ -7,8 +7,10 @@ A scene is a named set of 3D objects saved on the phone. Scenes work in both **3
 ### Create a scene
 
 1. Tap **Scenes**.
-2. Enter a name. Tap **Use GPS** to fill in the latitude and longitude, or type them in.
-3. Tap **Create**. The scene opens and the control deck shrinks to one row. Tap **More** to bring the other controls back, and **Less** to hide them again.
+2. Enter a name and tap **Create here**. Allow precise location if you are asked.
+3. The scene opens and the control deck shrinks to one row. Tap **More** to bring the other controls back, and **Less** to hide them again.
+
+The app then spends up to 15 seconds finding your position with GPS and north with the compass. You can add objects while it works, and nothing moves when it finishes. The card at the top says **Spot saved**, or **Spot not saved** and why.
 
 ### Place an object
 
@@ -47,9 +49,29 @@ Tap **Align**, then drag left or right to rotate the whole scene around its orig
 
 Changes are saved as you make them. Tap **Scenes**, then **Open** next to the scene.
 
+If the scene has a saved spot, the card at the top says **Finding your position...** and the objects stay hidden until the app knows where they go. They then appear at their real-world spot. Hold the phone steady, away from metal, with a clear view of the sky.
+
+The scene is shown around you instead, and the card says why, when:
+
+- You are more than 100 m from its spot. The card gives the distance and direction.
+- Location is off or not allowed, or no good GPS position arrives.
+- The compass is unreliable or unsteady. Move the phone in a figure of eight, then tap **Align** and **Locate again**.
+
+The app measures again whenever you switch mode or come back to the app, because both can change its sense of direction. It does not measure while you replay a recording.
+
+### Correct or save the spot
+
+Tap **Align** to show these controls:
+
+- **Left**, **Right**, **Nearer** and **Further** move the whole scene 0.5 m relative to the way you are facing. This corrects GPS error for now and is not saved.
+- **Locate again** repeats the measurement and places the scene again.
+- **Save this spot** keeps the scene where you see it now. Use it after correcting the position, or to give an older scene a saved spot.
+
 ## Current Limits
 
-- **Latitude and longitude do not position the scene.** They are only used to show how far away each scene is in the list.
-- **A scene does not reopen in the same real-world spot.** In ARCore Hybrid mode, objects are placed relative to where the phone was, and which way it was facing, when the ARCore session started. In 3DoF Sphere mode there is no position tracking, and the forward direction comes from the gyro sensor's own starting reference. To line a scene up again, start from the same spot facing the same way, then use **Align**.
-- **Align only rotates.** It cannot shift the scene sideways, forwards or up.
+- **The spot is approximate.** Phone GPS is usually several metres out, and a phone compass several degrees out. Objects far from the scene's starting point are affected most by a compass error.
+- **A steady magnetic disturbance is not detected.** Beside a car or a metal fence, the compass can be wrong without looking unsteady, and the scene is then turned.
+- **3DoF Sphere mode does not follow you as you walk.** It places the scene for where you were standing when it measured. Tap **Locate again** after you move, or use ARCore Hybrid mode.
+- **Scenes made before spots were saved have none.** They open around you, as before, until you tap **Save this spot**.
+- **Height is not saved from GPS.** Align cannot move the scene up or down. Use **Y-** and **Y+** on each object.
 - **The ground is assumed, not detected.** Ground objects are placed 1.2 m below the phone, so they can look too high or too low on slopes or if you hold the phone at a different height. Correct this with **Y-** and **Y+**.

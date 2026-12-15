@@ -1,8 +1,10 @@
 package com.dewijones.outdoorar.ar.state
 
+import com.dewijones.outdoorar.ar.geo.ScenePlacement
 import com.dewijones.outdoorar.ar.scene.ArScene
 import com.dewijones.outdoorar.ar.scene.PlacedObject
 import com.dewijones.outdoorar.ar.scene.PlacedObjectId
+import com.dewijones.outdoorar.ar.scene.SceneTransform
 import java.util.UUID
 
 internal object SceneStateReducer {
@@ -12,18 +14,8 @@ internal object SceneStateReducer {
     ): ArEngineState =
         when (action) {
             is ArEngineAction.ScenesLoaded -> reduceScenesLoaded(state, action.scenes)
-            is ArEngineAction.OpenScene ->
-                state.copy(
-                    sceneEditor =
-                        state.sceneEditor.copy(
-                            activeScene = action.scene,
-                            savedScenes = upsertSavedScene(state.sceneEditor.savedScenes, action.scene),
-                            selectedObjectId = null,
-                            activeTool = SceneTool.Inspect,
-                        ),
-                    controlDeck = ControlDeckMode.COMPACT,
-                    bannerMessage = "Scene active: ${action.scene.name}",
-                )
+            is ArEngineAction.OpenScene -> ScenePlacementReducer.placeOpenedScene(activate(state, action.scene))
+            is ArEngineAction.SceneCreated -> ScenePlacementReducer.anchorNewScene(activate(state, action.scene))
             is ArEngineAction.CloseScene ->
                 state.copy(
                     sceneEditor =
@@ -31,6 +23,8 @@ internal object SceneStateReducer {
                             activeScene = null,
                             selectedObjectId = null,
                             activeTool = SceneTool.Inspect,
+                            placement = ScenePlacement.NotAnchored(),
+                            survey = null,
                         ),
                     controlDeck = ControlDeckMode.EXPANDED,
                     bannerMessage = null,
@@ -43,23 +37,7 @@ internal object SceneStateReducer {
                             activeTool = SceneTool.Inspect,
                         ),
                 )
-            is ArEngineAction.SetSceneTool ->
-                state.copy(
-                    sceneEditor = state.sceneEditor.copy(activeTool = action.tool),
-                    controlDeck =
-                        when (action.tool) {
-                            is SceneTool.Place -> ControlDeckMode.COMPACT
-                            is SceneTool.Inspect,
-                            is SceneTool.AlignOrigin,
-                            -> state.controlDeck
-                        },
-                    bannerMessage =
-                        when (val tool = action.tool) {
-                            is SceneTool.Inspect -> null
-                            is SceneTool.Place -> "Tap where you want the ${tool.assetId.displayName}"
-                            is SceneTool.AlignOrigin -> "Drag horizontally to align scene heading"
-                        },
-                )
+            is ArEngineAction.SetSceneTool -> selectTool(state, action.tool)
             is ArEngineAction.AddPlacedObject -> reduceAddObject(state, action.placedObject, action.updatedAtEpochMs)
             is ArEngineAction.UpdatePlacedObject ->
                 reduceUpdateObject(state, action.placedObject, action.updatedAtEpochMs)
@@ -69,6 +47,43 @@ internal object SceneStateReducer {
             is ArEngineAction.NudgeCalibrationHeading ->
                 reduceNudgeHeading(state, action.delta, action.updatedAtEpochMs)
         }
+
+    private fun activate(
+        state: ArEngineState,
+        scene: ArScene,
+    ): ArEngineState =
+        state.copy(
+            sceneEditor =
+                state.sceneEditor.copy(
+                    activeScene = scene,
+                    savedScenes = upsertSavedScene(state.sceneEditor.savedScenes, scene),
+                    selectedObjectId = null,
+                    activeTool = SceneTool.Inspect,
+                ),
+            controlDeck = ControlDeckMode.COMPACT,
+            bannerMessage = "Scene active: ${scene.name}",
+        )
+
+    private fun selectTool(
+        state: ArEngineState,
+        tool: SceneTool,
+    ): ArEngineState =
+        state.copy(
+            sceneEditor = state.sceneEditor.copy(activeTool = tool),
+            controlDeck =
+                when (tool) {
+                    is SceneTool.Place -> ControlDeckMode.COMPACT
+                    is SceneTool.Inspect,
+                    is SceneTool.AlignOrigin,
+                    -> state.controlDeck
+                },
+            bannerMessage =
+                when (tool) {
+                    is SceneTool.Inspect -> null
+                    is SceneTool.Place -> "Tap where you want the ${tool.assetId.displayName}"
+                    is SceneTool.AlignOrigin -> "Drag horizontally to align scene heading"
+                },
+        )
 
     private fun reduceScenesLoaded(
         state: ArEngineState,
@@ -90,6 +105,13 @@ internal object SceneStateReducer {
                     activeScene = refreshedActive,
                     savedScenes = scenes,
                     selectedObjectId = nextSelected,
+                    placement =
+                        if (refreshedActive == null) {
+                            ScenePlacement.NotAnchored()
+                        } else {
+                            state.sceneEditor.placement
+                        },
+                    survey = if (refreshedActive == null) null else state.sceneEditor.survey,
                 ),
         )
     }
@@ -123,11 +145,12 @@ internal object SceneStateReducer {
         updatedAtEpochMs: Long,
     ): ArEngineState {
         val scene = state.sceneEditor.activeScene ?: return state
-        if (scene.objects.none { it.id == placedObject.id }) return state
+        val current = scene.objects.firstOrNull { it.id == placedObject.id } ?: return state
+        val updated = keptInPlace(current, placedObject, state.sceneEditor.sceneToWorld)
         val updatedScene =
             scene.copy(
                 updatedAtEpochMs = updatedAtEpochMs,
-                objects = scene.objects.map { if (it.id == placedObject.id) placedObject else it },
+                objects = scene.objects.map { if (it.id == updated.id) updated else it },
             )
         return state.copy(
             sceneEditor =
@@ -135,6 +158,20 @@ internal object SceneStateReducer {
                     activeScene = updatedScene,
                     savedScenes = upsertSavedScene(state.sceneEditor.savedScenes, updatedScene),
                 ),
+        )
+    }
+
+    private fun keptInPlace(
+        before: PlacedObject,
+        after: PlacedObject,
+        transform: SceneTransform,
+    ): PlacedObject {
+        if (before.anchorKind == after.anchorKind) return after
+        val world = transform.toWorld(after.position, before.anchorKind)
+        val turn = transform.headingFor(before.anchorKind) - transform.headingFor(after.anchorKind)
+        return after.copy(
+            position = transform.toLocal(world, after.anchorKind),
+            yaw = (after.yaw + turn).normalizedSigned(),
         )
     }
 
@@ -209,7 +246,7 @@ internal object SceneStateReducer {
         )
     }
 
-    private fun upsertSavedScene(
+    fun upsertSavedScene(
         saved: List<ArScene>,
         scene: ArScene,
     ): List<ArScene> = listOf(scene) + saved.filterNot { it.id == scene.id }

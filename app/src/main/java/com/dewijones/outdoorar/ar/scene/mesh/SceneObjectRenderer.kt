@@ -2,11 +2,11 @@ package com.dewijones.outdoorar.ar.scene.mesh
 
 import android.opengl.GLES30
 import android.opengl.Matrix
-import com.dewijones.outdoorar.ar.math.Degrees
 import com.dewijones.outdoorar.ar.scene.AnchorKind
 import com.dewijones.outdoorar.ar.scene.AssetId
 import com.dewijones.outdoorar.ar.scene.PlacedObject
 import com.dewijones.outdoorar.ar.scene.PlacedObjectId
+import com.dewijones.outdoorar.ar.scene.SceneTransform
 import com.dewijones.outdoorar.ar.sphere.GlShaderUtils
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -16,7 +16,7 @@ import java.util.EnumMap
 data class SceneRenderSnapshot(
     val objects: List<PlacedObject> = emptyList(),
     val selectedObjectId: PlacedObjectId? = null,
-    val calibrationHeading: Degrees = Degrees.ZERO,
+    val transform: SceneTransform = SceneTransform(),
 )
 
 class SceneObjectRenderer(
@@ -79,7 +79,7 @@ class SceneObjectRenderer(
                 }
             val isSelected = obj.id == snapshot.selectedObjectId
 
-            buildObjectModelMatrix(obj, snapshot.calibrationHeading)
+            buildObjectModelMatrix(obj, snapshot.transform)
             Matrix.multiplyMM(mvMatrix, 0, activeView, 0, modelMatrix, 0)
             Matrix.multiplyMM(mvpMatrix, 0, projectionMatrix, 0, mvMatrix, 0)
 
@@ -88,7 +88,7 @@ class SceneObjectRenderer(
             if (isSelected) {
                 selectionRingBuffers?.let { ring ->
                     val ringScale = (buffers.boundingRadius * obj.scale.value).coerceIn(0.4f, 4.0f)
-                    buildRingModelMatrix(obj, snapshot.calibrationHeading, ringScale)
+                    buildRingModelMatrix(obj, snapshot.transform, ringScale)
                     Matrix.multiplyMM(mvMatrix, 0, activeView, 0, modelMatrix, 0)
                     Matrix.multiplyMM(mvpMatrix, 0, projectionMatrix, 0, mvMatrix, 0)
                     drawBuffers(ring, highlight = 0.35f)
@@ -114,11 +114,9 @@ class SceneObjectRenderer(
 
     private fun buildObjectModelMatrix(
         obj: PlacedObject,
-        calibrationHeading: Degrees,
+        transform: SceneTransform,
     ) {
-        Matrix.setIdentityM(modelMatrix, 0)
-        Matrix.rotateM(modelMatrix, 0, -calibrationHeading.value, 0f, 1f, 0f)
-        Matrix.translateM(modelMatrix, 0, obj.position.x, obj.position.y, obj.position.z)
+        standAtWorldPosition(obj, transform)
         Matrix.rotateM(modelMatrix, 0, -obj.yaw.value, 0f, 1f, 0f)
         val s = obj.scale.value
         Matrix.scaleM(modelMatrix, 0, s, s, s)
@@ -126,13 +124,21 @@ class SceneObjectRenderer(
 
     private fun buildRingModelMatrix(
         obj: PlacedObject,
-        calibrationHeading: Degrees,
+        transform: SceneTransform,
         ringScale: Float,
     ) {
-        Matrix.setIdentityM(modelMatrix, 0)
-        Matrix.rotateM(modelMatrix, 0, -calibrationHeading.value, 0f, 1f, 0f)
-        Matrix.translateM(modelMatrix, 0, obj.position.x, obj.position.y, obj.position.z)
+        standAtWorldPosition(obj, transform)
         Matrix.scaleM(modelMatrix, 0, ringScale, 1f, ringScale)
+    }
+
+    private fun standAtWorldPosition(
+        obj: PlacedObject,
+        transform: SceneTransform,
+    ) {
+        val world = transform.toWorld(obj.position, obj.anchorKind)
+        Matrix.setIdentityM(modelMatrix, 0)
+        Matrix.translateM(modelMatrix, 0, world.x, world.y, world.z)
+        Matrix.rotateM(modelMatrix, 0, -transform.headingFor(obj.anchorKind).value, 0f, 1f, 0f)
     }
 
     private fun drawBuffers(
