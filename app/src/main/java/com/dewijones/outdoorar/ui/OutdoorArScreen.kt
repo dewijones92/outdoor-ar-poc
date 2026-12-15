@@ -554,31 +554,28 @@ private fun StatusHudCard(
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text =
-                        String.format(
-                            Locale.US,
-                            "Yaw %+6.1f deg  Pitch %+5.1f deg  Nudge %+5.1f deg",
-                            yaw.value,
-                            pitch.value,
-                            yawNudge.value,
-                        ),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                    color = Color(0xFFE0F4F1),
-                )
+            Text(
+                text =
+                    String.format(
+                        Locale.US,
+                        "Yaw %+6.1f deg  Pitch %+5.1f deg  Nudge %+5.1f deg",
+                        yaw.value,
+                        pitch.value,
+                        yawNudge.value,
+                    ),
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                color = Color(0xFFE0F4F1),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
 
-                Text(
-                    text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.GIT_SHA})",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    color = Color(0xFF90B8C4),
-                    maxLines = 1,
-                )
-            }
+            Text(
+                text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.GIT_SHA})",
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                color = Color(0xFF90B8C4),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
 
             if (!bannerMessage.isNullOrBlank()) {
                 Text(
