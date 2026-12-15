@@ -14,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,6 +70,10 @@ import com.dewijones.outdoorar.ar.math.DisplayRotation
 import com.dewijones.outdoorar.ar.math.Opacity
 import com.dewijones.outdoorar.ar.math.Seconds
 import com.dewijones.outdoorar.ar.math.TrackingSource
+import com.dewijones.outdoorar.ar.math.Vec3
+import com.dewijones.outdoorar.ar.scene.DeviceLocationProvider
+import com.dewijones.outdoorar.ar.scene.GeoOrigin
+import com.dewijones.outdoorar.ar.scene.SceneRepository
 import com.dewijones.outdoorar.ar.sensor.GameRotationTracker
 import com.dewijones.outdoorar.ar.sensor.OrientationSample
 import com.dewijones.outdoorar.ar.sphere.LandmarkManifest
@@ -82,6 +87,7 @@ import com.dewijones.outdoorar.ar.state.CameraOwner
 import com.dewijones.outdoorar.ar.state.CapturePhase
 import com.dewijones.outdoorar.ar.state.PlaybackPhase
 import com.dewijones.outdoorar.ar.state.RecordingPhase
+import com.dewijones.outdoorar.ar.state.SceneTool
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -139,11 +145,23 @@ private fun OutdoorArViewport() {
     val rotationTracker = remember(context) { GameRotationTracker(context) }
     val telemetryRecorder = remember { TelemetryRecorder() }
     val tokenStore = remember(context) { CaptureTokenStore(context) }
+    val sceneRepository = remember(context) { SceneRepository(SceneRepository.defaultDir(context)) }
+    val locationProvider = remember(context) { DeviceLocationProvider(context) }
     var uploadConfig by remember(tokenStore) { mutableStateOf(tokenStore.loadConfig()) }
     var landmarkCount by remember { mutableStateOf(0) }
     var pendingArchive by remember { mutableStateOf<PendingCaptureArchive?>(null) }
     var captureNote by remember { mutableStateOf("") }
     var showSettingsDialog by remember { mutableStateOf(false) }
+    var showScenesDialog by remember { mutableStateOf(false) }
+    var showAssetPickerDialog by remember { mutableStateOf(false) }
+    var currentGeoOrigin by remember { mutableStateOf<GeoOrigin?>(null) }
+
+    val locationPermissionLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestMultiplePermissions(),
+        ) {
+            currentGeoOrigin = locationProvider.lastKnownGeoOrigin()
+        }
 
     val arCoreController =
         remember(context, rotationTracker, telemetryRecorder) {
@@ -180,11 +198,17 @@ private fun OutdoorArViewport() {
                 onDisplayRotationChanged = { rotation ->
                     rotationTracker.updateDisplayRotation(rotation)
                 },
+                sceneSnapshotProvider = { stateRef.get().sceneEditor.toRenderSnapshot() },
             )
         }
 
     LaunchedEffect(engineState.opacity) {
         renderer.setOpacity(engineState.opacity)
+    }
+
+    LaunchedEffect(engineState.sceneEditor.activeScene) {
+        val active = engineState.sceneEditor.activeScene ?: return@LaunchedEffect
+        sceneRepository.save(active)
     }
 
     LaunchedEffect(telemetry.playbackFinishedLabel) {
@@ -194,6 +218,8 @@ private fun OutdoorArViewport() {
 
     LaunchedEffect(Unit) {
         arCoreController.checkAvailability()
+        dispatch(ArEngineAction.ScenesLoaded(sceneRepository.listAll()))
+        currentGeoOrigin = locationProvider.lastKnownGeoOrigin()
         runCatching { LandmarkManifest.loadFromAssets(context).landmarks.size }
             .onSuccess { count -> landmarkCount = count }
         SphereTextureLoader.loadBundledSample(context)
@@ -271,9 +297,25 @@ private fun OutdoorArViewport() {
             Modifier
                 .fillMaxSize()
                 .background(Color.Black)
-                .pointerInput(rotationTracker) {
+                .pointerInput(rotationTracker, stateRef) {
                     detectHorizontalDragGestures { _, dragAmount ->
-                        rotationTracker.addYawNudge(Degrees(dragAmount * YAW_NUDGE_DEGREES_PER_PIXEL))
+                        SceneViewportInteractions.handleHorizontalDrag(
+                            dragAmountPx = dragAmount,
+                            degreesPerPixel = YAW_NUDGE_DEGREES_PER_PIXEL,
+                            activeTool = stateRef.get().sceneEditor.activeTool,
+                            onYawNudge = { rotationTracker.addYawNudge(it) },
+                            dispatch = dispatch,
+                        )
+                    }
+                }
+                .pointerInput(rotationTracker, arCoreController, stateRef) {
+                    detectTapGestures {
+                        dispatchViewportTap(
+                            state = stateRef.get(),
+                            arCoreController = arCoreController,
+                            rotationTracker = rotationTracker,
+                            dispatch = dispatch,
+                        )
                     }
                 },
     ) {
@@ -303,34 +345,53 @@ private fun OutdoorArViewport() {
                     .fillMaxWidth(),
         )
 
-        ControlDeckCard(
-            state = engineState,
-            onSelectPure3DoF = { dispatch(ArEngineAction.SelectPure3DoF) },
-            onSelectArCoreHybrid = { dispatch(ArEngineAction.SelectArCoreLive) },
-            onOpacityChanged = { updated -> dispatch(ArEngineAction.SetOpacity(Opacity.clamped(updated))) },
-            onLoadPngClick = { pngPickerLauncher.launch(arrayOf("image/png")) },
-            onResetSampleClick = {
-                coroutineScope.launch {
-                    SphereTextureLoader.loadBundledSample(context)
-                        .onSuccess { loaded ->
-                            renderer.queueTextureBitmap(loaded.bitmap)
-                            dispatch(ArEngineAction.TextureLoaded(label = loaded.displayName, isCustom = false))
-                        }
-                }
-            },
-            onResetYawClick = { rotationTracker.resetYawNudge() },
-            onToggleRecordingClick = {
-                handleRecordingToggle(
-                    state = engineState,
-                    controller = arCoreController,
-                    dispatch = dispatch,
+        Column(
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            engineState.sceneEditor.selectedObject?.let { selected ->
+                SelectedObjectInspectorCard(
+                    placedObject = selected,
+                    onUpdateObject = { updated -> dispatch(ArEngineAction.UpdatePlacedObject(updated)) },
+                    onDuplicate = { dispatch(ArEngineAction.DuplicateSelectedObject()) },
+                    onDelete = { dispatch(ArEngineAction.DeleteSelectedObject()) },
+                    onClearSelection = { dispatch(ArEngineAction.SelectObject(null)) },
+                    modifier = Modifier.fillMaxWidth(),
                 )
-            },
-            onReplayMp4Click = { replayPickerLauncher.launch(arrayOf("video/mp4")) },
-            onExitReplayClick = { dispatch(ArEngineAction.ExitReplayRequested) },
-            onToggleCaptureClick = {
-                if (engineState.isFieldCapturing) {
-                    CaptureFlowActions.stopAndPackCapture(
+            }
+
+            ControlDeckCard(
+                state = engineState,
+                onSelectPure3DoF = { dispatch(ArEngineAction.SelectPure3DoF) },
+                onSelectArCoreHybrid = { dispatch(ArEngineAction.SelectArCoreLive) },
+                onOpacityChanged = { updated -> dispatch(ArEngineAction.SetOpacity(Opacity.clamped(updated))) },
+                onLoadPngClick = { pngPickerLauncher.launch(arrayOf("image/png")) },
+                onResetSampleClick = {
+                    coroutineScope.launch {
+                        SphereTextureLoader.loadBundledSample(context)
+                            .onSuccess { loaded ->
+                                renderer.queueTextureBitmap(loaded.bitmap)
+                                dispatch(ArEngineAction.TextureLoaded(label = loaded.displayName, isCustom = false))
+                            }
+                    }
+                },
+                onResetYawClick = { rotationTracker.resetYawNudge() },
+                onToggleRecordingClick = {
+                    handleRecordingToggle(
+                        state = engineState,
+                        controller = arCoreController,
+                        dispatch = dispatch,
+                    )
+                },
+                onReplayMp4Click = { replayPickerLauncher.launch(arrayOf("video/mp4")) },
+                onExitReplayClick = { dispatch(ArEngineAction.ExitReplayRequested) },
+                onToggleCaptureClick = {
+                    CaptureFlowActions.toggleCapture(
                         stopCtx =
                             CaptureStopContext(
                                 context = context,
@@ -347,78 +408,121 @@ private fun OutdoorArViewport() {
                         },
                         dispatch = dispatch,
                     )
-                } else {
-                    CaptureFlowActions.startCapture(
-                        state = engineState,
-                        arCoreController = arCoreController,
-                        telemetryRecorder = telemetryRecorder,
-                        dispatch = dispatch,
-                    )
-                }
-            },
-            onOpenSettingsClick = { showSettingsDialog = true },
-            modifier =
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 12.dp)
-                    .fillMaxWidth(),
-        )
+                },
+                onOpenSettingsClick = { showSettingsDialog = true },
+                onOpenScenesClick = {
+                    currentGeoOrigin = locationProvider.lastKnownGeoOrigin()
+                    dispatch(ArEngineAction.ScenesLoaded(sceneRepository.listAll()))
+                    showScenesDialog = true
+                },
+                onAddObjectClick = {
+                    if (engineState.sceneEditor.activeScene == null) {
+                        showScenesDialog = true
+                    } else {
+                        showAssetPickerDialog = true
+                    }
+                },
+                onToggleAlignSceneClick = {
+                    SceneViewportInteractions.toggleAlignTool(engineState.sceneEditor.activeTool, dispatch)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 
-    val readyCapture = engineState.capturePhase as? CapturePhase.Ready
-    if (readyCapture != null) {
-        SendCaptureDialog(
-            readyPhase = readyCapture,
-            uploadConfig = uploadConfig,
-            note = captureNote,
-            onNoteChanged = { captureNote = it },
-            onShareClick = {
-                val archive = pendingArchive ?: return@SendCaptureDialog
-                CaptureFlowActions.shareArchive(
-                    context = context,
-                    archive = archive,
-                    note = captureNote,
-                    coroutineScope = coroutineScope,
-                    onArchiveUpdated = { pendingArchive = it },
-                    dispatch = dispatch,
+    SceneEditorModalHost(
+        dialogState =
+            SceneDialogState(
+                showScenesDialog = showScenesDialog,
+                showAssetPickerDialog = showAssetPickerDialog,
+                currentGeoOrigin = currentGeoOrigin,
+            ),
+        editorState = engineState.sceneEditor,
+        sceneRepository = sceneRepository,
+        onRequestGps = {
+            if (locationProvider.hasLocationPermission()) {
+                currentGeoOrigin = locationProvider.lastKnownGeoOrigin()
+            } else {
+                locationPermissionLauncher.launch(
+                    arrayOf(
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                    ),
                 )
-            },
-            onUploadGitHubClick = {
-                val archive = pendingArchive ?: return@SendCaptureDialog
-                CaptureFlowActions.uploadArchiveToGitHub(
-                    context = context,
-                    archive = archive,
-                    note = captureNote,
-                    uploadConfig = uploadConfig,
-                    coroutineScope = coroutineScope,
-                    onArchiveUpdated = { pendingArchive = it },
-                    dispatch = dispatch,
-                )
-            },
-            onOpenSettingsClick = { showSettingsDialog = true },
-            onDismiss = {
-                pendingArchive = null
-                dispatch(ArEngineAction.DismissCaptureSheet)
-            },
-        )
-    }
+            }
+        },
+        onDismissScenes = { showScenesDialog = false },
+        onDismissAssetPicker = { showAssetPickerDialog = false },
+        dispatch = dispatch,
+    )
 
-    if (showSettingsDialog) {
-        CaptureSettingsDialog(
-            initialConfig = uploadConfig,
-            onSave = { repoSlug, pat ->
-                tokenStore.saveConfig(repoSlug = repoSlug, pat = pat)
-                uploadConfig = tokenStore.loadConfig()
-                showSettingsDialog = false
-            },
-            onClearPat = {
-                tokenStore.clearPat()
-                uploadConfig = tokenStore.loadConfig()
-            },
-            onDismiss = { showSettingsDialog = false },
-        )
-    }
+    CaptureModalHost(
+        readyCapture = engineState.capturePhase as? CapturePhase.Ready,
+        showSettingsDialog = showSettingsDialog,
+        uploadConfig = uploadConfig,
+        captureNote = captureNote,
+        onNoteChanged = { captureNote = it },
+        onShareClick = {
+            val archive = pendingArchive ?: return@CaptureModalHost
+            CaptureFlowActions.shareArchive(
+                context = context,
+                archive = archive,
+                note = captureNote,
+                coroutineScope = coroutineScope,
+                onArchiveUpdated = { pendingArchive = it },
+                dispatch = dispatch,
+            )
+        },
+        onUploadGitHubClick = {
+            val archive = pendingArchive ?: return@CaptureModalHost
+            CaptureFlowActions.uploadArchiveToGitHub(
+                context = context,
+                archive = archive,
+                note = captureNote,
+                uploadConfig = uploadConfig,
+                coroutineScope = coroutineScope,
+                onArchiveUpdated = { pendingArchive = it },
+                dispatch = dispatch,
+            )
+        },
+        onOpenSettingsClick = { showSettingsDialog = true },
+        onDismissCapture = {
+            pendingArchive = null
+            dispatch(ArEngineAction.DismissCaptureSheet)
+        },
+        onSaveSettings = { repoSlug, pat ->
+            tokenStore.saveConfig(repoSlug = repoSlug, pat = pat)
+            uploadConfig = tokenStore.loadConfig()
+            showSettingsDialog = false
+        },
+        onClearPat = {
+            tokenStore.clearPat()
+            uploadConfig = tokenStore.loadConfig()
+        },
+        onDismissSettings = { showSettingsDialog = false },
+    )
+}
+
+private fun dispatchViewportTap(
+    state: ArEngineState,
+    arCoreController: ArCoreHybridController,
+    rotationTracker: GameRotationTracker,
+    dispatch: (ArEngineAction) -> Unit,
+) {
+    val useArCore = state.cameraOwner == CameraOwner.ARCORE
+    val camOrigin = if (useArCore) arCoreController.telemetry.value.position else Vec3.ZERO
+    val camOri =
+        if (useArCore) {
+            arCoreController.currentOrientation()
+        } else {
+            rotationTracker.orientation.value.alignedOrientation
+        }
+    SceneViewportInteractions.handleViewportTap(
+        editor = state.sceneEditor,
+        cameraOrigin = camOrigin,
+        cameraOrientation = camOri,
+        dispatch = dispatch,
+    )
 }
 
 @Composable
@@ -777,6 +881,9 @@ private fun ControlDeckCard(
     onExitReplayClick: () -> Unit,
     onToggleCaptureClick: () -> Unit,
     onOpenSettingsClick: () -> Unit,
+    onOpenScenesClick: () -> Unit,
+    onAddObjectClick: () -> Unit,
+    onToggleAlignSceneClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     ComposeSurface(
@@ -849,6 +956,51 @@ private fun ControlDeckCard(
                     modifier = Modifier.weight(1f),
                 ) {
                     Text(text = "Reset Yaw", maxLines = 1)
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onOpenScenesClick,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    val activeScene = state.sceneEditor.activeScene
+                    val scenesLabel =
+                        if (activeScene != null) {
+                            "Scenes (${activeScene.objects.size})"
+                        } else {
+                            "Scenes"
+                        }
+                    Text(
+                        text = scenesLabel,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Button(
+                    onClick = onAddObjectClick,
+                    modifier = Modifier.weight(1f),
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF1565C0),
+                            contentColor = Color.White,
+                        ),
+                ) {
+                    Text(text = "+ Object", maxLines = 1)
+                }
+
+                if (state.sceneEditor.activeScene != null) {
+                    val aligning = state.sceneEditor.activeTool is SceneTool.AlignOrigin
+                    OutlinedButton(
+                        onClick = onToggleAlignSceneClick,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(text = if (aligning) "Lock Align" else "Align Scene", maxLines = 1)
+                    }
                 }
             }
 

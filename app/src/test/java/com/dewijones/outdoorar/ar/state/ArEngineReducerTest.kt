@@ -1,7 +1,16 @@
 package com.dewijones.outdoorar.ar.state
 
 import com.dewijones.outdoorar.ar.capture.TelemetrySummary
+import com.dewijones.outdoorar.ar.math.Degrees
 import com.dewijones.outdoorar.ar.math.Opacity
+import com.dewijones.outdoorar.ar.scene.ArScene
+import com.dewijones.outdoorar.ar.scene.AssetId
+import com.dewijones.outdoorar.ar.scene.GeoOrigin
+import com.dewijones.outdoorar.ar.scene.PlacedObject
+import com.dewijones.outdoorar.ar.scene.PlacedObjectId
+import com.dewijones.outdoorar.ar.scene.PositiveScale
+import com.dewijones.outdoorar.ar.scene.SceneId
+import com.dewijones.outdoorar.ar.scene.SceneOffsetMeters
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -196,5 +205,58 @@ class ArEngineReducerTest {
         val failed = ArEngineReducer.reduce(capturing, ArEngineAction.CaptureFailed("Disk full"))
         assertEquals(CapturePhase.Idle, failed.capturePhase)
         assertEquals("Disk full", failed.bannerMessage)
+    }
+
+    @Test
+    fun sceneEditorActionsHandleOpenPlaceInspectUpdateDuplicateDeleteAndAlign() {
+        val scene =
+            ArScene(
+                id = SceneId("scene_1"),
+                name = "Garden Test",
+                origin = GeoOrigin.DINEFWR_DEFAULT,
+            )
+        var state = ArEngineReducer.reduce(ArEngineState(), ArEngineAction.OpenScene(scene))
+        assertEquals(scene.id, state.sceneEditor.activeScene?.id)
+        assertEquals(SceneTool.Inspect, state.sceneEditor.activeTool)
+
+        state = ArEngineReducer.reduce(state, ArEngineAction.SetSceneTool(SceneTool.Place(AssetId.CAT)))
+        assertEquals(SceneTool.Place(AssetId.CAT), state.sceneEditor.activeTool)
+
+        val cat =
+            PlacedObject(
+                id = PlacedObjectId("cat_1"),
+                assetId = AssetId.CAT,
+                position = SceneOffsetMeters(0f, 0f, -4f),
+            )
+        state = ArEngineReducer.reduce(state, ArEngineAction.AddPlacedObject(cat, updatedAtEpochMs = 10L))
+        assertEquals(1, state.sceneEditor.activeScene?.objects?.size)
+        assertEquals(cat.id, state.sceneEditor.selectedObjectId)
+        assertEquals(SceneTool.Inspect, state.sceneEditor.activeTool)
+
+        val elevatedCat = cat.copy(position = cat.position.translated(dy = 2.5f), scale = PositiveScale.clamped(1.5f))
+        state = ArEngineReducer.reduce(state, ArEngineAction.UpdatePlacedObject(elevatedCat, updatedAtEpochMs = 20L))
+        assertEquals(2.5f, state.sceneEditor.selectedObject?.position?.y ?: 0f, 1e-4f)
+
+        state =
+            ArEngineReducer.reduce(
+                state,
+                ArEngineAction.DuplicateSelectedObject(PlacedObjectId("cat_2"), updatedAtEpochMs = 30L),
+            )
+        assertEquals(2, state.sceneEditor.activeScene?.objects?.size)
+        assertEquals(PlacedObjectId("cat_2"), state.sceneEditor.selectedObjectId)
+
+        state =
+            ArEngineReducer.reduce(
+                state,
+                ArEngineAction.NudgeCalibrationHeading(Degrees(15f), updatedAtEpochMs = 40L),
+            )
+        assertEquals(15f, state.sceneEditor.activeScene?.calibrationHeading?.value ?: 0f, 1e-4f)
+
+        state = ArEngineReducer.reduce(state, ArEngineAction.DeleteSelectedObject(updatedAtEpochMs = 50L))
+        assertEquals(1, state.sceneEditor.activeScene?.objects?.size)
+        assertNull(state.sceneEditor.selectedObjectId)
+
+        state = ArEngineReducer.reduce(state, ArEngineAction.CloseScene)
+        assertNull(state.sceneEditor.activeScene)
     }
 }

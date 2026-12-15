@@ -314,6 +314,9 @@ fun buildCaptureMetadata(
     includesArCoreMp4: Boolean,
     summary: TelemetrySummary,
     userNote: String = "",
+    activeSceneId: String? = null,
+    activeSceneName: String? = null,
+    placedObjectCount: Int = 0,
 ): CaptureMetadata =
     CaptureMetadata(
         buildInfo =
@@ -338,6 +341,9 @@ fun buildCaptureMetadata(
         telemetrySummary = summary,
         userNote = userNote,
         includesArCoreMp4 = includesArCoreMp4,
+        activeSceneId = activeSceneId,
+        activeSceneName = activeSceneName,
+        placedObjectCount = placedObjectCount,
     )
 
 @Suppress("DEPRECATION")
@@ -357,6 +363,18 @@ data class CaptureStopContext(
 )
 
 object CaptureFlowActions {
+    fun toggleCapture(
+        stopCtx: CaptureStopContext,
+        onArchiveReady: (PendingCaptureArchive) -> Unit,
+        dispatch: (ArEngineAction) -> Unit,
+    ) {
+        if (stopCtx.state.isFieldCapturing) {
+            stopAndPackCapture(stopCtx, onArchiveReady, dispatch)
+        } else {
+            startCapture(stopCtx.state, stopCtx.arCoreController, stopCtx.telemetryRecorder, dispatch)
+        }
+    }
+
     fun startCapture(
         state: ArEngineState,
         arCoreController: ArCoreHybridController,
@@ -408,6 +426,7 @@ object CaptureFlowActions {
                 is ArSessionMode.ArCoreLive -> "arcore_hybrid"
                 is ArSessionMode.ArCoreReplay -> "arcore_replay"
             }
+        val activeScene = stopCtx.state.sceneEditor.activeScene
         val metadata =
             buildCaptureMetadata(
                 context = stopCtx.context,
@@ -417,6 +436,9 @@ object CaptureFlowActions {
                 landmarkCount = stopCtx.landmarkCount,
                 includesArCoreMp4 = mp4File != null,
                 summary = snapshot.summary,
+                activeSceneId = activeScene?.id?.value,
+                activeSceneName = activeScene?.name,
+                placedObjectCount = activeScene?.objects?.size ?: 0,
             )
         stopCtx.coroutineScope.launch {
             val packed =
@@ -518,6 +540,43 @@ object CaptureFlowActions {
             is UploadOutcome.HttpFailure -> ArEngineAction.SendFailed(outcome.message)
             is UploadOutcome.NetworkFailure -> ArEngineAction.SendFailed(outcome.message)
         }
+}
+
+@Composable
+fun CaptureModalHost(
+    readyCapture: CapturePhase.Ready?,
+    showSettingsDialog: Boolean,
+    uploadConfig: CaptureUploadConfig,
+    captureNote: String,
+    onNoteChanged: (String) -> Unit,
+    onShareClick: () -> Unit,
+    onUploadGitHubClick: () -> Unit,
+    onOpenSettingsClick: () -> Unit,
+    onDismissCapture: () -> Unit,
+    onSaveSettings: (String, String?) -> Unit,
+    onClearPat: () -> Unit,
+    onDismissSettings: () -> Unit,
+) {
+    if (readyCapture != null) {
+        SendCaptureDialog(
+            readyPhase = readyCapture,
+            uploadConfig = uploadConfig,
+            note = captureNote,
+            onNoteChanged = onNoteChanged,
+            onShareClick = onShareClick,
+            onUploadGitHubClick = onUploadGitHubClick,
+            onOpenSettingsClick = onOpenSettingsClick,
+            onDismiss = onDismissCapture,
+        )
+    }
+    if (showSettingsDialog) {
+        CaptureSettingsDialog(
+            initialConfig = uploadConfig,
+            onSave = onSaveSettings,
+            onClearPat = onClearPat,
+            onDismiss = onDismissSettings,
+        )
+    }
 }
 
 private fun formatFileSize(bytes: Long): String =
