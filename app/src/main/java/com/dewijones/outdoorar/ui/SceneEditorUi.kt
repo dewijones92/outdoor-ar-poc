@@ -66,6 +66,12 @@ data class SceneDialogState(
     val currentGeoOrigin: GeoOrigin?,
 )
 
+data class SceneSpotActions(
+    val onMove: (SceneMoveDirection) -> Unit,
+    val onLocateAgain: () -> Unit,
+    val onSaveSpot: () -> Unit,
+)
+
 object SceneViewportInteractions {
     fun handleHorizontalDrag(
         dragAmountPx: Float,
