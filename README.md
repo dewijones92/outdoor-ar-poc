@@ -61,6 +61,7 @@ All changes land via Pull Requests targeting `main`. Direct pushes, force pushes
 - [CONTRIBUTING.md](CONTRIBUTING.md) -- Branching, Conventional Commits, PR bar, local commands, and ADR workflow.
 - [AGENTS.md](AGENTS.md) -- Repository rules and domain invariants for AI coding agents.
 - [docs/architecture.md](docs/architecture.md) -- Pixel 7 sensor constraints, dual-layer pipeline, anti-jump rules, and Dinefwr Park roadmap.
+- [docs/field-capture-and-releases.md](docs/field-capture-and-releases.md) -- Installing Pixel 7 APKs from GitHub Releases, Field Capture mode, Share/Drive & private GitHub upload, and CI replay.
 - [docs/adr/0001-hybrid-6dof-and-3dof-sky-dome.md](docs/adr/0001-hybrid-6dof-and-3dof-sky-dome.md) -- Hybrid 6DoF + 3DoF Sky Dome architecture decision.
 - [docs/adr/0002-native-kotlin-arcore-and-camerax.md](docs/adr/0002-native-kotlin-arcore-and-camerax.md) -- Native Kotlin, Jetpack Compose, ARCore, CameraX, and OpenGL ES choice.
 - [docs/adr/0003-pr-only-quality-gates.md](docs/adr/0003-pr-only-quality-gates.md) -- PR-only workflow and automated quality gates.
