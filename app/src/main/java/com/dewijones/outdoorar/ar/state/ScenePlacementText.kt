@@ -41,6 +41,8 @@ object ScenePlacementText {
                 placement.problem?.let { spotNotSaved(it) } ?: "No saved spot. Tap Align, then Save this spot."
             is ScenePlacement.Locating -> "Finding your position..."
             is ScenePlacement.Placed -> placedStatus(sceneName, placement.evidence)
+            is ScenePlacement.Adjusted ->
+                "$sceneName adjusted from its saved spot. Tap Save this spot to keep it here."
             is ScenePlacement.ShownHere -> shownHereStatus(sceneName, placement.reason)
         }
 

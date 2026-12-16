@@ -81,6 +81,7 @@ internal object ScenePlacementReducer {
             is ScenePlacement.NotAnchored -> placement.problem
             is ScenePlacement.Locating,
             is ScenePlacement.Placed,
+            is ScenePlacement.Adjusted,
             is ScenePlacement.ShownHere,
             -> null
         }
@@ -101,6 +102,12 @@ internal object ScenePlacementReducer {
                     hidden.copy(
                         sceneEditor =
                             hidden.sceneEditor.copy(selectedObjectId = null, activeTool = SceneTool.Inspect),
+                        bannerMessage =
+                            if (hidden.sceneEditor.activeTool == SceneTool.Inspect) {
+                                hidden.bannerMessage
+                            } else {
+                                null
+                            },
                     )
                 startSurvey(idle, SurveyPurpose.FIND_SCENE)
             }
@@ -134,7 +141,7 @@ internal object ScenePlacementReducer {
                 SceneMoveDirection.FURTHER -> Vec3(0f, 0f, -MOVE_STEP_METERS)
             }
         val moved = editor.placement.transform.shiftedBy(step.turnedClockwise(action.cameraFacing))
-        return state.copy(sceneEditor = editor.copy(placement = editor.placement.withTransform(moved)))
+        return state.copy(sceneEditor = editor.copy(placement = editor.placement.adjusted(moved)))
     }
 
     private fun reduceSurveyFinished(
