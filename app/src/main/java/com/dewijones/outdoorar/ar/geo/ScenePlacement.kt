@@ -40,16 +40,21 @@ sealed interface ScenePlacement {
         val evidence: PlacementEvidence,
     ) : ScenePlacement
 
+    data class Adjusted(
+        override val transform: SceneTransform,
+    ) : ScenePlacement
+
     data class ShownHere(
         override val transform: SceneTransform = SceneTransform(),
         val reason: ShownHereReason,
     ) : ScenePlacement
 
-    fun withTransform(updated: SceneTransform): ScenePlacement =
+    fun adjusted(updated: SceneTransform = transform): ScenePlacement =
         when (this) {
             is NotAnchored -> copy(transform = updated)
             is Locating -> this
-            is Placed -> copy(transform = updated)
+            is Placed -> Adjusted(transform = updated)
+            is Adjusted -> copy(transform = updated)
             is ShownHere -> copy(transform = updated)
         }
 }

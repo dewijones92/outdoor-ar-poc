@@ -94,6 +94,7 @@ object ScenePlacementLog {
                     placement.evidence.bearing.distance.value,
                     placement.evidence.bearing.direction.displayName,
                 )
+            is ScenePlacement.Adjusted -> "scene adjusted manually ${offsets(placement)}"
             is ScenePlacement.ShownHere ->
                 "scene shown here reason=${describe(placement.reason)} ${offsets(placement)}"
         }

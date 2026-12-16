@@ -184,11 +184,67 @@ class ScenePlacementReducerTest {
             ArEngineAction.ToggleControlDeck,
             ArEngineAction.SelectPure3DoF,
             ArEngineAction.ScenesLoaded(listOf(anchored)),
-            ArEngineAction.NudgeCalibrationHeading(Degrees(5f)),
+            ArEngineAction.NudgeCalibrationHeading(Degrees.ZERO),
         )
 
         assertEquals(placed, placement())
         assertNull(state.sceneEditor.survey)
+    }
+
+    @Test
+    fun movingOrRotatingAPlacedSceneMarksItAdjustedUntilSavedOrRelocated() {
+        dispatch(ArEngineAction.LifecycleResumed, ArEngineAction.OpenScene(anchored))
+        finish(GeoFixture.survey())
+        assertTrue(placement() is ScenePlacement.Placed)
+
+        dispatch(ArEngineAction.MoveScene(SceneMoveDirection.RIGHT, cameraFacing = Degrees.ZERO))
+
+        assertTrue(placement() is ScenePlacement.Adjusted)
+        assertNull(state.sceneEditor.survey)
+        assertEquals(
+            "Garden adjusted from its saved spot. Tap Save this spot to keep it here.",
+            status(),
+        )
+        assertTrue(log.last().contains("scene adjusted manually"))
+        assertFalse(log.last().contains("Garden"))
+
+        dispatch(ArEngineAction.SaveSceneSpot)
+        finish(GeoFixture.survey())
+        assertTrue(placement() is ScenePlacement.Placed)
+        assertEquals("Spot saved. GPS is within 4 m.", status())
+
+        dispatch(ArEngineAction.NudgeCalibrationHeading(Degrees(15f)))
+        assertTrue(placement() is ScenePlacement.Adjusted)
+        assertNull(state.sceneEditor.survey)
+        assertEquals(
+            "Garden adjusted from its saved spot. Tap Save this spot to keep it here.",
+            status(),
+        )
+
+        dispatch(ArEngineAction.LocateScene)
+        finish(GeoFixture.survey())
+        assertTrue(placement() is ScenePlacement.Placed)
+        assertTrue(status().startsWith("Garden is at its saved spot"))
+    }
+
+    @Test
+    fun movingUnanchoredOrShownHereSceneKeepsItsPlacementKind() {
+        dispatch(ArEngineAction.LifecycleResumed, ArEngineAction.OpenScene(unanchored))
+        dispatch(
+            ArEngineAction.MoveScene(SceneMoveDirection.FURTHER, cameraFacing = Degrees.ZERO),
+            ArEngineAction.NudgeCalibrationHeading(Degrees(10f)),
+        )
+        assertTrue(placement() is ScenePlacement.NotAnchored)
+        assertEquals("No saved spot. Tap Align, then Save this spot.", status())
+
+        dispatch(ArEngineAction.OpenScene(anchored))
+        fail(SurveyProblem.PermissionMissing)
+        dispatch(
+            ArEngineAction.MoveScene(SceneMoveDirection.LEFT, cameraFacing = Degrees.ZERO),
+            ArEngineAction.NudgeCalibrationHeading(Degrees(-10f)),
+        )
+        assertTrue(placement() is ScenePlacement.ShownHere)
+        assertTrue(status().startsWith("Garden is shown around you, not at its saved spot"))
     }
 
     @Test

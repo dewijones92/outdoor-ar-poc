@@ -121,6 +121,7 @@ data class SceneEditorState(
                 is ScenePlacement.Locating -> emptyList()
                 is ScenePlacement.NotAnchored,
                 is ScenePlacement.Placed,
+                is ScenePlacement.Adjusted,
                 is ScenePlacement.ShownHere,
                 -> activeScene?.objects.orEmpty()
             }

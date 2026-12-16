@@ -90,7 +90,11 @@ internal object SceneStateReducer {
         scenes: List<ArScene>,
     ): ArEngineState {
         val currentActive = state.sceneEditor.activeScene
-        val refreshedActive = currentActive?.let { active -> scenes.firstOrNull { it.id == active.id } }
+        val refreshedActive =
+            currentActive?.let { active ->
+                val fromDisk = scenes.firstOrNull { it.id == active.id } ?: return@let null
+                if (active.updatedAtEpochMs > fromDisk.updatedAtEpochMs) active else fromDisk
+            }
         val nextSelected =
             if (refreshedActive != null &&
                 refreshedActive.objects.any { it.id == state.sceneEditor.selectedObjectId }
@@ -232,6 +236,7 @@ internal object SceneStateReducer {
         updatedAtEpochMs: Long,
     ): ArEngineState {
         val scene = state.sceneEditor.activeScene ?: return state
+        if (delta == com.dewijones.outdoorar.ar.math.Degrees.ZERO) return state
         val updatedScene =
             scene.copy(
                 calibrationHeading = (scene.calibrationHeading + delta).normalizedSigned(),
@@ -242,6 +247,7 @@ internal object SceneStateReducer {
                 state.sceneEditor.copy(
                     activeScene = updatedScene,
                     savedScenes = upsertSavedScene(state.sceneEditor.savedScenes, updatedScene),
+                    placement = state.sceneEditor.placement.adjusted(),
                 ),
         )
     }
