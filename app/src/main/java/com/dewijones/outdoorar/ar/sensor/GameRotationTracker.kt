@@ -86,8 +86,11 @@ class GameRotationTracker(
     }
 
     fun addYawNudge(delta: Degrees) {
-        val updated = (yawNudge.get() + delta).normalizedSigned()
-        yawNudge.set(updated)
+        setYawNudge(yawNudge.get() + delta)
+    }
+
+    fun setYawNudge(nudge: Degrees) {
+        yawNudge.set(nudge.normalizedSigned())
         emitSample(
             rawAligned = latestRawAlignedOrientation.get(),
             timestampNanos = _orientation.value.timestampNanos,
@@ -95,11 +98,7 @@ class GameRotationTracker(
     }
 
     fun resetYawNudge() {
-        yawNudge.set(Degrees.ZERO)
-        emitSample(
-            rawAligned = latestRawAlignedOrientation.get(),
-            timestampNanos = _orientation.value.timestampNanos,
-        )
+        setYawNudge(Degrees.ZERO)
     }
 
     fun currentYawNudge(): Degrees = yawNudge.get()
