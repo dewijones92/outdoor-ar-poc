@@ -57,13 +57,13 @@ The scene is shown around you instead, and the card says why, when:
 - Location is off or not allowed, or no good GPS position arrives.
 - The compass is unreliable or unsteady. Move the phone in a figure of eight, then tap **Align** and **Locate again**.
 
-The app measures again whenever you switch mode or come back to the app, because both can change its sense of direction. It does not measure while you replay a recording.
+The app measures again whenever you switch mode, rotate the phone, or come back to the app, because those can change its sense of direction. Your open scene, objects, and editor controls stay open across screen rotation. It does not measure while you replay a recording.
 
 ### Correct or save the spot
 
 Tap **Align** to show these controls:
 
-- **Left**, **Right**, **Nearer** and **Further** move the whole scene 0.5 m relative to the way you are facing. This corrects GPS error for now and is not saved.
+- **Left**, **Right**, **Nearer** and **Further** move the whole scene 0.5 m relative to the way you are facing. This corrects GPS error for now and is not saved. Nudging or rotating a scene from its saved spot updates the top status card to show it has been adjusted until you tap **Save this spot** or **Locate again**.
 - **Locate again** repeats the measurement and places the scene again.
 - **Save this spot** keeps the scene where you see it now. Use it after correcting the position, or to give an older scene a saved spot.
 

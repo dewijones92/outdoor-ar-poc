@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,7 +80,6 @@ import com.dewijones.outdoorar.ar.sphere.LandmarkManifest
 import com.dewijones.outdoorar.ar.sphere.TransparentSphereRenderer
 import com.dewijones.outdoorar.ar.state.ArCoreHardwarePhase
 import com.dewijones.outdoorar.ar.state.ArEngineAction
-import com.dewijones.outdoorar.ar.state.ArEngineReducer
 import com.dewijones.outdoorar.ar.state.ArEngineState
 import com.dewijones.outdoorar.ar.state.ArSessionMode
 import com.dewijones.outdoorar.ar.state.CameraOwner
@@ -93,11 +93,10 @@ import com.dewijones.outdoorar.ar.state.SceneTool
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
-import java.util.concurrent.atomic.AtomicReference
 import androidx.compose.material3.Surface as ComposeSurface
 
 @Composable
-fun OutdoorArScreen() {
+fun OutdoorArScreen(viewModel: OutdoorArViewModel = remember { OutdoorArViewModel() }) {
     val context = LocalContext.current
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -124,44 +123,42 @@ fun OutdoorArScreen() {
             onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
         )
     } else {
-        OutdoorArViewport()
+        OutdoorArViewport(viewModel = viewModel)
     }
 }
 
 @Composable
-private fun OutdoorArViewport() {
+private fun OutdoorArViewport(viewModel: OutdoorArViewModel) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
 
-    var engineState by remember { mutableStateOf(ArEngineState()) }
-    val stateRef = remember { AtomicReference(engineState) }
+    val engineState by viewModel.engineState.collectAsState()
+    val pendingArchive by viewModel.pendingArchive.collectAsState()
+    val captureNote by viewModel.captureNote.collectAsState()
+    val stateRef = viewModel.stateRef
     val dispatch: (ArEngineAction) -> Unit =
-        remember(stateRef) {
+        remember(viewModel) {
             { action ->
-                var previous = stateRef.get()
-                val next =
-                    stateRef.updateAndGet { current ->
-                        previous = current
-                        ArEngineReducer.reduce(current, action)
-                    }
-                engineState = next
-                logPlacementDecisions(before = previous, action = action, after = next)
+                viewModel.dispatch(action) { before, dispatched, after ->
+                    logPlacementDecisions(before = before, action = dispatched, after = after)
+                }
             }
         }
 
-    val rotationTracker = remember(context) { GameRotationTracker(context) }
+    val rotationTracker =
+        remember(context, viewModel) {
+            GameRotationTracker(context).apply { setYawNudge(viewModel.yawNudge) }
+        }
     val telemetryRecorder = remember { TelemetryRecorder() }
     val tokenStore = remember(context) { CaptureTokenStore(context) }
     val sceneRepository = remember(context) { SceneRepository(SceneRepository.defaultDir(context)) }
     val locationProvider = remember(context) { DeviceLocationProvider(context) }
     var uploadConfig by remember(tokenStore) { mutableStateOf(tokenStore.loadConfig()) }
     var landmarkCount by remember { mutableStateOf(0) }
-    var pendingArchive by remember { mutableStateOf<PendingCaptureArchive?>(null) }
-    var captureNote by remember { mutableStateOf("") }
-    var showSettingsDialog by remember { mutableStateOf(false) }
-    var showScenesDialog by remember { mutableStateOf(false) }
-    var showAssetPickerDialog by remember { mutableStateOf(false) }
+    var showSettingsDialog by rememberSaveable { mutableStateOf(false) }
+    var showScenesDialog by rememberSaveable { mutableStateOf(false) }
+    var showAssetPickerDialog by rememberSaveable { mutableStateOf(false) }
     var currentGeoOrigin by remember { mutableStateOf<GeoOrigin?>(null) }
 
     val withPreciseLocation = rememberPreciseLocationGate(locationProvider)
@@ -211,6 +208,10 @@ private fun OutdoorArViewport() {
         renderer.setOpacity(engineState.opacity)
     }
 
+    LaunchedEffect(orientationSample.yawNudge) {
+        viewModel.updateYawNudge(orientationSample.yawNudge)
+    }
+
     LaunchedEffect(engineState.sceneEditor.activeScene) {
         val active = engineState.sceneEditor.activeScene ?: return@LaunchedEffect
         sceneRepository.save(active)
@@ -227,14 +228,12 @@ private fun OutdoorArViewport() {
         currentGeoOrigin = locationProvider.lastKnownGeoOrigin()
         runCatching { LandmarkManifest.loadFromAssets(context).landmarks.size }
             .onSuccess { count -> landmarkCount = count }
-        SphereTextureLoader.loadBundledSample(context)
-            .onSuccess { loaded ->
-                renderer.queueTextureBitmap(loaded.bitmap)
-                dispatch(ArEngineAction.TextureLoaded(label = loaded.displayName, isCustom = false))
-            }
-            .onFailure { exc ->
-                dispatch(ArEngineAction.TextureLoadFailed(exc.message ?: "Unable to load sample 360 overlay"))
-            }
+        restoreActiveSphereTexture(
+            context = context,
+            viewModel = viewModel,
+            renderer = renderer,
+            dispatch = dispatch,
+        )
     }
 
     CollectGyroTelemetryEffect(
@@ -277,6 +276,7 @@ private fun OutdoorArViewport() {
             coroutineScope.launch {
                 SphereTextureLoader.loadFromDocumentUri(context, uri)
                     .onSuccess { loaded ->
+                        viewModel.setCustomTextureUri(uri.toString())
                         renderer.queueTextureBitmap(loaded.bitmap)
                         dispatch(ArEngineAction.TextureLoaded(label = loaded.displayName, isCustom = true))
                     }
@@ -376,6 +376,7 @@ private fun OutdoorArViewport() {
                     coroutineScope.launch {
                         SphereTextureLoader.loadBundledSample(context)
                             .onSuccess { loaded ->
+                                viewModel.setCustomTextureUri(null)
                                 renderer.queueTextureBitmap(loaded.bitmap)
                                 dispatch(ArEngineAction.TextureLoaded(label = loaded.displayName, isCustom = false))
                             }
@@ -404,8 +405,8 @@ private fun OutdoorArViewport() {
                                 coroutineScope = coroutineScope,
                             ),
                         onArchiveReady = { archive ->
-                            captureNote = ""
-                            pendingArchive = archive
+                            viewModel.setCaptureNote("")
+                            viewModel.setPendingArchive(archive)
                         },
                         dispatch = dispatch,
                     )
@@ -460,7 +461,7 @@ private fun OutdoorArViewport() {
         showSettingsDialog = showSettingsDialog,
         uploadConfig = uploadConfig,
         captureNote = captureNote,
-        onNoteChanged = { captureNote = it },
+        onNoteChanged = { viewModel.setCaptureNote(it) },
         onShareClick = {
             val archive = pendingArchive ?: return@CaptureModalHost
             CaptureFlowActions.shareArchive(
@@ -468,7 +469,7 @@ private fun OutdoorArViewport() {
                 archive = archive,
                 note = captureNote,
                 coroutineScope = coroutineScope,
-                onArchiveUpdated = { pendingArchive = it },
+                onArchiveUpdated = { viewModel.setPendingArchive(it) },
                 dispatch = dispatch,
             )
         },
@@ -480,13 +481,13 @@ private fun OutdoorArViewport() {
                 note = captureNote,
                 uploadConfig = uploadConfig,
                 coroutineScope = coroutineScope,
-                onArchiveUpdated = { pendingArchive = it },
+                onArchiveUpdated = { viewModel.setPendingArchive(it) },
                 dispatch = dispatch,
             )
         },
         onOpenSettingsClick = { showSettingsDialog = true },
         onDismissCapture = {
-            pendingArchive = null
+            viewModel.setPendingArchive(null)
             dispatch(ArEngineAction.DismissCaptureSheet)
         },
         onSaveSettings = { repoSlug, pat ->
@@ -500,6 +501,38 @@ private fun OutdoorArViewport() {
         },
         onDismissSettings = { showSettingsDialog = false },
     )
+}
+
+private suspend fun restoreActiveSphereTexture(
+    context: Context,
+    viewModel: OutdoorArViewModel,
+    renderer: TransparentSphereRenderer,
+    dispatch: (ArEngineAction) -> Unit,
+) {
+    val customUri = viewModel.customTextureUriString
+    if (customUri != null) {
+        val loaded = SphereTextureLoader.loadFromDocumentUri(context, Uri.parse(customUri)).getOrNull()
+        if (loaded != null) {
+            renderer.queueTextureBitmap(loaded.bitmap)
+            val current = viewModel.stateRef.get()
+            if (current.textureLabel != loaded.displayName || !current.isCustomTexture) {
+                dispatch(ArEngineAction.TextureLoaded(label = loaded.displayName, isCustom = true))
+            }
+            return
+        }
+        viewModel.setCustomTextureUri(null)
+    }
+    SphereTextureLoader.loadBundledSample(context)
+        .onSuccess { loaded ->
+            renderer.queueTextureBitmap(loaded.bitmap)
+            val current = viewModel.stateRef.get()
+            if (current.textureLabel != loaded.displayName || current.isCustomTexture) {
+                dispatch(ArEngineAction.TextureLoaded(label = loaded.displayName, isCustom = false))
+            }
+        }
+        .onFailure { exc ->
+            dispatch(ArEngineAction.TextureLoadFailed(exc.message ?: "Unable to load sample 360 overlay"))
+        }
 }
 
 @Composable
