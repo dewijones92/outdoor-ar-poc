@@ -83,7 +83,9 @@ test('start, create a scene and place an object over the fake camera', async ({ 
   await page.getByPlaceholder('New scene name').fill('Smoke test');
   await page.getByRole('button', { name: 'Create' }).click();
   await expect(page.locator('#scene-name')).toHaveText('Smoke test');
+  await expect(page.locator('#scene-status')).toContainText('Spot not saved: tracking had not started');
 
+  await expect(page.locator('.notice')).toHaveCount(0, { timeout: 15_000 });
   await page.getByRole('button', { name: '+ Object' }).click();
   await page.getByRole('button', { name: 'Meter Cube' }).click();
   const canvas = page.locator('#scene');

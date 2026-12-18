@@ -27,8 +27,12 @@ export class SurveyRun {
   ) {}
 
   start(): void {
-    console.info(`[survey] start id=${this.surveyId}`);
-    window.addEventListener('deviceorientationabsolute', this.onAbsolute as EventListener);
+    console.info(`[survey] start id=${this.surveyId} hasOrientation=${this.engine.hasOrientation()}`);
+    if (!this.engine.hasOrientation()) {
+      this.fail('NotTracking');
+      return;
+    }
+    window.addEventListener('deviceorientationabsolute', this.onAbsolute);
     window.addEventListener('deviceorientation', this.onRelative);
     this.timeoutHandle = window.setTimeout(() => this.finish('timeout'), SURVEY_TIMEOUT_MS);
     if (!('geolocation' in navigator)) {
@@ -45,13 +49,13 @@ export class SurveyRun {
   stop(): void {
     if (this.watchId !== null) navigator.geolocation.clearWatch(this.watchId);
     if (this.timeoutHandle !== null) window.clearTimeout(this.timeoutHandle);
-    window.removeEventListener('deviceorientationabsolute', this.onAbsolute as EventListener);
+    window.removeEventListener('deviceorientationabsolute', this.onAbsolute);
     window.removeEventListener('deviceorientation', this.onRelative);
     this.watchId = null;
     this.timeoutHandle = null;
   }
 
-  private readonly onAbsolute = (event: CompassEvent) => {
+  private readonly onAbsolute = (event: DeviceOrientationEvent) => {
     if (!event.absolute || event.alpha === null || event.beta === null || event.gamma === null) return;
     this.compassSamples++;
     const done = this.engine.surveyCompassEuler(

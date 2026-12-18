@@ -42,7 +42,7 @@ async function safely(check: () => Promise<boolean>): Promise<boolean> {
   }
 }
 
-export interface EventSource {
+export interface ListenerTarget {
   addEventListener(type: string, listener: (event: Event) => void): void;
   removeEventListener(type: string, listener: (event: Event) => void): void;
 }
@@ -53,7 +53,7 @@ export interface Timers {
 }
 
 export function waitForEvent(
-  source: EventSource,
+  source: ListenerTarget,
   types: readonly string[],
   accept: (event: Event) => boolean,
   timeoutMs: number,
