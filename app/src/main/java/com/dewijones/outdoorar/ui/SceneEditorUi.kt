@@ -58,7 +58,6 @@ import com.dewijones.outdoorar.ar.state.SceneMoveDirection
 import com.dewijones.outdoorar.ar.state.ScenePlacementText
 import com.dewijones.outdoorar.ar.state.SceneTool
 import java.util.Locale
-import java.util.UUID
 
 data class SceneDialogState(
     val showScenesDialog: Boolean,
@@ -82,7 +81,7 @@ object SceneViewportInteractions {
     ) {
         val delta = Degrees(dragAmountPx * degreesPerPixel)
         if (activeTool is SceneTool.AlignOrigin) {
-            dispatch(ArEngineAction.NudgeCalibrationHeading(delta))
+            dispatch(ArEngineAction.NudgeCalibrationHeading(delta, System.currentTimeMillis()))
         } else {
             onYawNudge(delta)
         }
@@ -130,7 +129,7 @@ object SceneViewportInteractions {
         val current = editor.visibleObjects.firstOrNull { it.id == drag.objectId } ?: return drag
         val step = SceneObjectDragger.step(drag, current, rays, editor.sceneToWorld)
         step.position?.let { moved ->
-            dispatch(ArEngineAction.UpdatePlacedObject(current.copy(position = moved)))
+            dispatch(ArEngineAction.UpdatePlacedObject(current.copy(position = moved), System.currentTimeMillis()))
         }
         return step.drag
     }
@@ -151,12 +150,12 @@ object SceneViewportInteractions {
                     )
                 val placed =
                     PlacedObject(
-                        id = PlacedObjectId("obj_${UUID.randomUUID().toString().take(8)}"),
+                        id = PlacedObjectId.random(),
                         assetId = tool.assetId,
                         position = placementPos,
                         anchorKind = tool.assetId.defaultAnchorKind,
                     )
-                dispatch(ArEngineAction.AddPlacedObject(placed))
+                dispatch(ArEngineAction.AddPlacedObject(placed, System.currentTimeMillis()))
             }
             is SceneTool.Inspect -> {
                 val hitId =

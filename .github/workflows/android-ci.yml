@@ -45,9 +45,9 @@ jobs:
         if: steps.check_gradle.outputs.has_gradle == 'true'
         run: chmod +x ./gradlew
 
-      - name: Run ktlint, detekt, unit tests, Android Lint, and debug APK build
+      - name: Run ktlint, detekt, app and shared JVM/JS unit tests, Android Lint, and debug APK build
         if: steps.check_gradle.outputs.has_gradle == 'true'
-        run: ./gradlew ktlintCheck detekt testDebugUnitTest lintDebug assembleDebug --stacktrace
+        run: ./gradlew ktlintCheck detekt testDebugUnitTest :shared:allTests lintDebug assembleDebug --stacktrace
 
       - name: Set up Python for visual AR replay verification
         if: steps.check_gradle.outputs.has_gradle == 'true' && success()
@@ -104,5 +104,9 @@ jobs:
             app/build/reports/lint-results-debug.*
             app/build/reports/detekt/
             app/build/reports/ktlint/
+            shared/build/reports/tests/
+            shared/build/test-results/
+            shared/build/reports/detekt/
+            shared/build/reports/ktlint/
           if-no-files-found: ignore
           retention-days: 14

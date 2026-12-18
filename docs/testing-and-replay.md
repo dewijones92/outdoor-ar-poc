@@ -4,7 +4,11 @@ This repository combines two complementary verification layers so outdoor AR tra
 
 ## 1. Automated CI Regression Suite (Headless JVM)
 
-Every Pull Request executes `./gradlew ktlintCheck detekt testDebugUnitTest lintDebug assembleDebug` in `.github/workflows/android-ci.yml`. Beyond unit tests for quaternion math, two-ray triangulation, sky-dome projections, and `SphereMesh` inside-facing winding, the suite runs two deterministic regression tests:
+Every Pull Request executes `./gradlew ktlintCheck detekt testDebugUnitTest :shared:allTests lintDebug assembleDebug` in `.github/workflows/android-ci.yml`.
+
+Tests for the shared brain (quaternion math, two-ray triangulation, sky-dome projections, the pose filter, GPS and north averaging, scene picking and dragging, the scene file format, and the reducers) live in `shared/src/commonTest` and use `kotlin.test`. `:shared:allTests` runs each of them twice: on the JVM (`:shared:jvmTest`) and as JavaScript on Node.js (`:shared:jsTest`), so a difference between the Android and web builds fails CI. `shared/src/jvmTest` holds JVM-only checks, such as `FixedDecimal` matching `String.format` exactly.
+
+Tests for Android-side code (field capture, `SceneRepository` files, `SphereMesh` inside-facing winding, and the screen interactions) stay in `app/src/test` and run with `testDebugUnitTest`. Fixtures used by both, such as `GeoFixture` and `ViewportFixture`, live in `shared/src/testFixtures` and are compiled into both test source sets. The app suite also runs two deterministic regression tests:
 
 - **`SensorTraceReplayTest`**: replays two complementary traces parsed through the shared `SensorTraceCodec` into `AntiJumpPoseFilter`:
   - **Synthetic garden walk trace** (`app/src/test/resources/traces/garden_walk_regression_trace.json`, 120 frames / 4 s at 30 fps): enforces zero slerp lag during brisk 72 deg/s IMU-matched sweeps, bounded per-frame angular steps (no single-frame teleport) on an injected 12 deg ARCore loop-closure snap, convergence within 0.6 s after relocalization, and frozen 6DoF translation with smooth IMU carry-through across a 15-frame `PAUSED` sky-tilt dropout and recovery.
@@ -18,7 +22,7 @@ Large raw ARCore `.mp4` test videos are stored outside git history as versioned 
 ```bash
 # 1. Run Kotlin unit tests (exports app/build/reports/ar-replay/pixel7_garden_63s_filtered.json)
 export ANDROID_HOME=/path/to/android-sdk
-./gradlew ktlintCheck detekt testDebugUnitTest lintDebug assembleDebug
+./gradlew ktlintCheck detekt testDebugUnitTest :shared:allTests lintDebug assembleDebug
 
 # 2. Download and SHA-256-verify the full 63.5 s Pixel 7 ARCore MP4 into git-ignored datasets/cache/
 python3 tools/fetch_datasets.py
@@ -36,7 +40,7 @@ Run the full suite locally:
 
 ```bash
 export ANDROID_HOME=/path/to/android-sdk
-./gradlew ktlintCheck detekt testDebugUnitTest lintDebug assembleDebug
+./gradlew ktlintCheck detekt testDebugUnitTest :shared:allTests lintDebug assembleDebug
 ```
 
 ## 2. Recording an ARCore Dataset on Pixel 7

@@ -5,19 +5,12 @@ import android.opengl.Matrix
 import com.dewijones.outdoorar.ar.scene.AnchorKind
 import com.dewijones.outdoorar.ar.scene.AssetId
 import com.dewijones.outdoorar.ar.scene.PlacedObject
-import com.dewijones.outdoorar.ar.scene.PlacedObjectId
 import com.dewijones.outdoorar.ar.scene.SceneTransform
 import com.dewijones.outdoorar.ar.sphere.GlShaderUtils
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.util.EnumMap
-
-data class SceneRenderSnapshot(
-    val objects: List<PlacedObject> = emptyList(),
-    val selectedObjectId: PlacedObjectId? = null,
-    val transform: SceneTransform = SceneTransform(),
-)
 
 class SceneObjectRenderer(
     private val meshProvider: AssetMeshProvider = ProceduralMeshCatalog,

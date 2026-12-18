@@ -82,6 +82,7 @@ class OutdoorArViewModelTest {
                 surveyId = initialSurvey.id,
                 outcome = SurveyOutcome.Measured(GeoFixture.survey()),
                 yawNudge = Degrees.ZERO,
+                updatedAtEpochMs = 3_000L,
             ),
         )
         viewModel.dispatch(ArEngineAction.SelectObject(cube.id))
@@ -107,6 +108,7 @@ class OutdoorArViewModelTest {
                 surveyId = resumedSurvey.id,
                 outcome = SurveyOutcome.Measured(GeoFixture.survey()),
                 yawNudge = Degrees.ZERO,
+                updatedAtEpochMs = 4_000L,
             ),
         )
         assertTrue(viewModel.engineState.value.sceneEditor.placement is ScenePlacement.Placed)

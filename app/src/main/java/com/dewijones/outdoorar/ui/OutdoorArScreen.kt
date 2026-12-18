@@ -72,6 +72,7 @@ import com.dewijones.outdoorar.ar.math.Seconds
 import com.dewijones.outdoorar.ar.math.TrackingSource
 import com.dewijones.outdoorar.ar.scene.DeviceLocationProvider
 import com.dewijones.outdoorar.ar.scene.GeoOrigin
+import com.dewijones.outdoorar.ar.scene.PlacedObjectId
 import com.dewijones.outdoorar.ar.scene.SceneRepository
 import com.dewijones.outdoorar.ar.sensor.GameRotationTracker
 import com.dewijones.outdoorar.ar.sensor.OrientationSample
@@ -358,9 +359,15 @@ private fun OutdoorArViewport(viewModel: OutdoorArViewModel) {
             engineState.sceneEditor.selectedObject?.let { selected ->
                 SelectedObjectInspectorCard(
                     placedObject = selected,
-                    onUpdateObject = { updated -> dispatch(ArEngineAction.UpdatePlacedObject(updated)) },
-                    onDuplicate = { dispatch(ArEngineAction.DuplicateSelectedObject()) },
-                    onDelete = { dispatch(ArEngineAction.DeleteSelectedObject()) },
+                    onUpdateObject = { updated ->
+                        dispatch(ArEngineAction.UpdatePlacedObject(updated, System.currentTimeMillis()))
+                    },
+                    onDuplicate = {
+                        dispatch(
+                            ArEngineAction.DuplicateSelectedObject(PlacedObjectId.random(), System.currentTimeMillis()),
+                        )
+                    },
+                    onDelete = { dispatch(ArEngineAction.DeleteSelectedObject(System.currentTimeMillis())) },
                     onClearSelection = { dispatch(ArEngineAction.SelectObject(null)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -762,11 +769,12 @@ private fun resolveTrackingBadge(
     sensorAvailable: Boolean,
     telemetrySource: TrackingSource,
 ): TrackingBadge {
-    if (state.capturePhase is CapturePhase.Capturing) {
-        val suffix = if (state.capturePhase.includesArCoreMp4) "MP4 + IMU" else "3DoF IMU"
+    val capturePhase = state.capturePhase
+    if (capturePhase is CapturePhase.Capturing) {
+        val suffix = if (capturePhase.includesArCoreMp4) "MP4 + IMU" else "3DoF IMU"
         return TrackingBadge("CAPTURE | $suffix", Color(0xFFEF5350))
     }
-    if (state.capturePhase is CapturePhase.Packing) {
+    if (capturePhase is CapturePhase.Packing) {
         return TrackingBadge("PACKING ZIP", Color(0xFFFFB74D))
     }
     return when (val mode = state.sessionMode) {

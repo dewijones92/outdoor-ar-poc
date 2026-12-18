@@ -43,6 +43,21 @@ reviews:
         GL thread, a lost 8-bit alpha EGL config, translucent surface or media-overlay Z order, and leaked buffers,
         textures or programs. Check quaternion and matrix maths for handedness, normalisation and row versus column
         order.
+    - path: "shared/src/**/ar/**"
+      instructions: >-
+        AR engine brain shared by the Android app and the PWA (docs/adr/0007). Flag a magnetometer heading reaching
+        the camera orientation outside the one-off north measurement that places a saved scene (ADR 0005); content
+        frozen or hidden instead of carried forward on rotation deltas when ARCore is not TRACKING; a live IMU value
+        able to reach ARCore replay; and quaternion or matrix maths with the wrong handedness, missing
+        normalisation, or row versus column order mixed up.
+    - path: "shared/src/**"
+      instructions: >-
+        Kotlin Multiplatform brain compiled for the JVM (Android) and JavaScript (PWA); see AGENTS.md invariant 10
+        and docs/adr/0007. In commonMain and commonTest flag any android.*, java.*, javax.*, String.format,
+        System.* or synchronized use; number text must go through FixedDecimal so Android and the PWA print the
+        same digits. Reducers stay pure: flag a reducer that reads the clock or generates an id or UUID instead of
+        taking the time and any new object id from the action. Flag pure logic added to app that belongs here, and
+        Float maths that relies on 32-bit rounding, which Kotlin/JS does not have.
     - path: "app/src/main/java/**/ui/**"
       instructions: >-
         Jetpack Compose UI. Flag state the reducer owns being duplicated in remember blocks, side effects that can
@@ -53,6 +68,17 @@ reviews:
         tolerance, not on a stand-in that always passes or a value copied from the code under test. Flag sleeps
         standing in for a condition, non-deterministic input, and trace fixtures that carry GPS, wall-clock
         timestamps or other personal data (docs/testing-and-replay.md).
+    - path: "shared/src/*Test/**"
+      instructions: >-
+        Check the test would fail if the behaviour broke: it asserts on the real outcome with a meaningful
+        tolerance, not on a stand-in that always passes or a value copied from the code under test. Flag sleeps
+        standing in for a condition, non-deterministic input, and trace fixtures that carry GPS, wall-clock
+        timestamps or other personal data (docs/testing-and-replay.md). commonTest uses kotlin.test and runs on
+        both the JVM and JS, so flag JUnit or JVM-only APIs there; those belong in jvmTest.
+    - path: "shared/src/testFixtures/**"
+      instructions: >-
+        Fixtures compiled into both the shared and the app test source sets. Flag fixtures that carry GPS,
+        wall-clock timestamps or other personal data, and JVM-only APIs, since commonTest also runs on JS.
     - path: "tools/**"
       instructions: >-
         Python run in CI. Flag a failure that is swallowed or exits 0, a network fetch without a pinned hash, and

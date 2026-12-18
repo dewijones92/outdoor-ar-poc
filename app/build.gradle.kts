@@ -95,6 +95,12 @@ android {
         buildConfig = true
     }
 
+    sourceSets {
+        getByName("test") {
+            kotlin.srcDir("$rootDir/shared/src/testFixtures/kotlin")
+        }
+    }
+
     lint {
         abortOnError = true
         warningsAsErrors = false
@@ -118,6 +124,7 @@ detekt {
 }
 
 dependencies {
+    implementation(project(":shared"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)

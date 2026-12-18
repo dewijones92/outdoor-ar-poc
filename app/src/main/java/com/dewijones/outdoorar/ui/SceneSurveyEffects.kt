@@ -60,6 +60,7 @@ fun RunSceneSurveyEffect(
                         surveyId = request.id,
                         outcome = outcome,
                         yawNudge = rotationTracker.currentYawNudge(),
+                        updatedAtEpochMs = System.currentTimeMillis(),
                     ),
                 )
             }

@@ -25,15 +25,6 @@ data class CaptureFrameSample(
     val yawNudge: Degrees = Degrees.ZERO,
 )
 
-data class TelemetrySummary(
-    val frameCount: Int = 0,
-    val durationSeconds: Float = 0f,
-    val averageFps: Float = 0f,
-    val slerpBlendCount: Int = 0,
-    val pausedFrameCount: Int = 0,
-    val maxSingleFrameYawDelta: Degrees = Degrees.ZERO,
-)
-
 data class CaptureBuildInfo(
     val appVersionName: String,
     val appVersionCode: Int,
