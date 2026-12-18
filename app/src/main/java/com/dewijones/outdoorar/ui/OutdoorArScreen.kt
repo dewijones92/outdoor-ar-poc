@@ -769,11 +769,12 @@ private fun resolveTrackingBadge(
     sensorAvailable: Boolean,
     telemetrySource: TrackingSource,
 ): TrackingBadge {
-    if (state.capturePhase is CapturePhase.Capturing) {
-        val suffix = if (state.capturePhase.includesArCoreMp4) "MP4 + IMU" else "3DoF IMU"
+    val capturePhase = state.capturePhase
+    if (capturePhase is CapturePhase.Capturing) {
+        val suffix = if (capturePhase.includesArCoreMp4) "MP4 + IMU" else "3DoF IMU"
         return TrackingBadge("CAPTURE | $suffix", Color(0xFFEF5350))
     }
-    if (state.capturePhase is CapturePhase.Packing) {
+    if (capturePhase is CapturePhase.Packing) {
         return TrackingBadge("PACKING ZIP", Color(0xFFFFB74D))
     }
     return when (val mode = state.sessionMode) {
