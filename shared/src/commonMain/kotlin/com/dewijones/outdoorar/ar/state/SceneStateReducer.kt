@@ -5,7 +5,6 @@ import com.dewijones.outdoorar.ar.scene.ArScene
 import com.dewijones.outdoorar.ar.scene.PlacedObject
 import com.dewijones.outdoorar.ar.scene.PlacedObjectId
 import com.dewijones.outdoorar.ar.scene.SceneTransform
-import java.util.UUID
 
 internal object SceneStateReducer {
     fun reduce(
@@ -181,15 +180,14 @@ internal object SceneStateReducer {
 
     private fun reduceDuplicateSelected(
         state: ArEngineState,
-        newObjectId: PlacedObjectId?,
+        newObjectId: PlacedObjectId,
         updatedAtEpochMs: Long,
     ): ArEngineState {
         val scene = state.sceneEditor.activeScene ?: return state
         val selected = state.sceneEditor.selectedObject ?: return state
-        val duplicateId = newObjectId ?: PlacedObjectId("obj_${UUID.randomUUID().toString().take(8)}")
         val copy =
             selected.copy(
-                id = duplicateId,
+                id = newObjectId,
                 position = selected.position.translated(dx = 0.6f),
             )
         val updatedScene =

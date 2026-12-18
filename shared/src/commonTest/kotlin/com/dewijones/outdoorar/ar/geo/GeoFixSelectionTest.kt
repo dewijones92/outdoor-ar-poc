@@ -3,10 +3,10 @@ package com.dewijones.outdoorar.ar.geo
 import com.dewijones.outdoorar.ar.math.PositiveMeters
 import com.dewijones.outdoorar.ar.math.Vec3
 import com.dewijones.outdoorar.ar.scene.GeoOrigin
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class GeoFixSelectionTest {
     private val farAway = GeoFixture.fromHome(east = 40_000f, north = -90_000f)

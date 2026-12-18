@@ -3,6 +3,7 @@ package com.dewijones.outdoorar.ar.geo
 import com.dewijones.outdoorar.ar.math.Degrees
 import com.dewijones.outdoorar.ar.math.DisplayAlignedRotation
 import com.dewijones.outdoorar.ar.math.RotationMath
+import com.dewijones.outdoorar.ar.math.degreesFromRadians
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -105,8 +106,8 @@ class NorthEstimator {
         val meanCosine = radians.sumOf { cos(it) } / radians.size
         val agreement = hypot(meanSine, meanCosine).coerceIn(SMALLEST_AGREEMENT, 1.0)
         return CircularAverage(
-            mean = Degrees(Math.toDegrees(atan2(meanSine, meanCosine)).toFloat()),
-            spread = Degrees(Math.toDegrees(sqrt(-2.0 * ln(agreement))).toFloat()),
+            mean = Degrees(degreesFromRadians(atan2(meanSine, meanCosine)).toFloat()),
+            spread = Degrees(degreesFromRadians(sqrt(-2.0 * ln(agreement))).toFloat()),
         )
     }
 

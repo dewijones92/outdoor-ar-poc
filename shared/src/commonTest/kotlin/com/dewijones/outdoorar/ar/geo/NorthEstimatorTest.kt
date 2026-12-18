@@ -3,15 +3,15 @@ package com.dewijones.outdoorar.ar.geo
 import com.dewijones.outdoorar.ar.math.Degrees
 import com.dewijones.outdoorar.ar.math.Vec3
 import com.dewijones.outdoorar.ar.math.ViewportFixture
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sin
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class NorthEstimatorTest {
     private class Finish(
@@ -41,7 +41,7 @@ class NorthEstimatorTest {
         val reading = measure(northAt = { seconds -> -10f + 10f * seconds }).reading()
 
         val problem = (reading as NorthReading.NotReady).problem
-        assertTrue("Expected an unsteady compass but was $problem", problem is SurveyProblem.CompassUnsteady)
+        assertTrue(problem is SurveyProblem.CompassUnsteady, "Expected an unsteady compass but was $problem")
     }
 
     @Test
@@ -61,7 +61,7 @@ class NorthEstimatorTest {
         assertFalse(afterTwoSeconds.isSettled)
 
         val finish = requireNotNull(measureUntilFinal(northAt = converging))
-        assertTrue("Finished after ${finish.afterSeconds} s", finish.afterSeconds in 4.5f..7.5f)
+        assertTrue(finish.afterSeconds in 4.5f..7.5f, "Finished after ${finish.afterSeconds} s")
         assertEquals(0f, finish.north.magneticNorth.value, 1f)
         assertEquals(CompassTrust.GOOD, finish.north.trust)
         assertTrue(finish.north.isSettled)
@@ -83,7 +83,7 @@ class NorthEstimatorTest {
         val finish = requireNotNull(measureUntilFinal(northAt = { seconds -> 0.8f * seconds }))
 
         assertEquals(8f, finish.afterSeconds, 0.1f)
-        assertTrue("Spread was ${finish.north.spread}", finish.north.spread < Degrees(1f))
+        assertTrue(finish.north.spread < Degrees(1f), "Spread was ${finish.north.spread}")
         assertFalse(finish.north.isSettled)
         assertEquals(CompassTrust.LOW, finish.north.trust)
     }

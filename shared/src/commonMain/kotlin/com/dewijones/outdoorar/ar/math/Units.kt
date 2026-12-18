@@ -1,11 +1,18 @@
 package com.dewijones.outdoorar.ar.math
 
+import kotlin.jvm.JvmInline
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val DEG_TO_RAD = (PI / 180.0).toFloat()
 private const val RAD_TO_DEG = (180.0 / PI).toFloat()
+private const val DEG_TO_RAD_DOUBLE = PI / 180.0
+private const val RAD_TO_DEG_DOUBLE = 180.0 / PI
+
+fun radiansFromDegrees(degrees: Double): Double = degrees * DEG_TO_RAD_DOUBLE
+
+fun degreesFromRadians(radians: Double): Double = radians * RAD_TO_DEG_DOUBLE
 
 @JvmInline
 value class Degrees(val value: Float) : Comparable<Degrees> {

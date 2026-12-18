@@ -70,7 +70,7 @@ class SceneViewportInteractionsTest {
     fun draggingMovesTheCurrentObjectWithoutRevertingOtherEdits() {
         val drag =
             requireNotNull(SceneViewportInteractions.grabObject(state.sceneEditor, viewport.raysAt(540f, 1700f)))
-        dispatch(ArEngineAction.UpdatePlacedObject(cube.copy(scale = PositiveScale.clamped(2f))))
+        dispatch(ArEngineAction.UpdatePlacedObject(cube.copy(scale = PositiveScale.clamped(2f)), 1_000L))
 
         SceneViewportInteractions.handleObjectDrag(state.sceneEditor, drag, viewport.raysAt(300f, 1700f), dispatch)
 

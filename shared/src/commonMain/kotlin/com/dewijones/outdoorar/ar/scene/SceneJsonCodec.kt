@@ -1,12 +1,11 @@
 package com.dewijones.outdoorar.ar.scene
 
-import android.content.Context
 import com.dewijones.outdoorar.ar.math.Degrees
 import com.dewijones.outdoorar.ar.math.Meters
 import com.dewijones.outdoorar.ar.math.PositiveMeters
-import java.io.File
-import java.util.Locale
-import java.util.UUID
+import com.dewijones.outdoorar.ar.text.FixedDecimal
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 
 object SceneJsonCodec {
     fun toJson(scene: ArScene): String =
@@ -16,10 +15,10 @@ object SceneJsonCodec {
             append("  \"name\": \"").append(escapeJson(scene.name)).append("\",\n")
             scene.origin?.let { appendOrigin(it) }
             scene.sceneNorth?.let { north ->
-                append("  \"sceneNorthDeg\": ").append(String.format(Locale.US, "%.3f", north.value)).append(",\n")
+                append("  \"sceneNorthDeg\": ").append(FixedDecimal.format(north.value, 3)).append(",\n")
             }
             append("  \"calibrationHeadingDeg\": ")
-                .append(String.format(Locale.US, "%.3f", scene.calibrationHeading.value)).append(",\n")
+                .append(FixedDecimal.format(scene.calibrationHeading.value, 3)).append(",\n")
             append("  \"createdAtEpochMs\": ").append(scene.createdAtEpochMs).append(",\n")
             append("  \"updatedAtEpochMs\": ").append(scene.updatedAtEpochMs).append(",\n")
             append("  \"objects\": [\n")
@@ -27,11 +26,11 @@ object SceneJsonCodec {
                 append("    {\n")
                 append("      \"objId\": \"").append(escapeJson(obj.id.value)).append("\",\n")
                 append("      \"assetId\": \"").append(obj.assetId.name).append("\",\n")
-                append("      \"x\": ").append(String.format(Locale.US, "%.4f", obj.position.x)).append(",\n")
-                append("      \"y\": ").append(String.format(Locale.US, "%.4f", obj.position.y)).append(",\n")
-                append("      \"z\": ").append(String.format(Locale.US, "%.4f", obj.position.z)).append(",\n")
-                append("      \"yawDeg\": ").append(String.format(Locale.US, "%.3f", obj.yaw.value)).append(",\n")
-                append("      \"scale\": ").append(String.format(Locale.US, "%.3f", obj.scale.value)).append(",\n")
+                append("      \"x\": ").append(FixedDecimal.format(obj.position.x, 4)).append(",\n")
+                append("      \"y\": ").append(FixedDecimal.format(obj.position.y, 4)).append(",\n")
+                append("      \"z\": ").append(FixedDecimal.format(obj.position.z, 4)).append(",\n")
+                append("      \"yawDeg\": ").append(FixedDecimal.format(obj.yaw.value, 3)).append(",\n")
+                append("      \"scale\": ").append(FixedDecimal.format(obj.scale.value, 3)).append(",\n")
                 append("      \"anchorKind\": \"").append(obj.anchorKind.name).append("\"\n")
                 append("    }")
                 if (idx < scene.objects.lastIndex) append(',')
@@ -41,6 +40,7 @@ object SceneJsonCodec {
             append("}\n")
         }
 
+    @OptIn(ExperimentalUuidApi::class)
     fun parseJson(jsonText: String): ArScene {
         val header = jsonText.substringBefore("\"objects\"")
         val id = extractString(header, "id") ?: error("Missing scene id")
@@ -55,7 +55,7 @@ object SceneJsonCodec {
         val objects =
             objRegex.findAll(objectsBlock).map { match ->
                 val block = match.value
-                val objId = extractString(block, "objId") ?: UUID.randomUUID().toString()
+                val objId = extractString(block, "objId") ?: Uuid.random().toString()
                 val asset = AssetId.fromNameOrDefault(extractString(block, "assetId").orEmpty())
                 val x = (extractDouble(block, "x") ?: 0.0).toFloat()
                 val y = (extractDouble(block, "y") ?: 0.0).toFloat()
@@ -86,13 +86,13 @@ object SceneJsonCodec {
     }
 
     private fun StringBuilder.appendOrigin(origin: GeoOrigin) {
-        append("  \"latitude\": ").append(String.format(Locale.US, "%.7f", origin.latitude.value)).append(",\n")
-        append("  \"longitude\": ").append(String.format(Locale.US, "%.7f", origin.longitude.value)).append(",\n")
+        append("  \"latitude\": ").append(FixedDecimal.format(origin.latitude.value, 7)).append(",\n")
+        append("  \"longitude\": ").append(FixedDecimal.format(origin.longitude.value, 7)).append(",\n")
         origin.altitudeMeters?.let { alt ->
-            append("  \"altitudeMeters\": ").append(String.format(Locale.US, "%.2f", alt.value)).append(",\n")
+            append("  \"altitudeMeters\": ").append(FixedDecimal.format(alt.value, 2)).append(",\n")
         }
         origin.accuracyMeters?.let { acc ->
-            append("  \"accuracyMeters\": ").append(String.format(Locale.US, "%.2f", acc.value)).append(",\n")
+            append("  \"accuracyMeters\": ").append(FixedDecimal.format(acc.value, 2)).append(",\n")
         }
     }
 
@@ -139,93 +139,4 @@ object SceneJsonCodec {
             .replace("\"", "\\\"")
             .replace("\n", "\\n")
             .replace("\r", "")
-}
-
-class SceneRepository(
-    private val scenesDir: File,
-) {
-    fun create(
-        name: String,
-        origin: GeoOrigin? = null,
-        nowEpochMs: Long = System.currentTimeMillis(),
-    ): ArScene {
-        val scene =
-            ArScene(
-                id = SceneId("scene_${UUID.randomUUID().toString().take(8)}"),
-                name = name.trim().ifEmpty { "Untitled Scene" },
-                origin = origin,
-                calibrationHeading = Degrees.ZERO,
-                createdAtEpochMs = nowEpochMs,
-                updatedAtEpochMs = nowEpochMs,
-                objects = emptyList(),
-            )
-        save(scene)
-        return scene
-    }
-
-    fun listAll(): List<ArScene> {
-        if (!scenesDir.isDirectory) return emptyList()
-        return scenesDir.listFiles { file -> file.isFile && file.extension == "json" }
-            .orEmpty()
-            .mapNotNull { file -> runCatching { SceneJsonCodec.parseJson(file.readText(Charsets.UTF_8)) }.getOrNull() }
-            .sortedByDescending { it.updatedAtEpochMs }
-    }
-
-    fun load(id: SceneId): ArScene? {
-        val file = sceneFile(id)
-        if (!file.isFile) return null
-        return runCatching { SceneJsonCodec.parseJson(file.readText(Charsets.UTF_8)) }.getOrNull()
-    }
-
-    fun save(scene: ArScene): ArScene {
-        if (!scenesDir.exists()) scenesDir.mkdirs()
-        sceneFile(scene.id).writeText(SceneJsonCodec.toJson(scene), Charsets.UTF_8)
-        return scene
-    }
-
-    fun rename(
-        id: SceneId,
-        newName: String,
-        nowEpochMs: Long = System.currentTimeMillis(),
-    ): ArScene? {
-        val existing = load(id) ?: return null
-        val updated =
-            existing.copy(
-                name = newName.trim().ifEmpty { existing.name },
-                updatedAtEpochMs = nowEpochMs,
-            )
-        return save(updated)
-    }
-
-    fun duplicate(
-        id: SceneId,
-        nowEpochMs: Long = System.currentTimeMillis(),
-    ): ArScene? {
-        val existing = load(id) ?: return null
-        val copy =
-            existing.copy(
-                id = SceneId("scene_${UUID.randomUUID().toString().take(8)}"),
-                name = "${existing.name} Copy",
-                createdAtEpochMs = nowEpochMs,
-                updatedAtEpochMs = nowEpochMs,
-                objects =
-                    existing.objects.map { obj ->
-                        obj.copy(id = PlacedObjectId("obj_${UUID.randomUUID().toString().take(8)}"))
-                    },
-            )
-        return save(copy)
-    }
-
-    fun delete(id: SceneId): Boolean = sceneFile(id).delete()
-
-    fun exportJson(id: SceneId): String? = load(id)?.let { SceneJsonCodec.toJson(it) }
-
-    private fun sceneFile(id: SceneId): File {
-        val safeName = id.value.filter { it.isLetterOrDigit() || it == '_' || it == '-' }
-        return File(scenesDir, "$safeName.json")
-    }
-
-    companion object {
-        fun defaultDir(context: Context): File = File(context.filesDir, "scenes")
-    }
 }

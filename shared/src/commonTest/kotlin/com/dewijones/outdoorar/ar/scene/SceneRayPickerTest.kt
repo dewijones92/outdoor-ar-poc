@@ -9,10 +9,10 @@ import com.dewijones.outdoorar.ar.math.Vec3
 import com.dewijones.outdoorar.ar.math.ViewportFixture
 import com.dewijones.outdoorar.ar.math.ViewportRays
 import com.dewijones.outdoorar.ar.scene.mesh.SceneRayPicker
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SceneRayPickerTest {
     @Test
@@ -119,7 +119,7 @@ class SceneRayPickerTest {
         val centre = SceneRayPicker.computePlacementPosition(viewport.raysAt(540f, 1700f), AnchorKind.GROUND_6DOF)
 
         assertEquals(0f, centre.x, 1e-3f)
-        assertTrue("Expected a clear shift left but was ${left.x}", left.x < -0.5f)
+        assertTrue(left.x < -0.5f, "Expected a clear shift left but was ${left.x}")
     }
 
     @Test

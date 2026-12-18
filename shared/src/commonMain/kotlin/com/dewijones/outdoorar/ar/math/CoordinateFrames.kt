@@ -1,5 +1,7 @@
 package com.dewijones.outdoorar.ar.math
 
+import kotlin.jvm.JvmInline
+
 // Raw rotation in Android sensor ENU world frame (East +X, North +Y, Sky +Z) prior to display remapping.
 @JvmInline
 value class SensorWorldRotation(val quaternion: UnitQuaternion) {

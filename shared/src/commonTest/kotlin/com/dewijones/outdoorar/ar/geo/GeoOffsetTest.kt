@@ -8,8 +8,8 @@ import com.dewijones.outdoorar.ar.scene.GeoOffset
 import com.dewijones.outdoorar.ar.scene.GeoOrigin
 import com.dewijones.outdoorar.ar.scene.Latitude
 import com.dewijones.outdoorar.ar.scene.Longitude
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
 class GeoOffsetTest {
     @Test
@@ -88,6 +88,6 @@ class GeoOffsetTest {
         expected: Vec3,
         actual: Vec3,
     ) {
-        assertEquals("Expected $expected but was $actual", 0f, expected.distanceTo(actual), 1e-3f)
+        assertEquals(0f, expected.distanceTo(actual), 1e-3f, "Expected $expected but was $actual")
     }
 }

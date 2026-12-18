@@ -22,7 +22,7 @@ enum class CompassDirection(val displayName: String) {
         private const val DEGREES_PER_DIRECTION = 45f
 
         fun nearestTo(bearing: Degrees): CompassDirection =
-            entries[Math.floorMod((bearing.value / DEGREES_PER_DIRECTION).roundToInt(), entries.size)]
+            entries[(bearing.value / DEGREES_PER_DIRECTION).roundToInt().mod(entries.size)]
     }
 }
 

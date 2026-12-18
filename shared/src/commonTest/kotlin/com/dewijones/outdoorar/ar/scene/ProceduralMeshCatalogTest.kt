@@ -1,10 +1,10 @@
 package com.dewijones.outdoorar.ar.scene
 
 import com.dewijones.outdoorar.ar.scene.mesh.ProceduralMeshCatalog
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
 import kotlin.math.sqrt
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class ProceduralMeshCatalogTest {
     @Test
@@ -20,31 +20,31 @@ class ProceduralMeshCatalogTest {
     fun everyProceduralAssetProducesValidUnitNormalShadedTriangles() {
         for (assetId in AssetId.entries) {
             val mesh = ProceduralMeshCatalog.meshFor(assetId)
-            assertTrue("${assetId.name} must have >= 12 vertices", mesh.vertexCount >= 12)
+            assertTrue(mesh.vertexCount >= 12, "${assetId.name} must have >= 12 vertices")
             assertEquals(0, mesh.vertexCount % 3)
             assertEquals(mesh.vertexCount * 3, mesh.positions.size)
             assertEquals(mesh.vertexCount * 3, mesh.normals.size)
             assertEquals(mesh.vertexCount * 3, mesh.colors.size)
-            assertTrue("${assetId.name} boundingRadius must be positive", mesh.boundingRadius > 0.1f)
-            assertTrue("${assetId.name} boundingRadius must be reasonable", mesh.boundingRadius < 6.0f)
+            assertTrue(mesh.boundingRadius > 0.1f, "${assetId.name} boundingRadius must be positive")
+            assertTrue(mesh.boundingRadius < 6.0f, "${assetId.name} boundingRadius must be reasonable")
 
             for (i in 0 until mesh.vertexCount) {
                 val base = i * 3
                 val px = mesh.positions[base]
                 val py = mesh.positions[base + 1]
                 val pz = mesh.positions[base + 2]
-                assertTrue("${assetId.name} pos must be finite", px.isFinite() && py.isFinite() && pz.isFinite())
+                assertTrue(px.isFinite() && py.isFinite() && pz.isFinite(), "${assetId.name} pos must be finite")
 
                 val nx = mesh.normals[base]
                 val ny = mesh.normals[base + 1]
                 val nz = mesh.normals[base + 2]
                 val nLen = sqrt(nx * nx + ny * ny + nz * nz)
-                assertEquals("${assetId.name} normal must be unit length", 1.0f, nLen, 1e-3f)
+                assertEquals(1.0f, nLen, 1e-3f, "${assetId.name} normal must be unit length")
 
                 val r = mesh.colors[base]
                 val g = mesh.colors[base + 1]
                 val b = mesh.colors[base + 2]
-                assertTrue("${assetId.name} RGB must be in [0,1]", r in 0f..1f && g in 0f..1f && b in 0f..1f)
+                assertTrue(r in 0f..1f && g in 0f..1f && b in 0f..1f, "${assetId.name} RGB must be in [0,1]")
             }
         }
 

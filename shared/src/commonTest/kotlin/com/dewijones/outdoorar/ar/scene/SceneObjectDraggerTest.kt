@@ -11,11 +11,11 @@ import com.dewijones.outdoorar.ar.math.ViewportRays
 import com.dewijones.outdoorar.ar.scene.mesh.SceneDragStep
 import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectDrag
 import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectDragger
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class SceneObjectDraggerTest {
     private val transform =
@@ -208,6 +208,6 @@ class SceneObjectDraggerTest {
         expected: Vec3,
         actual: Vec3,
     ) {
-        assertEquals("Expected $expected but was $actual", 0f, expected.distanceTo(actual), 1e-2f)
+        assertEquals(0f, expected.distanceTo(actual), 1e-2f, "Expected $expected but was $actual")
     }
 }

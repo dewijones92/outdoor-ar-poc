@@ -4,7 +4,7 @@ import com.dewijones.outdoorar.ar.geo.ScenePlacement
 import com.dewijones.outdoorar.ar.geo.ShownHereReason
 import com.dewijones.outdoorar.ar.geo.SurveyOutcome
 import com.dewijones.outdoorar.ar.geo.SurveyRequest
-import java.util.Locale
+import com.dewijones.outdoorar.ar.text.FixedDecimal
 
 object ScenePlacementLog {
     const val TAG = "OutdoorArGeo"
@@ -61,18 +61,12 @@ object ScenePlacementLog {
             is SurveyOutcome.Failed -> "result=failed problem=${outcome.problem}"
             is SurveyOutcome.Measured -> {
                 val survey = outcome.survey
-                String.format(
-                    Locale.US,
-                    "result=ok gps_accuracy_m=%.1f gps_confirmed=%b world_true_north_deg=%.1f " +
-                        "north_spread_deg=%.2f north_reading=%s compass=%s yaw_nudge_deg=%.1f",
-                    survey.phone.accuracyMeters?.value ?: Float.NaN,
-                    survey.isPositionConfirmed,
-                    survey.trueNorth.value,
-                    survey.northSpread.value,
-                    if (survey.isNorthSettled) "settled" else "cut_off",
-                    survey.compassTrust,
-                    action.yawNudge.value,
-                )
+                val northReading = if (survey.isNorthSettled) "settled" else "cut_off"
+                "result=ok gps_accuracy_m=${fixed(survey.phone.accuracyMeters?.value ?: Float.NaN, 1)} " +
+                    "gps_confirmed=${survey.isPositionConfirmed} " +
+                    "world_true_north_deg=${fixed(survey.trueNorth.value, 1)} " +
+                    "north_spread_deg=${fixed(survey.northSpread.value, 2)} north_reading=$northReading " +
+                    "compass=${survey.compassTrust} yaw_nudge_deg=${fixed(action.yawNudge.value, 1)}"
             }
         }
 
@@ -86,14 +80,9 @@ object ScenePlacementLog {
             is ScenePlacement.NotAnchored -> "scene not anchored problem=${placement.problem} ${offsets(placement)}"
             is ScenePlacement.Locating -> "scene hidden until placed"
             is ScenePlacement.Placed ->
-                String.format(
-                    Locale.US,
-                    "scene placed by=%s %s distance_m=%.1f direction=%s",
-                    placement.evidence.purpose,
-                    offsets(placement),
-                    placement.evidence.bearing.distance.value,
-                    placement.evidence.bearing.direction.displayName,
-                )
+                "scene placed by=${placement.evidence.purpose} ${offsets(placement)} " +
+                    "distance_m=${fixed(placement.evidence.bearing.distance.value, 1)} " +
+                    "direction=${placement.evidence.bearing.direction.displayName}"
             is ScenePlacement.Adjusted -> "scene adjusted manually ${offsets(placement)}"
             is ScenePlacement.ShownHere ->
                 "scene shown here reason=${describe(placement.reason)} ${offsets(placement)}"
@@ -104,21 +93,18 @@ object ScenePlacementLog {
         when (reason) {
             is ShownHereReason.SurveyFailed -> reason.problem.toString()
             is ShownHereReason.TooFar ->
-                String.format(
-                    Locale.US,
-                    "TooFar distance_m=%.0f direction=%s",
-                    reason.bearing.distance.value,
-                    reason.bearing.direction.displayName,
-                )
+                "TooFar distance_m=${fixed(reason.bearing.distance.value, 0)} " +
+                    "direction=${reason.bearing.direction.displayName}"
         }
 
     private fun offsets(placement: ScenePlacement): String =
-        String.format(
-            Locale.US,
-            "heading_deg=%.1f shift_x_m=%.2f shift_z_m=%.2f sky_turn_deg=%.1f",
-            placement.transform.heading.value,
-            placement.transform.shiftX.value,
-            placement.transform.shiftZ.value,
-            placement.transform.skyTurn.value,
-        )
+        "heading_deg=${fixed(placement.transform.heading.value, 1)} " +
+            "shift_x_m=${fixed(placement.transform.shiftX.value, 2)} " +
+            "shift_z_m=${fixed(placement.transform.shiftZ.value, 2)} " +
+            "sky_turn_deg=${fixed(placement.transform.skyTurn.value, 1)}"
+
+    private fun fixed(
+        value: Float,
+        decimals: Int,
+    ): String = FixedDecimal.format(value, decimals)
 }

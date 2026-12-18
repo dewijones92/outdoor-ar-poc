@@ -2,15 +2,12 @@ package com.dewijones.outdoorar.ar.scene.mesh
 
 import com.dewijones.outdoorar.ar.math.Vec3
 import com.dewijones.outdoorar.ar.scene.AssetId
-import java.util.EnumMap
 
 interface AssetMeshProvider {
     fun meshFor(assetId: AssetId): MeshData
 }
 
 object ProceduralMeshCatalog : AssetMeshProvider {
-    private val cache = EnumMap<AssetId, MeshData>(AssetId::class.java)
-
     private val builders: Map<AssetId, () -> MeshData> =
         mapOf(
             AssetId.CAT to ::buildCatMesh,
@@ -45,13 +42,15 @@ object ProceduralMeshCatalog : AssetMeshProvider {
             AssetId.CALIBRATION_MAT to ::buildCalibrationMatMesh,
         )
 
-    override fun meshFor(assetId: AssetId): MeshData =
-        synchronized(cache) {
-            cache.getOrPut(assetId) {
+    private val cache: Map<AssetId, Lazy<MeshData>> =
+        AssetId.entries.associateWith { assetId ->
+            lazy {
                 val builder = requireNotNull(builders[assetId]) { "Missing procedural mesh for ${assetId.name}" }
                 builder()
             }
         }
+
+    override fun meshFor(assetId: AssetId): MeshData = cache.getValue(assetId).value
 
     fun buildSelectionRingMesh(): MeshData =
         MeshBuilder().apply {

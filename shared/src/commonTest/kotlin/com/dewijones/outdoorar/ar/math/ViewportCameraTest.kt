@@ -1,9 +1,9 @@
 package com.dewijones.outdoorar.ar.math
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ViewportCameraTest {
     private val position = Vec3(2.5f, 1.4f, -3f)
@@ -44,8 +44,8 @@ class ViewportCameraTest {
             val toPoint = worldPoint - ray.origin
             val along = ray.direction.dot(toPoint)
             val miss = (toPoint - ray.direction * along).length()
-            assertTrue("Point must be in front of the camera, along=$along", along > 0f)
-            assertEquals("Ray misses $worldPoint by $miss m", 0f, miss, 5e-3f)
+            assertTrue(along > 0f, "Point must be in front of the camera, along=$along")
+            assertEquals(0f, miss, 5e-3f, "Ray misses $worldPoint by $miss m")
         }
     }
 
@@ -86,7 +86,7 @@ class ViewportCameraTest {
                     worldView = ViewportFixture.view(tilted, position),
                     skyView = ViewportFixture.view(tilted),
                 )
-            assertEquals("pitch $pitch", 40f, camera.groundFacing().value, 0.1f)
+            assertEquals(40f, camera.groundFacing().value, 0.1f, "pitch $pitch")
         }
     }
 
@@ -95,6 +95,6 @@ class ViewportCameraTest {
         actual: Vec3,
         tolerance: Float,
     ) {
-        assertEquals("Expected $expected but was $actual", 0f, expected.distanceTo(actual), tolerance)
+        assertEquals(0f, expected.distanceTo(actual), tolerance, "Expected $expected but was $actual")
     }
 }

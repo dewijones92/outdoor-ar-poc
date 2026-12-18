@@ -4,10 +4,15 @@ import com.dewijones.outdoorar.ar.math.Degrees
 import com.dewijones.outdoorar.ar.math.Meters
 import com.dewijones.outdoorar.ar.math.PositiveMeters
 import com.dewijones.outdoorar.ar.math.Vec3
+import com.dewijones.outdoorar.ar.math.degreesFromRadians
+import com.dewijones.outdoorar.ar.math.radiansFromDegrees
+import kotlin.jvm.JvmInline
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 
 @JvmInline
 value class SceneId(val value: String) {
@@ -20,6 +25,11 @@ value class SceneId(val value: String) {
 value class PlacedObjectId(val value: String) {
     init {
         require(value.isNotBlank()) { "PlacedObjectId must not be blank" }
+    }
+
+    companion object {
+        @OptIn(ExperimentalUuidApi::class)
+        fun random(): PlacedObjectId = PlacedObjectId("obj_${Uuid.random().toString().take(8)}")
     }
 }
 
@@ -64,10 +74,10 @@ data class GeoOrigin(
     val accuracyMeters: PositiveMeters? = null,
 ) {
     fun distanceTo(other: GeoOrigin): Meters {
-        val lat1 = Math.toRadians(latitude.value)
-        val lat2 = Math.toRadians(other.latitude.value)
-        val dLat = Math.toRadians(other.latitude.value - latitude.value)
-        val dLon = Math.toRadians(other.longitude.value - longitude.value)
+        val lat1 = radiansFromDegrees(latitude.value)
+        val lat2 = radiansFromDegrees(other.latitude.value)
+        val dLat = radiansFromDegrees(other.latitude.value - latitude.value)
+        val dLon = radiansFromDegrees(other.longitude.value - longitude.value)
         val sinLat = sin(dLat / 2.0)
         val sinLon = sin(dLon / 2.0)
         val a = sinLat * sinLat + cos(lat1) * cos(lat2) * sinLon * sinLon
@@ -76,9 +86,9 @@ data class GeoOrigin(
     }
 
     fun offsetTo(other: GeoOrigin): GeoOffset {
-        val middleLatitude = Math.toRadians((latitude.value + other.latitude.value) / 2.0)
-        val eastRadians = Math.toRadians(wrapDegrees(other.longitude.value - longitude.value))
-        val northRadians = Math.toRadians(other.latitude.value - latitude.value)
+        val middleLatitude = radiansFromDegrees((latitude.value + other.latitude.value) / 2.0)
+        val eastRadians = radiansFromDegrees(wrapDegrees(other.longitude.value - longitude.value))
+        val northRadians = radiansFromDegrees(other.latitude.value - latitude.value)
         return GeoOffset(
             east = Meters((EARTH_RADIUS_METERS * eastRadians * cos(middleLatitude)).toFloat()),
             north = Meters((EARTH_RADIUS_METERS * northRadians).toFloat()),
@@ -86,9 +96,9 @@ data class GeoOrigin(
     }
 
     fun displacedBy(offset: GeoOffset): GeoOrigin {
-        val newLatitude = latitude.value + Math.toDegrees(offset.north.value / EARTH_RADIUS_METERS)
-        val middleLatitude = Math.toRadians((latitude.value + newLatitude) / 2.0)
-        val eastDegrees = Math.toDegrees(offset.east.value / (EARTH_RADIUS_METERS * cos(middleLatitude)))
+        val newLatitude = latitude.value + degreesFromRadians(offset.north.value / EARTH_RADIUS_METERS)
+        val middleLatitude = radiansFromDegrees((latitude.value + newLatitude) / 2.0)
+        val eastDegrees = degreesFromRadians(offset.east.value / (EARTH_RADIUS_METERS * cos(middleLatitude)))
         return GeoOrigin(
             latitude = Latitude.clamped(newLatitude),
             longitude = Longitude.clamped(wrapDegrees(longitude.value + eastDegrees)),

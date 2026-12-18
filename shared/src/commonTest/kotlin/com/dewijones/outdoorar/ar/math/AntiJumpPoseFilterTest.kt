@@ -1,9 +1,9 @@
 package com.dewijones.outdoorar.ar.math
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class AntiJumpPoseFilterTest {
     @Test
@@ -61,7 +61,7 @@ class AntiJumpPoseFilterTest {
         assertEquals(TrackingSource.ARCORE_TRACKING, blended.source)
         assertTrue(blended.wasSlerpBlended)
         val yawAfterOneFrame = RotationMath.extractYawPitch(blended.orientation).yaw.value
-        assertTrue("Expected partial blend, got $yawAfterOneFrame", yawAfterOneFrame in 2f..12f)
+        assertTrue(yawAfterOneFrame in 2f..12f, "Expected partial blend, got $yawAfterOneFrame")
         assertTrue(blended.position.x in 0.03f..0.2f)
 
         var latest = blended
@@ -178,7 +178,7 @@ class AntiJumpPoseFilterTest {
                         deltaTime = dt,
                     ),
                 )
-            assertFalse("Normal IMU-matched pan must not trigger slerp lag", pose.wasSlerpBlended)
+            assertFalse(pose.wasSlerpBlended, "Normal IMU-matched pan must not trigger slerp lag")
             assertEquals(currentYaw.value, RotationMath.extractYawPitch(pose.orientation).yaw.value, 1e-2f)
         }
     }
@@ -260,7 +260,7 @@ class AntiJumpPoseFilterTest {
                 ),
             )
 
-        assertFalse("Camera-vs-IMU exposure lead must not trigger false slerp", pose.wasSlerpBlended)
+        assertFalse(pose.wasSlerpBlended, "Camera-vs-IMU exposure lead must not trigger false slerp")
         assertEquals(1.4f, RotationMath.extractYawPitch(pose.orientation).yaw.value, 1e-2f)
     }
 
@@ -288,7 +288,7 @@ class AntiJumpPoseFilterTest {
                     deltaTime = dt,
                 ),
             )
-        assertTrue("Genuine 4.5 deg stationary snap must start slerp blending", frame1.wasSlerpBlended)
+        assertTrue(frame1.wasSlerpBlended, "Genuine 4.5 deg stationary snap must start slerp blending")
 
         // On frame 2 ARCore holds the new pose (rawArCoreStep == 0), yet blend must continue smoothly via hysteresis.
         val frame2 =
@@ -300,7 +300,7 @@ class AntiJumpPoseFilterTest {
                     deltaTime = dt,
                 ),
             )
-        assertTrue("Active slerp blend must continue smoothly instead of snapping on frame 2", frame2.wasSlerpBlended)
+        assertTrue(frame2.wasSlerpBlended, "Active slerp blend must continue smoothly instead of snapping on frame 2")
 
         var latest = frame2
         repeat(30) {
@@ -314,7 +314,7 @@ class AntiJumpPoseFilterTest {
                     ),
                 )
         }
-        assertFalse("Filter must exit blending once settled within threshold", latest.wasSlerpBlended)
+        assertFalse(latest.wasSlerpBlended, "Filter must exit blending once settled within threshold")
         assertEquals(4.5f, RotationMath.extractYawPitch(latest.orientation).yaw.value, 1e-2f)
     }
 

@@ -14,9 +14,9 @@ import com.dewijones.outdoorar.ar.scene.PlacedObjectId
 import com.dewijones.outdoorar.ar.scene.SceneId
 import com.dewijones.outdoorar.ar.scene.SceneOffsetMeters
 import com.dewijones.outdoorar.ar.scene.SceneTransform
-import org.junit.Assert.assertEquals
-import org.junit.Test
 import kotlin.math.atan2
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
 class SceneAnchoringTest {
     private class World(
@@ -233,13 +233,13 @@ class SceneAnchoringTest {
         expected: Degrees,
         actual: Degrees,
     ) {
-        assertEquals("Expected $expected but was $actual", 0f, (expected - actual).normalizedSigned().value, 0.02f)
+        assertEquals(0f, (expected - actual).normalizedSigned().value, 0.02f, "Expected $expected but was $actual")
     }
 
     private fun assertVecEquals(
         expected: Vec3,
         actual: Vec3,
     ) {
-        assertEquals("Expected $expected but was $actual", 0f, expected.distanceTo(actual), 0.02f)
+        assertEquals(0f, expected.distanceTo(actual), 0.02f, "Expected $expected but was $actual")
     }
 }

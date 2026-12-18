@@ -8,7 +8,7 @@ import com.dewijones.outdoorar.ar.geo.ShownHereReason
 import com.dewijones.outdoorar.ar.geo.SurveyProblem
 import com.dewijones.outdoorar.ar.geo.SurveyPurpose
 import com.dewijones.outdoorar.ar.math.Meters
-import java.util.Locale
+import com.dewijones.outdoorar.ar.text.FixedDecimal
 
 object ScenePlacementText {
     private val HERE_DISTANCE = Meters(1f)
@@ -27,9 +27,9 @@ object ScenePlacementText {
 
     fun distance(meters: Meters): String =
         if (meters.value >= 1000f) {
-            String.format(Locale.US, "%.1f km", meters.value / 1000f)
+            "${FixedDecimal.format(meters.value / 1000f, 1)} km"
         } else {
-            String.format(Locale.US, "%.0f m", meters.value)
+            "${FixedDecimal.format(meters.value, 0)} m"
         }
 
     private fun placementStatus(

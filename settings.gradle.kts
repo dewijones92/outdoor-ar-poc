@@ -22,3 +22,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "outdoor-ar-poc"
 include(":app")
+include(":shared")

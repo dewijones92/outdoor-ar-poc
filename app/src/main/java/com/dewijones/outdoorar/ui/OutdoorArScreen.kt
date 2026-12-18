@@ -72,6 +72,7 @@ import com.dewijones.outdoorar.ar.math.Seconds
 import com.dewijones.outdoorar.ar.math.TrackingSource
 import com.dewijones.outdoorar.ar.scene.DeviceLocationProvider
 import com.dewijones.outdoorar.ar.scene.GeoOrigin
+import com.dewijones.outdoorar.ar.scene.PlacedObjectId
 import com.dewijones.outdoorar.ar.scene.SceneRepository
 import com.dewijones.outdoorar.ar.sensor.GameRotationTracker
 import com.dewijones.outdoorar.ar.sensor.OrientationSample
@@ -358,9 +359,15 @@ private fun OutdoorArViewport(viewModel: OutdoorArViewModel) {
             engineState.sceneEditor.selectedObject?.let { selected ->
                 SelectedObjectInspectorCard(
                     placedObject = selected,
-                    onUpdateObject = { updated -> dispatch(ArEngineAction.UpdatePlacedObject(updated)) },
-                    onDuplicate = { dispatch(ArEngineAction.DuplicateSelectedObject()) },
-                    onDelete = { dispatch(ArEngineAction.DeleteSelectedObject()) },
+                    onUpdateObject = { updated ->
+                        dispatch(ArEngineAction.UpdatePlacedObject(updated, System.currentTimeMillis()))
+                    },
+                    onDuplicate = {
+                        dispatch(
+                            ArEngineAction.DuplicateSelectedObject(PlacedObjectId.random(), System.currentTimeMillis()),
+                        )
+                    },
+                    onDelete = { dispatch(ArEngineAction.DeleteSelectedObject(System.currentTimeMillis())) },
                     onClearSelection = { dispatch(ArEngineAction.SelectObject(null)) },
                     modifier = Modifier.fillMaxWidth(),
                 )

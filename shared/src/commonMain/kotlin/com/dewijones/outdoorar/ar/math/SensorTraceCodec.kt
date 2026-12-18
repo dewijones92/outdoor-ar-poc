@@ -1,8 +1,6 @@
 package com.dewijones.outdoorar.ar.math
 
-import java.io.InputStream
-import java.util.Locale
-import java.util.zip.GZIPInputStream
+import com.dewijones.outdoorar.ar.text.FixedDecimal
 
 data class SensorTraceFrame(
     val frame: Int,
@@ -98,15 +96,6 @@ object SensorTraceCodec {
         sb.append("  ]\n")
         sb.append("}\n")
         return sb.toString()
-    }
-
-    fun parseStream(
-        inputStream: InputStream,
-        gzipped: Boolean = false,
-    ): SensorTraceDocument {
-        val effective = if (gzipped) GZIPInputStream(inputStream) else inputStream
-        val jsonText = effective.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        return parseJson(jsonText)
     }
 
     fun parseJson(jsonText: String): SensorTraceDocument {
@@ -224,7 +213,7 @@ object SensorTraceCodec {
         return regex.find(jsonBlock)?.groupValues?.get(1)?.toBooleanStrictOrNull()
     }
 
-    private fun fmt(value: Float): String = String.format(Locale.US, "%.5f", value)
+    private fun fmt(value: Float): String = FixedDecimal.format(value, 5)
 
     private fun escapeJson(raw: String): String =
         raw.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "")

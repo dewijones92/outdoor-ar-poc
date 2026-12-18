@@ -121,26 +121,26 @@ sealed interface ArEngineAction {
 
     data class AddPlacedObject(
         val placedObject: PlacedObject,
-        val updatedAtEpochMs: Long = System.currentTimeMillis(),
+        val updatedAtEpochMs: Long,
     ) : Scene
 
     data class UpdatePlacedObject(
         val placedObject: PlacedObject,
-        val updatedAtEpochMs: Long = System.currentTimeMillis(),
+        val updatedAtEpochMs: Long,
     ) : Scene
 
     data class DuplicateSelectedObject(
-        val newObjectId: PlacedObjectId? = null,
-        val updatedAtEpochMs: Long = System.currentTimeMillis(),
+        val newObjectId: PlacedObjectId,
+        val updatedAtEpochMs: Long,
     ) : Scene
 
     data class DeleteSelectedObject(
-        val updatedAtEpochMs: Long = System.currentTimeMillis(),
+        val updatedAtEpochMs: Long,
     ) : Scene
 
     data class NudgeCalibrationHeading(
         val delta: Degrees,
-        val updatedAtEpochMs: Long = System.currentTimeMillis(),
+        val updatedAtEpochMs: Long,
     ) : Scene
 
     data object LocateScene : Placement
@@ -156,7 +156,7 @@ sealed interface ArEngineAction {
         val surveyId: Int,
         val outcome: SurveyOutcome,
         val yawNudge: Degrees,
-        val updatedAtEpochMs: Long = System.currentTimeMillis(),
+        val updatedAtEpochMs: Long,
     ) : Placement
 
     data class SetOpacity(

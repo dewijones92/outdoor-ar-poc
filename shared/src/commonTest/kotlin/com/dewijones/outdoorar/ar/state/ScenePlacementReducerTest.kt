@@ -19,12 +19,12 @@ import com.dewijones.outdoorar.ar.scene.PlacedObject
 import com.dewijones.outdoorar.ar.scene.PlacedObjectId
 import com.dewijones.outdoorar.ar.scene.SceneId
 import com.dewijones.outdoorar.ar.scene.SceneOffsetMeters
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ScenePlacementReducerTest {
     private val cube =
@@ -109,7 +109,7 @@ class ScenePlacementReducerTest {
         assertEquals(SurveyPurpose.SAVE_NEW_SCENE, survey().purpose)
         assertEquals("Saving this spot... You can add objects while you wait.", status())
 
-        dispatch(ArEngineAction.AddPlacedObject(cube))
+        dispatch(ArEngineAction.AddPlacedObject(cube, NOW))
         val before = drawn(cube)
         assertEquals(listOf(cube), state.sceneEditor.toRenderSnapshot().objects)
 
@@ -184,7 +184,7 @@ class ScenePlacementReducerTest {
             ArEngineAction.ToggleControlDeck,
             ArEngineAction.SelectPure3DoF,
             ArEngineAction.ScenesLoaded(listOf(anchored)),
-            ArEngineAction.NudgeCalibrationHeading(Degrees.ZERO),
+            ArEngineAction.NudgeCalibrationHeading(Degrees.ZERO, NOW),
         )
 
         assertEquals(placed, placement())
@@ -213,7 +213,7 @@ class ScenePlacementReducerTest {
         assertTrue(placement() is ScenePlacement.Placed)
         assertEquals("Spot saved. GPS is within 4 m.", status())
 
-        dispatch(ArEngineAction.NudgeCalibrationHeading(Degrees(15f)))
+        dispatch(ArEngineAction.NudgeCalibrationHeading(Degrees(15f), NOW))
         assertTrue(placement() is ScenePlacement.Adjusted)
         assertNull(state.sceneEditor.survey)
         assertEquals(
@@ -232,7 +232,7 @@ class ScenePlacementReducerTest {
         dispatch(ArEngineAction.LifecycleResumed, ArEngineAction.OpenScene(unanchored))
         dispatch(
             ArEngineAction.MoveScene(SceneMoveDirection.FURTHER, cameraFacing = Degrees.ZERO),
-            ArEngineAction.NudgeCalibrationHeading(Degrees(10f)),
+            ArEngineAction.NudgeCalibrationHeading(Degrees(10f), NOW),
         )
         assertTrue(placement() is ScenePlacement.NotAnchored)
         assertEquals("No saved spot. Tap Align, then Save this spot.", status())
@@ -241,7 +241,7 @@ class ScenePlacementReducerTest {
         fail(SurveyProblem.PermissionMissing)
         dispatch(
             ArEngineAction.MoveScene(SceneMoveDirection.LEFT, cameraFacing = Degrees.ZERO),
-            ArEngineAction.NudgeCalibrationHeading(Degrees(-10f)),
+            ArEngineAction.NudgeCalibrationHeading(Degrees(-10f), NOW),
         )
         assertTrue(placement() is ScenePlacement.ShownHere)
         assertTrue(status().startsWith("Garden is shown around you, not at its saved spot"))
@@ -281,7 +281,7 @@ class ScenePlacementReducerTest {
         assertEquals(SurveyPurpose.SAVE_NEW_SCENE, survey().purpose)
         assertEquals(TrackingWorld.GYRO, survey().world)
 
-        dispatch(ArEngineAction.AddPlacedObject(cube), ArEngineAction.SelectArCoreLive)
+        dispatch(ArEngineAction.AddPlacedObject(cube, NOW), ArEngineAction.SelectArCoreLive)
         assertNull(state.sceneEditor.survey)
         assertEquals(ScenePlacement.NotAnchored(problem = SurveyProblem.ViewReset), placement())
         assertEquals("Spot not saved: the view was reset first. Tap Align, then Save this spot.", status())
@@ -371,7 +371,7 @@ class ScenePlacementReducerTest {
         finish(GeoFixture.survey(phone = GeoFixture.fromHome(north = -20f), trueNorth = Degrees(50f)))
         val before = drawn(cube)
 
-        dispatch(ArEngineAction.UpdatePlacedObject(cube.copy(anchorKind = AnchorKind.SKY_DOME_3DOF)))
+        dispatch(ArEngineAction.UpdatePlacedObject(cube.copy(anchorKind = AnchorKind.SKY_DOME_3DOF), NOW))
 
         assertVecEquals(before, drawn(requireNotNull(state.sceneEditor.activeScene).objects.single()))
     }
@@ -391,8 +391,8 @@ class ScenePlacementReducerTest {
         finish(GeoFixture.survey().copy(isNorthSettled = false, isPositionConfirmed = false))
 
         val ended = log.single { it.contains("ended") }
-        assertTrue(ended, ended.contains("north_reading=cut_off"))
-        assertTrue(ended, ended.contains("gps_confirmed=false"))
+        assertTrue(ended.contains("north_reading=cut_off"), ended)
+        assertTrue(ended.contains("gps_confirmed=false"), ended)
     }
 
     @Test
@@ -419,8 +419,8 @@ class ScenePlacementReducerTest {
         dispatch(ArEngineAction.SaveSceneSpot, ArEngineAction.LifecyclePaused)
 
         for (line in log) {
-            assertFalse(line, line.contains("Garden"))
-            assertFalse(line, Regex("latitude|longitude|51\\.\\d|52\\.0|-4\\.0\\d", RegexOption.IGNORE_CASE) in line)
+            assertFalse(line.contains("Garden"), line)
+            assertFalse(Regex("latitude|longitude|51\\.\\d|52\\.0|-4\\.0\\d", RegexOption.IGNORE_CASE) in line, line)
         }
     }
 
@@ -437,11 +437,11 @@ class ScenePlacementReducerTest {
         yawNudge: Degrees = Degrees.ZERO,
         surveyId: Int = survey().id,
     ) {
-        dispatch(ArEngineAction.SurveyFinished(surveyId, SurveyOutcome.Measured(measured), yawNudge))
+        dispatch(ArEngineAction.SurveyFinished(surveyId, SurveyOutcome.Measured(measured), yawNudge, NOW))
     }
 
     private fun fail(problem: SurveyProblem) {
-        dispatch(ArEngineAction.SurveyFinished(survey().id, SurveyOutcome.Failed(problem), Degrees.ZERO))
+        dispatch(ArEngineAction.SurveyFinished(survey().id, SurveyOutcome.Failed(problem), Degrees.ZERO, NOW))
     }
 
     private fun survey(): SurveyRequest = requireNotNull(state.sceneEditor.survey)
@@ -457,6 +457,10 @@ class ScenePlacementReducerTest {
         expected: Vec3,
         actual: Vec3,
     ) {
-        assertEquals("Expected $expected but was $actual", 0f, expected.distanceTo(actual), 0.02f)
+        assertEquals(0f, expected.distanceTo(actual), 0.02f, "Expected $expected but was $actual")
+    }
+
+    private companion object {
+        const val NOW = 1_000L
     }
 }
