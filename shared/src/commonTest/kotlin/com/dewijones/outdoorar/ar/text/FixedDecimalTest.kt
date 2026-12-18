@@ -56,4 +56,17 @@ class FixedDecimalTest {
         assertEquals("0 m", ScenePlacementText.distance(Meters(0.4f)))
         assertEquals("37 m", ScenePlacementText.distance(Meters(36.5f)))
     }
+
+    @Test
+    fun floatsRoundFromTheirShortestDigitsSoTheJvmAndJsAgree() {
+        assertEquals("1.2 km", ScenePlacementText.distance(Meters(1150f)))
+        assertEquals("2.4 km", ScenePlacementText.distance(Meters(2350f)))
+        assertEquals("1.0 km", ScenePlacementText.distance(Meters(1049f)))
+        assertEquals("0.2", FixedDecimal.format(0.15f, 1))
+        assertEquals("1.2", FixedDecimal.format(1.15f, 1))
+        assertEquals("2.68", FixedDecimal.format(2.675f, 2))
+        assertEquals("-0.35", FixedDecimal.format(-0.345f, 2))
+        assertEquals("0.100", FixedDecimal.format(0.1f, 3))
+        assertEquals("1.2346", FixedDecimal.format(1.23456f, 4))
+    }
 }

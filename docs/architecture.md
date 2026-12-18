@@ -96,8 +96,8 @@ To keep tracking math and session lifecycle reliable across both Pixel 7 garden 
 
 The brain described in section 8 lives in the Kotlin Multiplatform `shared` module (see [ADR 0007](adr/0007-kotlin-multiplatform-shared-brain.md)):
 
-- **Shared:** units and refined math types, rotation and sky-dome maths, two-ray triangulation, the anti-jump pose filter, the sensor trace format, GPS fix choice, north averaging and scene anchoring, scene models, meshes, picking and dragging, the scene file format, and the single-brain actions, state, reducers and status text.
-- **Android only (`app`):** Compose screens, CameraX, ARCore, OpenGL ES renderers, `SensorManager` tracking and surveying, location, field capture and upload, and file storage.
-- **PWA (planned):** a thin browser shell that drives the same brain, built from the module's JavaScript target. Android Chrome can use WebXR for 6DoF; iPhone Safari gets 3DoF from orientation sensors.
+- **Shared:** units and refined math types, rotation and sky-dome maths, two-ray triangulation, the anti-jump pose filter, the sensor trace format, GPS fix choice, north averaging, the survey session and scene anchoring, scene models, meshes, the GLSL ES 3.00 shaders and the draw plan, picking, dragging and viewport gestures, the scene file format, the capability list, and the single-brain actions, state, reducers and status text.
+- **Android only (`app`):** Compose screens, CameraX, ARCore, OpenGL ES calls, `SensorManager` tracking and surveying, location, field capture and upload, and file storage.
+- **PWA (`web/`):** a thin TypeScript shell that drives the same brain through a small `@JsExport` facade, built from the module's JavaScript target (see [ADR 0008](adr/0008-pwa-web-shell-and-capability-notices.md)). It has look-around (3DoF) mode for now, from `RelativeOrientationSensor` or `deviceorientation`, with WebGL2 drawing the shared meshes over the camera. WebXR walk-around mode for Android Chrome comes later; iPhone Safari stays on 3DoF.
 
 The Android app consumes the module's JVM build, so no Android API can enter the brain. Reducers take the time and any new object id from the action, so the same inputs give the same state on every platform.

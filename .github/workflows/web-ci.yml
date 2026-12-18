@@ -1,0 +1,119 @@
+name: Web CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web-ci:
+    name: web-ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build the shared Kotlin brain as an ES module library
+        working-directory: .
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :shared:jsBrowserProductionLibraryDistribution --stacktrace
+          echo "Library output:"
+          ls -la shared/build/dist/js/productionLibrary/
+
+      - name: Upload the Kotlin/JS yarn lock
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kotlin-js-store
+          path: kotlin-js-store/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests (capability detection and pop-up logic)
+        run: npm run test:unit
+
+      - name: Build the site for the smoke test
+        run: npm run build
+        env:
+          WEB_BASE: /
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Playwright smoke test (headless Chromium, fake camera, no WebXR)
+        run: npm run test:e2e
+
+      - name: Upload Playwright screenshots and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-playwright
+          path: |
+            web/test-results/
+            web/playwright-report/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Build the site for GitHub Pages
+        run: npm run build
+        env:
+          WEB_BASE: /${{ github.event.repository.name }}/
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+
+  deploy-pages:
+    name: deploy-pages
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: web-ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -14,6 +14,7 @@ kotlin {
     }
 
     js(IR) {
+        outputModuleName.set("outdoor-ar-shared")
         browser {
             testTask {
                 enabled = false
@@ -22,6 +23,7 @@ kotlin {
         nodejs()
         binaries.library()
         useEsModules()
+        generateTypeScriptDefinitions()
     }
 
     sourceSets {
@@ -50,6 +52,8 @@ detekt {
     source.setFrom(
         "src/commonMain/kotlin",
         "src/commonTest/kotlin",
+        "src/jsMain/kotlin",
+        "src/jsTest/kotlin",
         "src/jvmTest/kotlin",
         "src/testFixtures/kotlin",
     )

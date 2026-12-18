@@ -3,6 +3,7 @@ package com.dewijones.outdoorar.ar.arcore
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import com.dewijones.outdoorar.ar.capability.DeviceCapability
 import com.dewijones.outdoorar.ar.capture.CaptureFrameSample
 import com.dewijones.outdoorar.ar.capture.TelemetryRecorder
 import com.dewijones.outdoorar.ar.math.AntiJumpPoseFilter
@@ -427,7 +428,7 @@ class ArCoreHybridController(
                 _telemetry.value.copy(
                     availability = ArCoreAvailabilityState.UNSUPPORTED,
                     source = TrackingSource.ARCORE_IMU_FALLBACK,
-                    statusDetail = "ARCore unavailable; IMU fallback active",
+                    statusDetail = DeviceCapability.WALK_AROUND_AR.notice,
                 )
             null
         }
@@ -539,9 +540,9 @@ class ArCoreHybridController(
 
 private fun unavailableReason(availability: ArCoreAvailabilityState): String =
     when (availability) {
-        ArCoreAvailabilityState.NEEDS_INSTALL -> "ARCore update required; IMU fallback active"
-        ArCoreAvailabilityState.UNSUPPORTED -> "ARCore unsupported; IMU fallback active"
-        else -> "ARCore unavailable; IMU fallback active"
+        ArCoreAvailabilityState.NEEDS_INSTALL ->
+            "Google Play Services for AR needs installing or updating. ${DeviceCapability.WALK_AROUND_AR.meaning}"
+        else -> DeviceCapability.WALK_AROUND_AR.notice
     }
 
 private fun livePoseFrom(trackingInput: TrackingInput): TrackedPose? =

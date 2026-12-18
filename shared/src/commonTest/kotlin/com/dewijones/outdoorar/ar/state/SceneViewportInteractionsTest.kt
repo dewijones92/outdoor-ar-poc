@@ -1,4 +1,4 @@
-package com.dewijones.outdoorar.ui
+package com.dewijones.outdoorar.ar.state
 
 import com.dewijones.outdoorar.ar.geo.ScenePlacement
 import com.dewijones.outdoorar.ar.math.Degrees
@@ -16,16 +16,11 @@ import com.dewijones.outdoorar.ar.scene.PlacedObjectId
 import com.dewijones.outdoorar.ar.scene.PositiveScale
 import com.dewijones.outdoorar.ar.scene.SceneId
 import com.dewijones.outdoorar.ar.scene.SceneOffsetMeters
-import com.dewijones.outdoorar.ar.state.ArEngineAction
-import com.dewijones.outdoorar.ar.state.ArEngineReducer
-import com.dewijones.outdoorar.ar.state.ArEngineState
-import com.dewijones.outdoorar.ar.state.SceneMoveDirection
-import com.dewijones.outdoorar.ar.state.SceneTool
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 class SceneViewportInteractionsTest {
     private val viewport = TestViewport(position = Vec3(0f, 1.5f, 0f))
@@ -47,10 +42,10 @@ class SceneViewportInteractionsTest {
 
     @Test
     fun tappingAnObjectSelectsItAndTappingEmptySkyClearsTheSelection() {
-        SceneViewportInteractions.handleViewportTap(state.sceneEditor, viewport.raysAt(540f, 1400f), dispatch)
+        SceneViewportInteractions.handleViewportTap(state.sceneEditor, viewport.raysAt(540f, 1400f), NOW, dispatch)
         assertEquals(cube.id, state.sceneEditor.selectedObjectId)
 
-        SceneViewportInteractions.handleViewportTap(state.sceneEditor, viewport.raysAt(540f, 200f), dispatch)
+        SceneViewportInteractions.handleViewportTap(state.sceneEditor, viewport.raysAt(540f, 200f), NOW, dispatch)
         assertNull(state.sceneEditor.selectedObjectId)
     }
 
@@ -72,12 +67,19 @@ class SceneViewportInteractionsTest {
             requireNotNull(SceneViewportInteractions.grabObject(state.sceneEditor, viewport.raysAt(540f, 1700f)))
         dispatch(ArEngineAction.UpdatePlacedObject(cube.copy(scale = PositiveScale.clamped(2f)), 1_000L))
 
-        SceneViewportInteractions.handleObjectDrag(state.sceneEditor, drag, viewport.raysAt(300f, 1700f), dispatch)
+        SceneViewportInteractions.handleObjectDrag(
+            state.sceneEditor,
+            drag,
+            viewport.raysAt(300f, 1700f),
+            NOW,
+            dispatch,
+        )
 
         val moved = requireNotNull(state.sceneEditor.activeScene).objects.single()
         assertEquals(PositiveScale.clamped(2f), moved.scale)
         assertNotEquals(cube.position, moved.position)
         assertEquals(cube.position.y, moved.position.y, 0f)
+        assertEquals(NOW, state.sceneEditor.activeScene?.updatedAtEpochMs)
     }
 
     @Test
@@ -95,7 +97,7 @@ class SceneViewportInteractionsTest {
         assertNull(SceneViewportInteractions.grabObject(state.sceneEditor, rays))
 
         dispatch(ArEngineAction.SetSceneTool(SceneTool.Place(AssetId.CAT)))
-        SceneViewportInteractions.handleViewportTap(state.sceneEditor, rays, dispatch)
+        SceneViewportInteractions.handleViewportTap(state.sceneEditor, rays, NOW, dispatch)
         assertEquals(listOf(cube), state.sceneEditor.activeScene?.objects)
     }
 
@@ -116,5 +118,23 @@ class SceneViewportInteractionsTest {
         assertEquals(0.5f, state.sceneEditor.placement.transform.shiftX.value, 1e-4f)
         assertEquals(-0.5f, state.sceneEditor.placement.transform.shiftZ.value, 1e-4f)
         assertEquals(listOf(cube), state.sceneEditor.activeScene?.objects)
+    }
+
+    @Test
+    fun horizontalDragNudgesTheViewExceptWhenAligningTheScene() {
+        val nudges = mutableListOf<Degrees>()
+        val record: (Degrees) -> Unit = { nudges += it }
+        SceneViewportInteractions.handleHorizontalDrag(10f, 0.5f, SceneTool.Inspect, NOW, record, dispatch)
+        assertEquals(listOf(Degrees(5f)), nudges)
+        assertEquals(Degrees.ZERO, state.sceneEditor.activeScene?.calibrationHeading)
+
+        SceneViewportInteractions.handleHorizontalDrag(10f, 0.5f, SceneTool.AlignOrigin, NOW, record, dispatch)
+        assertEquals(listOf(Degrees(5f)), nudges, "Aligning the scene must not nudge the view")
+        assertEquals(Degrees(5f), state.sceneEditor.activeScene?.calibrationHeading)
+        assertEquals(NOW, state.sceneEditor.activeScene?.updatedAtEpochMs)
+    }
+
+    private companion object {
+        const val NOW = 2_000L
     }
 }

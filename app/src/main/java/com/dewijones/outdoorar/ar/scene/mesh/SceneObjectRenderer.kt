@@ -4,8 +4,6 @@ import android.opengl.GLES30
 import android.opengl.Matrix
 import com.dewijones.outdoorar.ar.scene.AnchorKind
 import com.dewijones.outdoorar.ar.scene.AssetId
-import com.dewijones.outdoorar.ar.scene.PlacedObject
-import com.dewijones.outdoorar.ar.scene.SceneTransform
 import com.dewijones.outdoorar.ar.sphere.GlShaderUtils
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -20,7 +18,6 @@ class SceneObjectRenderer(
         val normalBuffer: FloatBuffer,
         val colorBuffer: FloatBuffer,
         val vertexCount: Int,
-        val boundingRadius: Float,
     )
 
     private var programId: Int = 0
@@ -34,18 +31,17 @@ class SceneObjectRenderer(
     private val meshBufferCache = EnumMap<AssetId, GlMeshBuffers>(AssetId::class.java)
     private var selectionRingBuffers: GlMeshBuffers? = null
 
-    private val modelMatrix = FloatArray(16)
     private val mvMatrix = FloatArray(16)
     private val mvpMatrix = FloatArray(16)
 
     fun createOnGlThread() {
-        programId = GlShaderUtils.createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
-        positionHandle = GLES30.glGetAttribLocation(programId, "aPosition")
-        normalHandle = GLES30.glGetAttribLocation(programId, "aNormal")
-        colorHandle = GLES30.glGetAttribLocation(programId, "aColor")
-        mvpMatrixHandle = GLES30.glGetUniformLocation(programId, "uMvpMatrix")
-        modelMatrixHandle = GLES30.glGetUniformLocation(programId, "uModelMatrix")
-        highlightHandle = GLES30.glGetUniformLocation(programId, "uHighlight")
+        programId = GlShaderUtils.createProgram(SceneObjectShaders.VERTEX, SceneObjectShaders.FRAGMENT)
+        positionHandle = GLES30.glGetAttribLocation(programId, SceneObjectShaders.POSITION_ATTRIBUTE)
+        normalHandle = GLES30.glGetAttribLocation(programId, SceneObjectShaders.NORMAL_ATTRIBUTE)
+        colorHandle = GLES30.glGetAttribLocation(programId, SceneObjectShaders.COLOR_ATTRIBUTE)
+        mvpMatrixHandle = GLES30.glGetUniformLocation(programId, SceneObjectShaders.MVP_UNIFORM)
+        modelMatrixHandle = GLES30.glGetUniformLocation(programId, SceneObjectShaders.MODEL_UNIFORM)
+        highlightHandle = GLES30.glGetUniformLocation(programId, SceneObjectShaders.HIGHLIGHT_UNIFORM)
         selectionRingBuffers = toGlBuffers(ProceduralMeshCatalog.buildSelectionRingMesh())
     }
 
@@ -63,30 +59,21 @@ class SceneObjectRenderer(
         GLES30.glDisable(GLES30.GL_CULL_FACE)
         GLES30.glUseProgram(programId)
 
-        for (obj in snapshot.objects) {
-            val buffers = meshBufferCache.getOrPut(obj.assetId) { toGlBuffers(meshProvider.meshFor(obj.assetId)) }
+        for (draw in SceneDrawPlan.draws(snapshot, meshProvider)) {
+            val buffers =
+                when (val mesh = draw.mesh) {
+                    is SceneMeshKey.Asset ->
+                        meshBufferCache.getOrPut(mesh.assetId) { toGlBuffers(meshProvider.meshFor(mesh.assetId)) }
+                    is SceneMeshKey.SelectionRing -> selectionRingBuffers
+                } ?: continue
             val activeView =
-                when (obj.anchorKind) {
+                when (draw.anchorKind) {
                     AnchorKind.GROUND_6DOF -> worldViewMatrix
                     AnchorKind.SKY_DOME_3DOF -> skyViewMatrix
                 }
-            val isSelected = obj.id == snapshot.selectedObjectId
-
-            buildObjectModelMatrix(obj, snapshot.transform)
-            Matrix.multiplyMM(mvMatrix, 0, activeView, 0, modelMatrix, 0)
+            Matrix.multiplyMM(mvMatrix, 0, activeView, 0, draw.modelMatrix, 0)
             Matrix.multiplyMM(mvpMatrix, 0, projectionMatrix, 0, mvMatrix, 0)
-
-            drawBuffers(buffers, highlight = if (isSelected) 0.22f else 0f)
-
-            if (isSelected) {
-                selectionRingBuffers?.let { ring ->
-                    val ringScale = (buffers.boundingRadius * obj.scale.value).coerceIn(0.4f, 4.0f)
-                    buildRingModelMatrix(obj, snapshot.transform, ringScale)
-                    Matrix.multiplyMM(mvMatrix, 0, activeView, 0, modelMatrix, 0)
-                    Matrix.multiplyMM(mvpMatrix, 0, projectionMatrix, 0, mvMatrix, 0)
-                    drawBuffers(ring, highlight = 0.35f)
-                }
-            }
+            drawBuffers(buffers, draw.modelMatrix, draw.highlight)
         }
 
         GLES30.glDisableVertexAttribArray(positionHandle)
@@ -105,37 +92,9 @@ class SceneObjectRenderer(
         selectionRingBuffers = null
     }
 
-    private fun buildObjectModelMatrix(
-        obj: PlacedObject,
-        transform: SceneTransform,
-    ) {
-        standAtWorldPosition(obj, transform)
-        Matrix.rotateM(modelMatrix, 0, -obj.yaw.value, 0f, 1f, 0f)
-        val s = obj.scale.value
-        Matrix.scaleM(modelMatrix, 0, s, s, s)
-    }
-
-    private fun buildRingModelMatrix(
-        obj: PlacedObject,
-        transform: SceneTransform,
-        ringScale: Float,
-    ) {
-        standAtWorldPosition(obj, transform)
-        Matrix.scaleM(modelMatrix, 0, ringScale, 1f, ringScale)
-    }
-
-    private fun standAtWorldPosition(
-        obj: PlacedObject,
-        transform: SceneTransform,
-    ) {
-        val world = transform.toWorld(obj.position, obj.anchorKind)
-        Matrix.setIdentityM(modelMatrix, 0)
-        Matrix.translateM(modelMatrix, 0, world.x, world.y, world.z)
-        Matrix.rotateM(modelMatrix, 0, -transform.headingFor(obj.anchorKind).value, 0f, 1f, 0f)
-    }
-
     private fun drawBuffers(
         buffers: GlMeshBuffers,
+        modelMatrix: FloatArray,
         highlight: Float,
     ) {
         GLES30.glUniformMatrix4fv(mvpMatrixHandle, 1, false, mvpMatrix, 0)
@@ -163,7 +122,6 @@ class SceneObjectRenderer(
             normalBuffer = toFloatBuffer(mesh.normals),
             colorBuffer = toFloatBuffer(mesh.colors),
             vertexCount = mesh.vertexCount,
-            boundingRadius = mesh.boundingRadius,
         )
 
     private fun toFloatBuffer(data: FloatArray): FloatBuffer =
@@ -172,37 +130,4 @@ class SceneObjectRenderer(
             .asFloatBuffer()
             .put(data)
             .apply { position(0) }
-
-    companion object {
-        private const val VERTEX_SHADER = """#version 300 es
-            uniform mat4 uMvpMatrix;
-            uniform mat4 uModelMatrix;
-            in vec3 aPosition;
-            in vec3 aNormal;
-            in vec3 aColor;
-            out vec3 vNormal;
-            out vec3 vColor;
-            void main() {
-                gl_Position = uMvpMatrix * vec4(aPosition, 1.0);
-                vNormal = mat3(uModelMatrix) * aNormal;
-                vColor = aColor;
-            }
-        """
-
-        private const val FRAGMENT_SHADER = """#version 300 es
-            precision mediump float;
-            uniform float uHighlight;
-            in vec3 vNormal;
-            in vec3 vColor;
-            out vec4 fragColor;
-            void main() {
-                vec3 n = normalize(vNormal);
-                vec3 sunDir = normalize(vec3(0.45, 0.85, 0.35));
-                float diffuse = max(dot(n, sunDir), 0.0);
-                float light = 0.42 + 0.58 * diffuse;
-                vec3 lit = clamp(vColor * light + vec3(uHighlight, uHighlight * 0.85, 0.0), 0.0, 1.0);
-                fragColor = vec4(lit, 1.0);
-            }
-        """
-    }
 }
