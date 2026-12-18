@@ -11,9 +11,9 @@ object DeviceOrientationMath {
         beta: Double,
         gamma: Double,
     ): SensorWorldRotation {
-        val halfX = radiansFromDegrees(beta) / 2.0
-        val halfY = radiansFromDegrees(gamma) / 2.0
-        val halfZ = radiansFromDegrees(alpha) / 2.0
+        val halfX = PreciseDegrees(beta).toRadians().value / 2.0
+        val halfY = PreciseDegrees(gamma).toRadians().value / 2.0
+        val halfZ = PreciseDegrees(alpha).toRadians().value / 2.0
         val cX = cos(halfX)
         val cY = cos(halfY)
         val cZ = cos(halfZ)

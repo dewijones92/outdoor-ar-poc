@@ -6,18 +6,24 @@ object FixedDecimal {
     fun format(
         value: Float,
         decimals: Int,
-    ): String = format(value.toDouble(), decimals)
+    ): String = format(value.toDouble(), decimals, abs(value).toString())
 
     fun format(
         value: Double,
         decimals: Int,
+    ): String = format(value, decimals, abs(value).toString())
+
+    private fun format(
+        value: Double,
+        decimals: Int,
+        shortestMagnitude: String,
     ): String {
         require(decimals >= 0) { "decimals must be >= 0, got $decimals" }
         if (value.isNaN()) return "NaN"
         val sign = if (value < 0.0 || (value == 0.0 && 1.0 / value < 0.0)) "-" else ""
-        val magnitude = abs(value)
-        if (magnitude.isInfinite()) return "${sign}Infinity"
-        val units = roundedUnits(ShortestDigits.of(magnitude), decimals).trimStart('0').padStart(decimals + 1, '0')
+        if (value.isInfinite()) return "${sign}Infinity"
+        val units =
+            roundedUnits(ShortestDigits.of(shortestMagnitude), decimals).trimStart('0').padStart(decimals + 1, '0')
         val whole = units.dropLast(decimals)
         return if (decimals == 0) sign + whole else "$sign$whole.${units.takeLast(decimals)}"
     }
@@ -53,8 +59,7 @@ object FixedDecimal {
         val pointPosition: Int,
     ) {
         companion object {
-            fun of(magnitude: Double): ShortestDigits {
-                val text = magnitude.toString()
+            fun of(text: String): ShortestDigits {
                 val exponentIndex = text.indexOfFirst { it == 'e' || it == 'E' }
                 val mantissa = if (exponentIndex < 0) text else text.substring(0, exponentIndex)
                 val exponent = if (exponentIndex < 0) 0 else text.substring(exponentIndex + 1).removePrefix("+").toInt()

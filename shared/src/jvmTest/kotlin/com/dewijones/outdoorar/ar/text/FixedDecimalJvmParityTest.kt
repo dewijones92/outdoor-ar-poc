@@ -1,10 +1,12 @@
 package com.dewijones.outdoorar.ar.text
 
+import java.math.BigDecimal
 import java.util.Locale
 import kotlin.math.pow
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class FixedDecimalJvmParityTest {
     @Test
@@ -53,11 +55,27 @@ class FixedDecimalJvmParityTest {
         value: Float,
         decimals: Int,
     ) {
-        assertEquals(
-            String.format(Locale.US, "%.${decimals}f", value),
-            FixedDecimal.format(value, decimals),
-            "float $value with $decimals decimals",
-        )
+        val expected =
+            if (value.isFinite() && value != 0f) {
+                String.format(Locale.US, "%.${decimals}f", BigDecimal(value.toString()))
+            } else {
+                String.format(Locale.US, "%.${decimals}f", value)
+            }
+        assertEquals(expected, FixedDecimal.format(value, decimals), "float $value with $decimals decimals")
+    }
+
+    @Test
+    fun floatsDifferFromStringFormatOnlyWhereTheFloatsShortestDigitsTieOrRunOut() {
+        val random = Random(SEED)
+        var changed = 0
+        repeat(SAMPLES) {
+            val value = ((random.nextDouble() * 2.0 - 1.0) * 100.0).toFloat()
+            val decimals = random.nextInt(0, 5)
+            if (FixedDecimal.format(value, decimals) != String.format(Locale.US, "%.${decimals}f", value)) changed++
+        }
+        assertTrue(changed < SAMPLES / 1000, "$changed of $SAMPLES ordinary floats changed")
+        assertEquals("1.1", String.format(Locale.US, "%.1f", 1.15f))
+        assertEquals("1.2", FixedDecimal.format(1.15f, 1))
     }
 
     private companion object {

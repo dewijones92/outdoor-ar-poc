@@ -21,6 +21,17 @@ class UnitsAndRefinedTypesTest {
     }
 
     @Test
+    fun preciseAnglesKeepDoublePrecisionForGeographicMaths() {
+        val tinyLatitudeStep = PreciseDegrees(51.88190001) - PreciseDegrees(51.8819)
+
+        assertEquals(1e-8 * PI / 180.0, tinyLatitudeStep.toRadians().value, 1e-15)
+        assertEquals(PI / 2.0, PreciseDegrees(90.0).toRadians().value, 1e-15)
+        assertEquals(180.0, PreciseRadians(PI).toDegrees().value, 1e-12)
+        assertEquals(45.0, ((PreciseDegrees(30.0) + PreciseDegrees(60.0)) / 2.0).value, 1e-12)
+        assertEquals(Degrees(12.5f), PreciseDegrees(12.5).toFloatDegrees())
+    }
+
+    @Test
     fun positiveMetersRejectsNonPositiveAndNonFiniteValues() {
         assertNull(PositiveMeters.ofOrNull(0f))
         assertNull(PositiveMeters.ofOrNull(-1.5f))
