@@ -14,7 +14,7 @@ kotlin {
     }
 
     js(IR) {
-        moduleName = "outdoor-ar-shared"
+        outputModuleName.set("outdoor-ar-shared")
         browser {
             testTask {
                 enabled = false

@@ -13,10 +13,7 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "paths": {
-      "@shared/brain": [
-        "../shared/build/dist/js/productionLibrary/outdoor-ar-shared.mjs",
-        "../shared/build/dist/js/productionLibrary/outdoor-ar-shared"
-      ]
+      "@shared/brain": ["../shared/build/dist/js/productionLibrary/outdoor-ar-shared.d.ts"]
     }
   },
   "include": ["src", "tests"]
