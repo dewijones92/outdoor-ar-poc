@@ -94,7 +94,7 @@ To keep tracking math and session lifecycle reliable across both Pixel 7 garden 
 
 ## 9. One Brain for Android and the PWA
 
-The brain described in section 8 lives in the Kotlin Multiplatform `shared` module (see [ADR 0006](adr/0006-kotlin-multiplatform-shared-brain.md)):
+The brain described in section 8 lives in the Kotlin Multiplatform `shared` module (see [ADR 0007](adr/0007-kotlin-multiplatform-shared-brain.md)):
 
 - **Shared:** units and refined math types, rotation and sky-dome maths, two-ray triangulation, the anti-jump pose filter, the sensor trace format, GPS fix choice, north averaging and scene anchoring, scene models, meshes, picking and dragging, the scene file format, and the single-brain actions, state, reducers and status text.
 - **Android only (`app`):** Compose screens, CameraX, ARCore, OpenGL ES renderers, `SensorManager` tracking and surveying, location, field capture and upload, and file storage.

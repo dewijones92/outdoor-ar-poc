@@ -44,7 +44,7 @@ Fix all formatting, static analysis, lint, and unit test failures locally before
 
 ## Pull Request Quality Bar
 
-Every PR must pass automated CI checks (`pr-quality` and `android-ci`) and meet the following self-review bar:
+Every PR must pass automated CI checks (`pr-quality` and `android-ci`), have a CodeRabbit review of its head commit (the `AI review` commit status), and meet the following self-review bar:
 
 - **Focused scope:** One logical change per PR; avoid bundling unrelated refactors with feature work.
 - **Complete PR description:** Fill out every applicable section of [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md) with real verification output.
@@ -52,6 +52,17 @@ Every PR must pass automated CI checks (`pr-quality` and `android-ci`) and meet 
 - **Lifecycle and sensor hygiene:** Every camera, ARCore session, OpenGL surface, and `SensorManager` listener must pause and release cleanly with the Android lifecycle.
 - **Single-brain state, type-level invariants, and DRY:** Make illegal states unrepresentable with exhaustive sealed state machines and a pure reducer, enforce physical units and coordinate frames via zero-cost value/refined types, and keep shared configuration/landmark data in a single canonical source of truth (see [docs/adr/0004-single-brain-and-type-invariants.md](docs/adr/0004-single-brain-and-type-invariants.md)).
 - **No secrets or oversized assets:** Never commit signing keystores, `local.properties`, credentials, or binary files exceeding 5 MB.
+
+## AI Review Gate
+
+CodeRabbit reviews pull requests, configured by [.coderabbit.yaml](.coderabbit.yaml), and the `AI review` commit status, posted by `.github/workflows/ai-review.yml`, is green only once it has reviewed the PR's current head (see [docs/adr/0006-coderabbit-reviews-every-pull-request.md](docs/adr/0006-coderabbit-reviews-every-pull-request.md)).
+
+1. After opening a PR, and after every push to it, comment `@coderabbitai review` on the PR. Below 10 stars CodeRabbit does not review on its own.
+2. The status turns green by itself when CodeRabbit's check finishes. Answer or resolve its review threads like anyone else's.
+3. If the status is stuck at pending or out of date, judge the PR again: `gh workflow run ai-review.yml -f pr=<number>` (the bare number). If a gate run failed on an API error, `gh run rerun <run-id> --failed`.
+4. Dependabot PRs, and PRs that only change files CodeRabbit is told to skip (Gradle wrapper, PNG images, gzipped traces), pass without a review.
+
+The gate's tests run in `pr-quality`; run them locally with `python3 tools/ci/ai_review_gate_test.py`.
 
 ## Code Comment Discipline
 

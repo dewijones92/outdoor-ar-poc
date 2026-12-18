@@ -1,4 +1,4 @@
-# ADR 0006: Kotlin Multiplatform Shared Brain for Android and the PWA
+# ADR 0007: Kotlin Multiplatform Shared Brain for Android and the PWA
 
 - **Status:** Accepted
 - **Date:** 2026-12-18

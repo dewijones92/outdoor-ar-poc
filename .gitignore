@@ -37,6 +37,10 @@ out/
 # VS Code
 .vscode/
 
+# Python bytecode from tools/ scripts and their tests
+__pycache__/
+*.pyc
+
 # OS metadata
 .DS_Store
 ._*

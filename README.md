@@ -14,7 +14,7 @@ This PoC addresses both by implementing two complementary modes sharing the same
 ## Project Structure
 
 - `app/` -- The native Android app: Compose screens, CameraX, ARCore, OpenGL ES rendering, sensors, field capture, and file storage.
-- `shared/` -- The pure brain, written once in Kotlin Multiplatform: units and math, the anti-jump pose filter, triangulation, GPS and north averaging, scene models and meshes, the scene file format, and the single-brain reducers. Android uses its JVM build; a planned PWA will use its JavaScript build. See [ADR 0006](docs/adr/0006-kotlin-multiplatform-shared-brain.md).
+- `shared/` -- The pure brain, written once in Kotlin Multiplatform: units and math, the anti-jump pose filter, triangulation, GPS and north averaging, scene models and meshes, the scene file format, and the single-brain reducers. Android uses its JVM build; a planned PWA will use its JavaScript build. See [ADR 0007](docs/adr/0007-kotlin-multiplatform-shared-brain.md).
 
 ## Modes and Capabilities
 
@@ -61,7 +61,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## Development Workflow
 
-All changes land via Pull Requests targeting `main`. Direct pushes, force pushes, and branch deletion on `main` are blocked by repository rulesets, and `pr-quality` + `android-ci` checks must pass before merge.
+All changes land via Pull Requests targeting `main`. Direct pushes, force pushes, and branch deletion on `main` are blocked by repository rulesets, and `pr-quality` + `android-ci` checks must pass before merge. The `AI review` commit status also has to be green: CodeRabbit must have reviewed the PR's head commit (comment `@coderabbitai review` on the PR; see [ADR 0006](docs/adr/0006-coderabbit-reviews-every-pull-request.md)).
 
 - [CONTRIBUTING.md](CONTRIBUTING.md) -- Branching, Conventional Commits, PR bar, local commands, and ADR workflow.
 - [AGENTS.md](AGENTS.md) -- Repository rules and domain invariants for AI coding agents.
@@ -73,7 +73,8 @@ All changes land via Pull Requests targeting `main`. Direct pushes, force pushes
 - [docs/adr/0003-pr-only-quality-gates.md](docs/adr/0003-pr-only-quality-gates.md) -- PR-only workflow and automated quality gates.
 - [docs/adr/0004-single-brain-and-type-invariants.md](docs/adr/0004-single-brain-and-type-invariants.md) -- Single-brain state machine, type-level units/frames, and DRY single source of truth.
 - [docs/adr/0005-compass-once-for-north-never-for-tracking.md](docs/adr/0005-compass-once-for-north-never-for-tracking.md) -- Why saved scenes use the compass once to find north and tracking never does.
-- [docs/adr/0006-kotlin-multiplatform-shared-brain.md](docs/adr/0006-kotlin-multiplatform-shared-brain.md) -- One Kotlin Multiplatform brain for the Android app and the PWA.
+- [docs/adr/0006-coderabbit-reviews-every-pull-request.md](docs/adr/0006-coderabbit-reviews-every-pull-request.md) -- CodeRabbit reviews every PR and the `AI review` commit status gates the merge.
+- [docs/adr/0007-kotlin-multiplatform-shared-brain.md](docs/adr/0007-kotlin-multiplatform-shared-brain.md) -- One Kotlin Multiplatform brain for the Android app and the PWA.
 - [SECURITY.md](SECURITY.md) -- Privacy stance (on-device processing) and vulnerability reporting.
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -- Community participation standards.
 

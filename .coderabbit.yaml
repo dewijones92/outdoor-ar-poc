@@ -1,0 +1,133 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-GB
+tone_instructions: "Be brief and concrete. Flag real bugs, regressions, missing tests, broken AR invariants, and docs or ADRs that no longer match the code. Skip style ktlint, detekt and Android Lint already check. Never suggest adding code comments."
+early_access: false
+
+reviews:
+  profile: chill
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  sequence_diagrams: false
+  fail_commit_status: false
+  auto_review:
+    enabled: true
+    drafts: true
+    base_branches:
+      - ".*"
+    ignore_usernames:
+      - "dependabot[bot]"
+  path_filters:
+    - "!gradle/wrapper/**"
+    - "!**/*.png"
+    - "!**/*.json.gz"
+  path_instructions:
+    - path: "**/*.kt"
+      instructions: >-
+        Read AGENTS.md's AR Domain Invariants and docs/adr/0004 first. Flag mode or tracking state held in scattered
+        booleans or nullable fields instead of the sealed ArSessionMode and TrackingInput hierarchies transitioned
+        by the pure ArEngineReducer; a bare Float or Double where a value-class unit (Degrees, Radians, Meters,
+        PositiveMeters, Opacity, Seconds), UnitQuaternion, UnitVec3 or a frame tag (SensorWorldRotation vs
+        DisplayAlignedRotation) belongs; a landmark or domain constant duplicated instead of read from its one
+        manifest; and anything that sends camera frames, point clouds, sensor readings or coordinates off the device
+        or into logs. Do not ask for new code comments or for dewidebug lines to be removed.
+    - path: "app/src/main/java/**/ar/**"
+      instructions: >-
+        AR engine code for a Pixel 7 outdoors. Flag TYPE_ROTATION_VECTOR or any magnetometer value reaching the
+        camera orientation (ADR 0005 allows it only for the one-off north measurement that places a saved scene,
+        with its listeners unregistered when that ends and on pause); a SensorManager listener, camera, ARCore
+        session or GL surface not released on pause; reliance on InstantPlacement auto-refinement for mid or far
+        anchors; content frozen or hidden instead of carried forward on TYPE_GAME_ROTATION_VECTOR deltas when ARCore
+        is not TRACKING; a live IMU value able to reach ARCore replay; and, in OpenGL ES 3.0 code, GL calls off the
+        GL thread, a lost 8-bit alpha EGL config, translucent surface or media-overlay Z order, and leaked buffers,
+        textures or programs. Check quaternion and matrix maths for handedness, normalisation and row versus column
+        order.
+    - path: "shared/src/**/ar/**"
+      instructions: >-
+        AR engine brain shared by the Android app and the PWA (docs/adr/0007). Flag a magnetometer heading reaching
+        the camera orientation outside the one-off north measurement that places a saved scene (ADR 0005); content
+        frozen or hidden instead of carried forward on rotation deltas when ARCore is not TRACKING; a live IMU value
+        able to reach ARCore replay; and quaternion or matrix maths with the wrong handedness, missing
+        normalisation, or row versus column order mixed up.
+    - path: "shared/src/**"
+      instructions: >-
+        Kotlin Multiplatform brain compiled for the JVM (Android) and JavaScript (PWA); see AGENTS.md invariant 10
+        and docs/adr/0007. In commonMain and commonTest flag any android.*, java.*, javax.*, String.format,
+        System.* or synchronized use; number text must go through FixedDecimal so Android and the PWA print the
+        same digits. Reducers stay pure: flag a reducer that reads the clock or generates an id or UUID instead of
+        taking the time and any new object id from the action. Flag pure logic added to app that belongs here, and
+        Float maths that relies on 32-bit rounding, which Kotlin/JS does not have.
+    - path: "app/src/main/java/**/ui/**"
+      instructions: >-
+        Jetpack Compose UI. Flag state the reducer owns being duplicated in remember blocks, side effects that can
+        race each other, a CameraX PreviewView not in COMPATIBLE mode, and state lost on rotation.
+    - path: "app/src/test/**"
+      instructions: >-
+        Check the test would fail if the behaviour broke: it asserts on the real outcome with a meaningful
+        tolerance, not on a stand-in that always passes or a value copied from the code under test. Flag sleeps
+        standing in for a condition, non-deterministic input, and trace fixtures that carry GPS, wall-clock
+        timestamps or other personal data (docs/testing-and-replay.md).
+    - path: "shared/src/*Test/**"
+      instructions: >-
+        Check the test would fail if the behaviour broke: it asserts on the real outcome with a meaningful
+        tolerance, not on a stand-in that always passes or a value copied from the code under test. Flag sleeps
+        standing in for a condition, non-deterministic input, and trace fixtures that carry GPS, wall-clock
+        timestamps or other personal data (docs/testing-and-replay.md). commonTest uses kotlin.test and runs on
+        both the JVM and JS, so flag JUnit or JVM-only APIs there; those belong in jvmTest.
+    - path: "shared/src/testFixtures/**"
+      instructions: >-
+        Fixtures compiled into both the shared and the app test source sets. Flag fixtures that carry GPS,
+        wall-clock timestamps or other personal data, and JVM-only APIs, since commonTest also runs on JS.
+    - path: "tools/**"
+      instructions: >-
+        Python run in CI. Flag a failure that is swallowed or exits 0, a network fetch without a pinned hash, and
+        anything that writes coordinates or personal data into an artifact.
+    - path: "docs/adr/**"
+      instructions: >-
+        ADRs keep their text when a decision is reversed: the old one is marked superseded by the new ADR. Check the
+        ADR matches the code in the same PR, has Status, Context, Decision and Consequences, and that AGENTS.md and
+        CONTRIBUTING.md agree with it.
+    - path: "docs/**"
+      instructions: >-
+        Living docs: flag a command, file name, check name or behaviour that the code in this PR contradicts. Do not
+        comment on prose style.
+    - path: ".github/**"
+      instructions: >-
+        The required checks pr-quality and android-ci are matched by job name, and AI review is a commit status that
+        ai-review.yml posts under its COMMIT_STATUS_CONTEXT; flag a renamed job or context, a pull_request path
+        filter that could stop a required check reporting, or a job named AI review. Flag a secret reachable from a
+        pull_request run, untrusted event text used in a run script other than through env, and a change to the
+        release signing steps in release.yml. Action versions follow the existing major-tag pins.
+  tools:
+    detekt:
+      enabled: false
+    languagetool:
+      enabled: false
+    markdownlint:
+      enabled: false
+    shellcheck:
+      enabled: true
+    actionlint:
+      enabled: true
+    zizmor:
+      enabled: true
+    gitleaks:
+      enabled: true
+    ruff:
+      enabled: true
+    yamllint:
+      enabled: true
+
+chat:
+  auto_reply: true
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "CLAUDE.md"
+      - "AGENTS.md"
+      - "CONTRIBUTING.md"
+  learnings:
+    scope: local
