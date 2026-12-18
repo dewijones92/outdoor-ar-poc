@@ -35,8 +35,10 @@ Rules:
 Before pushing or marking a PR ready for review, run the full local check suite matching `.github/workflows/android-ci.yml`:
 
 ```bash
-./gradlew ktlintCheck detekt testDebugUnitTest lintDebug assembleDebug
+./gradlew ktlintCheck detekt testDebugUnitTest :shared:allTests lintDebug assembleDebug
 ```
+
+`testDebugUnitTest` runs the app's JUnit tests. `:shared:allTests` runs the shared brain's `kotlin.test` tests on the JVM and on Node.js; Gradle downloads Node.js the first time. To run one side only, use `:shared:jvmTest` or `:shared:jsTest`.
 
 Fix all formatting, static analysis, lint, and unit test failures locally before requesting review.
 
@@ -46,7 +48,7 @@ Every PR must pass automated CI checks (`pr-quality` and `android-ci`) and meet 
 
 - **Focused scope:** One logical change per PR; avoid bundling unrelated refactors with feature work.
 - **Complete PR description:** Fill out every applicable section of [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md) with real verification output.
-- **Genuine unit tests:** Pure math, coordinate transforms, triangulation, and tracking state transitions must have deterministic JUnit tests covering edge cases, not tautological assertions.
+- **Genuine unit tests:** Pure math, coordinate transforms, triangulation, and tracking state transitions must have deterministic tests covering edge cases, not tautological assertions. Tests for code in the `shared` module use `kotlin.test` in `shared/src/commonTest` and must pass on both the JVM and JS; tests for Android-side code use JUnit in `app/src/test`.
 - **Lifecycle and sensor hygiene:** Every camera, ARCore session, OpenGL surface, and `SensorManager` listener must pause and release cleanly with the Android lifecycle.
 - **Single-brain state, type-level invariants, and DRY:** Make illegal states unrepresentable with exhaustive sealed state machines and a pure reducer, enforce physical units and coordinate frames via zero-cost value/refined types, and keep shared configuration/landmark data in a single canonical source of truth (see [docs/adr/0004-single-brain-and-type-invariants.md](docs/adr/0004-single-brain-and-type-invariants.md)).
 - **No secrets or oversized assets:** Never commit signing keystores, `local.properties`, credentials, or binary files exceeding 5 MB.

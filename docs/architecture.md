@@ -91,3 +91,13 @@ To keep tracking math and session lifecycle reliable across both Pixel 7 garden 
 - **One Brain (`ArSessionMode` + `ArEngineReducer`):** Runtime session state (`Pure3DoF`, `ArCoreLive(recording)`, `ArCoreReplay(datasetUri, playback)`) and tracking inputs (`LiveTrackingInput` vs `ReplayFrameInput` with no live IMU field) are modeled as exhaustive sealed types driven by a pure reducer. Illegal combinations (recording during replay, desk IMU leaking into MP4 replay, competing UI effects) are unrepresentable.
 - **Zero-Cost Value Units and Refined Math:** Physical units (`Degrees`, `Radians`, `Meters`, `PositiveMeters`, `Opacity`, `Seconds`), normalized math types (`UnitQuaternion`, `UnitVec3`), and coordinate-frame tags (`SensorWorldRotation` vs `DisplayAlignedRotation`) prevent silent unit swaps, degenerate vectors, and unremapped sensor matrices at compile time.
 - **DRY Single Source of Truth:** Shared domain definitions such as 360-degree landmark metadata live in a single canonical manifest (`app/src/main/assets/garden_landmarks.json`) consumed by asset generation scripts, runtime Kotlin code, and regression tests.
+
+## 9. One Brain for Android and the PWA
+
+The brain described in section 8 lives in the Kotlin Multiplatform `shared` module (see [ADR 0006](adr/0006-kotlin-multiplatform-shared-brain.md)):
+
+- **Shared:** units and refined math types, rotation and sky-dome maths, two-ray triangulation, the anti-jump pose filter, the sensor trace format, GPS fix choice, north averaging and scene anchoring, scene models, meshes, picking and dragging, the scene file format, and the single-brain actions, state, reducers and status text.
+- **Android only (`app`):** Compose screens, CameraX, ARCore, OpenGL ES renderers, `SensorManager` tracking and surveying, location, field capture and upload, and file storage.
+- **PWA (planned):** a thin browser shell that drives the same brain, built from the module's JavaScript target. Android Chrome can use WebXR for 6DoF; iPhone Safari gets 3DoF from orientation sensors.
+
+The Android app consumes the module's JVM build, so no Android API can enter the brain. Reducers take the time and any new object id from the action, so the same inputs give the same state on every platform.

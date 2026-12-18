@@ -10,29 +10,45 @@ Native Android (Kotlin + Jetpack Compose) outdoor AR proof-of-concept targeting 
 
 This runtime is the direct foundation for an outdoor heritage AR app for the Roman forts at Dinefwr Park, Llandeilo, Carmarthenshire.
 
-## Planned Repository Layout
+The pure brain (math, geo, scene models and meshes, state reducers) lives in the Kotlin Multiplatform `shared` module so that the Android app and a planned PWA use the same code (see [docs/adr/0006-kotlin-multiplatform-shared-brain.md](docs/adr/0006-kotlin-multiplatform-shared-brain.md)). Screens are not shared.
+
+## Repository Layout
 
 ```text
 .github/
   ISSUE_TEMPLATE/         Structured issue forms (bug, feature, outdoor AR field test)
   workflows/
     pr-quality.yml        PR title/body, secret/size guard, YAML and markdown link checks
-    android-ci.yml        JDK 21 + Gradle ktlint, detekt, unit tests, lint, debug APK
+    android-ci.yml        JDK 21 + Gradle ktlint, detekt, app and shared unit tests, lint, debug APK
   PULL_REQUEST_TEMPLATE.md
 docs/
   architecture.md         Hardware realities, dual-layer pipeline, Dinefwr bridge
   adr/                    Architecture Decision Records
+shared/                   Kotlin Multiplatform brain: jvm() for Android, js(IR) for the PWA
+  src/commonMain/kotlin/com/dewijones/outdoorar/
+    ar/math/              Units, quaternion, rotation, triangulation, sky-dome math, pose filter, trace codec
+    ar/geo/               GPS fix choice, north averaging, and scene anchoring
+    ar/scene/             Scene models, geo offsets, scene JSON codec, transforms
+    ar/scene/mesh/        Procedural meshes, ray picking, object dragging, render snapshot
+    ar/state/             Single-brain actions, state, reducers, placement status text and log lines
+    ar/capture/           TelemetrySummary (used by the reducer)
+    ar/text/              FixedDecimal: common replacement for String.format("%.Nf")
+  src/commonTest/         kotlin.test tests, run on the JVM and on Node.js
+  src/jvmTest/            JVM-only tests (FixedDecimal parity with String.format)
+  src/testFixtures/       Test fixtures compiled into both shared and app tests
 app/
   src/main/
     assets/               Bundled transparent 360 equirectangular test PNG
     java/com/dewijones/outdoorar/
-      ar/math/            Pure Kotlin quaternion, rotation, triangulation, sky-dome math
-      ar/geo/             Pure Kotlin GPS fix choice, north averaging, and scene anchoring
+      ar/capture/         Field capture recording, bundle packing, sharing and upload
+      ar/math/            GZIP stream reader for sensor traces
+      ar/scene/           File-backed SceneRepository and Android location provider
+      ar/scene/mesh/      OpenGL ES scene object renderer
       ar/sensor/          Magnetometer-free TYPE_GAME_ROTATION_VECTOR tracker, one-off scene surveyor
       ar/sphere/          Translucent OpenGL ES 3.0 inverted-sphere renderer
       ar/arcore/          ARCore session wrapper, IMU fallback, anti-jump pose guard
       ui/                 Jetpack Compose camera + sphere overlay + controls + HUD
-  src/test/               JUnit unit tests for math and tracking logic
+  src/test/               JUnit tests for Android-side code, trace replay and sphere assets
 config/detekt/            Detekt static analysis ruleset
 gradle/                   Version catalog (libs.versions.toml) and Gradle wrapper
 ```
@@ -42,10 +58,10 @@ gradle/                   Version catalog (libs.versions.toml) and Gradle wrappe
 Set `ANDROID_HOME` to the local Android SDK (for example `/home/dewi/code/android-sdk`) and run:
 
 ```bash
-./gradlew ktlintCheck detekt testDebugUnitTest lintDebug assembleDebug
+./gradlew ktlintCheck detekt testDebugUnitTest :shared:allTests lintDebug assembleDebug
 ```
 
-All five tasks must exit 0 with zero errors before opening or updating a PR.
+All six tasks must exit 0 with zero errors before opening or updating a PR. `:shared:allTests` runs the shared tests on the JVM and on Node.js (Gradle downloads Node.js on first use).
 
 ## Mandatory Workflow Rules
 
@@ -69,3 +85,4 @@ Preserve these invariants when modifying or extending AR code (see [docs/adr/000
 7. **Single-brain state machine:** Represent mutually exclusive modes (`Pure3DoF`, `ArCoreLive`, `ArCoreReplay`) and tracking inputs with exhaustive `sealed interface` hierarchies transitioned through a pure reducer; never scatter competing mode booleans across composables and controllers.
 8. **Type-level units, refined math, and frame safety:** Use `@JvmInline value class` units (`Degrees`, `Radians`, `Meters`, `PositiveMeters`, `Opacity`, `Seconds`), smart-constructed `UnitQuaternion`/`UnitVec3`, and distinct coordinate-frame tags (`SensorWorldRotation` vs `DisplayAlignedRotation`) so unit swaps, unnormalized math, and unremapped sensor orientations fail at compile time.
 9. **DRY single source of truth:** Keep shared landmark definitions and domain constants in one canonical manifest consumed by generators, runtime code, and tests rather than duplicating numeric constants.
+10. **One shared brain, platform-free:** Code in `shared/src/commonMain` must not use Android, `java.*`, `javax.*`, `String.format`, `System.*` or `synchronized`. Format numbers with `FixedDecimal`, generate ids with `kotlin.uuid.Uuid`, and pass time and new ids into reducers through actions so they stay pure. Put new pure logic in `shared`, not in `app`, so the Android app and the PWA cannot drift (see [docs/adr/0006-kotlin-multiplatform-shared-brain.md](docs/adr/0006-kotlin-multiplatform-shared-brain.md)). Tests for shared code use `kotlin.test` in `commonTest` and must pass on both the JVM and JS.

@@ -11,6 +11,11 @@ Outdoor consumer AR on a phone without LiDAR faces two opposing failure modes:
 
 This PoC addresses both by implementing two complementary modes sharing the same sensor, math, and rendering primitives.
 
+## Project Structure
+
+- `app/` -- The native Android app: Compose screens, CameraX, ARCore, OpenGL ES rendering, sensors, field capture, and file storage.
+- `shared/` -- The pure brain, written once in Kotlin Multiplatform: units and math, the anti-jump pose filter, triangulation, GPS and north averaging, scene models and meshes, the scene file format, and the single-brain reducers. Android uses its JVM build; a planned PWA will use its JavaScript build. See [ADR 0006](docs/adr/0006-kotlin-multiplatform-shared-brain.md).
+
 ## Modes and Capabilities
 
 ### 1. Pure 3DoF Transparent Sphere Mode
@@ -47,8 +52,8 @@ Once the Android Gradle project is present on your branch:
 ```bash
 export ANDROID_HOME=/path/to/android-sdk
 
-# Run formatting, static analysis, unit tests, Android Lint, and build debug APK
-./gradlew ktlintCheck detekt testDebugUnitTest lintDebug assembleDebug
+# Run formatting, static analysis, app and shared unit tests, Android Lint, and build debug APK
+./gradlew ktlintCheck detekt testDebugUnitTest :shared:allTests lintDebug assembleDebug
 
 # Install debug build onto a connected Pixel 7
 adb install -r app/build/outputs/apk/debug/app-debug.apk
@@ -68,6 +73,7 @@ All changes land via Pull Requests targeting `main`. Direct pushes, force pushes
 - [docs/adr/0003-pr-only-quality-gates.md](docs/adr/0003-pr-only-quality-gates.md) -- PR-only workflow and automated quality gates.
 - [docs/adr/0004-single-brain-and-type-invariants.md](docs/adr/0004-single-brain-and-type-invariants.md) -- Single-brain state machine, type-level units/frames, and DRY single source of truth.
 - [docs/adr/0005-compass-once-for-north-never-for-tracking.md](docs/adr/0005-compass-once-for-north-never-for-tracking.md) -- Why saved scenes use the compass once to find north and tracking never does.
+- [docs/adr/0006-kotlin-multiplatform-shared-brain.md](docs/adr/0006-kotlin-multiplatform-shared-brain.md) -- One Kotlin Multiplatform brain for the Android app and the PWA.
 - [SECURITY.md](SECURITY.md) -- Privacy stance (on-device processing) and vulnerability reporting.
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -- Community participation standards.
 
