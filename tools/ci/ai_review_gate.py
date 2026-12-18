@@ -13,10 +13,13 @@ one (`neutral`, "Review rate limited") does not count, whatever its text. A `cod
 the head counts only when its body carries both of CodeRabbit's full-review markers (FULL_REVIEW_MARKERS), so a chat
 reply stamped with the head never passes. Dependabot's PR is exempt only when dependabot[bot] wrote every commit on it.
 Neither exemption (Dependabot, or path filters below) is granted while another open PR has the same head commit, since
-the status is per commit and would speak for that PR's diff too. Reviews are read to the last page. Every run first
-posts pending on the head (from the event when it names one, before any read), so a run that fails part-way leaves
-pending, never an earlier success. The PR is read again just before posting the verdict, and none is posted when its
-head or base moved meanwhile.
+the status is per commit and would speak for that PR's diff too, and an exemption is withdrawn if such a PR appears
+before the verdict is posted. Dependabot's commits must end at the head. Reviews are read to the last page. Every run
+posts pending on the head before judging: before any read when the event names the head (pull_request,
+pull_request_review, or a CodeRabbit check_run listing the PR), otherwise just after reading the PR, so a run that
+fails after that leaves pending, never an earlier success. If the PR has left the head the event named, the open PRs
+still on that head are judged again. The PR is read again just before the verdict is posted; when its head or base
+moved meanwhile it is judged again, up to JUDGE_ATTEMPTS times, and otherwise left pending.
 An unfinished run (queued or in_progress) makes the status pending only while its started_at (created_at when it has
 not started) is at most 30 minutes old (AI_REVIEW_PENDING_MINUTES); an older one, or one of unknown age, is taken as
 abandoned, ignored and logged, so it cannot hold the status at pending for ever.
@@ -54,6 +57,7 @@ PAGE = 100
 MAX_PAGES = 10
 MAX_DESCRIPTION = 140
 JUDGING = "Judging whether CodeRabbit has reviewed"
+JUDGE_ATTEMPTS = 3
 PENDING_MINUTES_ENV = "AI_REVIEW_PENDING_MINUTES"
 PENDING_MINUTES = 30
 MAX_LISTED_COMMITS = 250
@@ -221,11 +225,16 @@ def dependabot_only(pr: dict, commits: list) -> tuple[bool, str]:
             f"author=dependabot[bot] but {len(commits)} commit(s) were read and the PR says it has {total!r} "
             f"(GitHub lists at most {MAX_LISTED_COMMITS}), so the unread ones cannot be checked: review needed"
         )
+    last = commits[-1].get("sha") or ""
+    if last != pr["head"]["sha"]:
+        return False, (
+            f"author=dependabot[bot] but the commits read end at {short(last)}, not the head "
+            f"{short(pr['head']['sha'])}, so they may belong to another revision: review needed"
+        )
     return True, f"author=dependabot[bot] and all {len(commits)} commit(s) by dependabot[bot]"
 
 
 def others_on_head(repo: str, number: int, head: str) -> list[int]:
-    """Other open PRs whose head is this commit: a status on the commit would speak for their diffs too."""
     found = gh_pages(f"repos/{repo}/commits/{head}/pulls")
     return sorted(
         p["number"]
@@ -355,7 +364,13 @@ def post_judging(repo: str, head: str, context: str, target_url: str) -> None:
 
 
 def event_head(event_name: str, event: dict, repo: str, number: int) -> str | None:
-    """The head the event names for this PR, when it is an open same-repository PR, so pending can go up first."""
+    if event_name == "check_run":
+        for listed in (event.get("check_run") or {}).get("pull_requests") or []:
+            head = listed.get("head") or {}
+            url = (head.get("repo") or {}).get("url") or ""
+            if listed.get("number") == number and url.endswith(f"/repos/{repo}") and head.get("sha"):
+                return head["sha"]
+        return None
     if event_name not in ("pull_request", "pull_request_target", "pull_request_review"):
         return None
     pull = event.get("pull_request") or {}
@@ -374,16 +389,23 @@ def judge(
     target_url: str,
     pending_minutes: int = PENDING_MINUTES,
     hinted_head: str | None = None,
-) -> None:
+) -> tuple[bool, list[int]]:
     if hinted_head:
         post_judging(repo, hinted_head, context, target_url)
     pr = gh_api(f"repos/{repo}/pulls/{number}")
     head = pr["head"]["sha"]
     head_repo = ((pr["head"].get("repo") or {}).get("full_name")) or "(deleted)"
     author = (pr.get("user") or {}).get("login") or ""
+    stranded = []
+    if hinted_head and (head != hinted_head or pr.get("state") != "open"):
+        stranded = others_on_head(repo, number, hinted_head)
+        log(
+            f"PR #{number} is no longer open at {short(hinted_head)} (head {short(head)}, {pr.get('state')}), which "
+            f"this run marked pending; open PR(s) {stranded} on {short(hinted_head)} are judged again"
+        )
     if pr.get("state") != "open":
         log(f"PR #{number} is {pr.get('state')}; no status set")
-        return
+        return True, stranded
     if head != hinted_head and head_repo == repo:
         post_judging(repo, head, context, target_url)
     base = pr["base"]["sha"]
@@ -398,6 +420,8 @@ def judge(
     state, description, reason = decide(
         pr, reviews, runs, commits, pending_minutes=pending_minutes, shared_with=shared or []
     )
+    unexempted = decide(pr, reviews, runs, (), pending_minutes=pending_minutes)
+    exempted = state == "success" and unexempted[0] != "success"
     if state == "failure":
         skipped, why = nothing_to_review(repo, pr)
         log(f"PR #{number} files against CodeRabbit's path filters: nothing-to-review={skipped} ({why})")
@@ -408,6 +432,7 @@ def judge(
             else:
                 state, reason = "success", f"{why}; CodeRabbit says 'No files to review' for such a PR"
                 description = f"Nothing for CodeRabbit to review in {short(head)}: every changed file is filtered out"
+                exempted = True
     description = description[:MAX_DESCRIPTION]
     theirs = by_coderabbit(reviews)
     log(
@@ -420,17 +445,51 @@ def judge(
             f"PR #{number} comes from a fork ({head_repo}): this run's token cannot post statuses, so {context} "
             f"is not set and the PR cannot pass until Dewi relaxes the ruleset (ADR 0006)"
         )
-        return
+        return True, stranded
     again = gh_api(f"repos/{repo}/pulls/{number}")
     head_now, base_now = again["head"]["sha"], again["base"]["sha"]
     if (head_now, base_now) != (head, base):
         log(
             f"PR #{number} moved while it was judged (head {short(head)} -> {short(head_now)}, base {short(base)} -> "
             f"{short(base_now)}), so what was read may mix revisions: {context}={state} is not posted and "
-            f"{short(head)} keeps its pending; the event for the change judges it again"
+            f"{short(head)} keeps its pending"
         )
-        return
+        return False, stranded
+    if exempted:
+        peers = others_on_head(repo, number, head)
+        if peers:
+            state, description, reason = unexempted
+            description = description[:MAX_DESCRIPTION]
+            log(
+                f"PR #{number}: open PR(s) {peers} reached head {short(head)} while it was judged, so the exemption "
+                f"is withdrawn and {context}={state} is posted instead ({reason})"
+            )
     post_status(repo, head, state, context, description, target_url)
+    return True, stranded
+
+
+def judge_until_settled(
+    repo: str,
+    number: int,
+    context: str,
+    target_url: str,
+    pending_minutes: int,
+    hinted_head: str | None = None,
+) -> list[int]:
+    stranded = []
+    for attempt in range(1, JUDGE_ATTEMPTS + 1):
+        hint = hinted_head if attempt == 1 else None
+        settled, found = judge(repo, number, context, target_url, pending_minutes, hint)
+        stranded += [n for n in found if n not in stranded]
+        if settled:
+            return stranded
+        if attempt < JUDGE_ATTEMPTS:
+            log(f"PR #{number}: judging again, attempt {attempt + 1} of {JUDGE_ATTEMPTS}")
+    log(
+        f"PR #{number} kept moving for {JUDGE_ATTEMPTS} attempts, so its head stays pending: re-judge it with "
+        f"gh workflow run ai-review.yml -f pr={number}"
+    )
+    return stranded
 
 
 def main() -> int:
@@ -455,8 +514,16 @@ def main() -> int:
         f"pending-for-at-most={pending_minutes}min"
     )
     try:
-        for number in pr_numbers(event_name, event, repo):
-            judge(repo, number, context, target_url, pending_minutes, event_head(event_name, event, repo, number))
+        numbers = pr_numbers(event_name, event, repo)
+        judged = set()
+        for number in numbers:
+            judged.add(number)
+            hint = event_head(event_name, event, repo, number)
+            stranded = judge_until_settled(repo, number, context, target_url, pending_minutes, hint)
+            for other in stranded:
+                if other not in judged:
+                    judged.add(other)
+                    judge_until_settled(repo, other, context, target_url, pending_minutes)
     except BadInput as error:
         log(str(error))
         return 2

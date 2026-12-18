@@ -106,8 +106,8 @@ def on_head(number, head=HEAD, state="open"):
     return {"number": number, "state": state, "head": {"sha": head}}
 
 
-def commit(login):
-    return {"sha": "d" * 40, "author": {"login": login} if login else None, "commit": {"message": "x"}}
+def commit(login, sha=HEAD):
+    return {"sha": sha, "author": {"login": login} if login else None, "commit": {"message": "x"}}
 
 
 def minutes_ago(minutes):
@@ -282,6 +282,14 @@ class GateRulesTest(unittest.TestCase):
         self.assertEqual(["success"], [p["state"] for p in Gate.posted(calls)])
         self.assertIn("coderabbit-reviews=1101", done.stdout)
         self.assertEqual(12, sum(1 for c in calls if any("pulls/7/reviews" in a for a in c)))
+
+    def test_dependabot_commits_that_do_not_end_at_the_head_are_not_exempt(self):
+        routes = {f"repos/{REPO}/pulls/7/commits": [commit("dependabot[bot]"), commit("dependabot[bot]", OLDER)]}
+
+        post, out = self.judged(pull=pr(author="dependabot[bot]", commits=2), extra_routes=routes)
+
+        self.assertEqual("failure", post["state"])
+        self.assertIn("the commits read end at bbbbbbb, not the head aaaaaaa", out)
 
     def test_another_bot_is_not_exempt(self):
         commits = {f"repos/{REPO}/pulls/7/commits": [commit("renovate[bot]")]}
@@ -584,6 +592,8 @@ class PathFiltersTest(unittest.TestCase):
 
 class GateEventsTest(unittest.TestCase):
 
+    judged = GateRulesTest.judged
+
     def test_a_check_run_from_another_app_is_ignored(self):
         event = {
             "action": "completed",
@@ -672,26 +682,109 @@ class GateEventsTest(unittest.TestCase):
         self.assertIn("cannot pass until Dewi relaxes the ruleset", done.stdout)
         self.assertIn("-> AI review=success", done.stdout)
 
-    def test_a_pr_that_moves_while_it_is_judged_gets_no_status(self):
+    def test_a_pr_that_moves_while_it_is_judged_is_judged_again_at_where_it_moved_to(self):
         files = changed("app/src/main/assets/sample_garden_sphere.png")
+        older = {
+            f"repos/{REPO}/commits/{OLDER}/check-runs": {"check_runs": []},
+            f"repos/{REPO}/commits/{OLDER}/pulls": [on_head(7, OLDER)],
+        }
         moved_base = pr()
         moved_base["base"] = {"sha": "e" * 40}
         cases = (
-            (pr(head=OLDER), "head aaaaaaa -> bbbbbbb, base ccccccc -> ccccccc"),
-            (moved_base, "head aaaaaaa -> aaaaaaa, base ccccccc -> eeeeeee"),
+            (pr(head=OLDER), "head aaaaaaa -> bbbbbbb, base ccccccc -> ccccccc", OLDER),
+            (moved_base, "head aaaaaaa -> aaaaaaa, base ccccccc -> eeeeeee", HEAD),
         )
-        for later, what in cases:
+        for later, what, judged_head in cases:
             with self.subTest(what=what):
-                routes = {**files, f"repos/{REPO}/pulls/7": {"__sequence__": [pr(), later]}}
+                routes = {**files, **older, f"repos/{REPO}/pulls/7": {"__sequence__": [pr(), later]}}
 
                 done, calls = Gate(self, extra_routes=routes).run()
 
                 self.assertEqual(0, done.returncode, done.stdout + done.stderr)
-                self.assertEqual([], Gate.posted(calls))
-                self.assertIn("-> AI review=success", done.stdout)
                 self.assertIn(f"PR #7 moved while it was judged ({what}", done.stdout)
                 self.assertIn("AI review=success is not posted and aaaaaaa keeps its pending", done.stdout)
-                self.assertEqual(["pending"], [p["state"] for p in Gate.judging(calls)])
+                self.assertIn("PR #7: judging again, attempt 2 of 3", done.stdout)
+                verdicts = Gate.posted(calls)
+                self.assertEqual([f"repos/{REPO}/statuses/{judged_head}"], [p["path"] for p in verdicts])
+
+    def test_a_pr_that_keeps_moving_is_left_pending_and_says_how_to_re_judge(self):
+        moved_base = pr()
+        moved_base["base"] = {"sha": "e" * 40}
+        routes = {f"repos/{REPO}/pulls/7": {"__sequence__": [pr(), moved_base] * 3}}
+
+        done, calls = Gate(self, extra_routes=routes).run()
+
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertEqual([], Gate.posted(calls))
+        self.assertEqual({"pending"}, {p["state"] for p in Gate.judging(calls)})
+        self.assertIn("PR #7 kept moving for 3 attempts, so its head stays pending", done.stdout)
+        self.assertIn("gh workflow run ai-review.yml -f pr=7", done.stdout)
+
+    def test_an_exemption_is_withdrawn_when_a_peer_reaches_the_head_while_it_is_judged(self):
+        routes = {
+            **changed("app/src/main/assets/sample_garden_sphere.png"),
+            f"repos/{REPO}/commits/{HEAD}/pulls": {"__sequence__": [[on_head(7)], [on_head(7), on_head(9)]]},
+        }
+
+        post, out = self.judged(extra_routes=routes)
+
+        self.assertEqual("failure", post["state"])
+        self.assertIn("comment @coderabbitai review", post["description"])
+        self.assertIn("open PR(s) [9] reached head aaaaaaa while it was judged, so the exemption is withdrawn", out)
+
+    def test_a_dependabot_exemption_is_withdrawn_when_a_peer_reaches_the_head(self):
+        routes = {
+            f"repos/{REPO}/pulls/7/commits": [commit("dependabot[bot]")],
+            f"repos/{REPO}/commits/{HEAD}/pulls": {"__sequence__": [[on_head(7)], [on_head(7), on_head(9)]]},
+        }
+
+        post, out = self.judged(pull=pr(author="dependabot[bot]", commits=1), extra_routes=routes)
+
+        self.assertEqual("failure", post["state"])
+        self.assertIn("so the exemption is withdrawn", out)
+
+    def test_a_check_run_naming_the_pr_puts_pending_up_before_any_read(self):
+        listed = {"number": 7, "head": {"sha": HEAD, "repo": {"url": f"https://api.github.com/repos/{REPO}"}}}
+        event = {"action": "completed", "check_run": {"name": "CodeRabbit", "app": {"slug": "coderabbitai"},
+                                                     "head_sha": HEAD, "pull_requests": [listed]}}
+
+        done, calls = Gate(self, extra_routes={f"repos/{REPO}/pulls/7": "fail"}).run("check_run", event)
+
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        self.assertEqual(["POST", "GET"], [c[c.index("-X") + 1] for c in calls])
+        self.assertEqual(["pending"], [p["state"] for p in Gate.judging(calls)])
+
+    def test_a_check_run_from_a_fork_puts_no_pending_up(self):
+        listed = {"number": 7, "head": {"sha": HEAD, "repo": {"url": "https://api.github.com/repos/someone/fork"}}}
+        event = {"action": "completed", "check_run": {"name": "CodeRabbit", "app": {"slug": "coderabbitai"},
+                                                     "head_sha": HEAD, "pull_requests": [listed]}}
+
+        done, calls = Gate(self, pull=pr(head_repo="someone/fork")).run("check_run", event)
+
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertEqual([], Gate.all_posts(calls))
+
+    def test_a_stale_event_re_judges_the_open_pr_it_marked_pending(self):
+        event = {
+            "action": "synchronize",
+            "pull_request": {"number": 7, "state": "open", "head": {"sha": OLDER, "repo": {"full_name": REPO}}},
+        }
+        routes = {
+            f"repos/{REPO}/commits/{OLDER}/pulls": [on_head(7, HEAD), on_head(12, OLDER)],
+            f"repos/{REPO}/pulls/12": pr(number=12, head=OLDER),
+            f"repos/{REPO}/pulls/12/reviews": [review(OLDER)],
+            f"repos/{REPO}/commits/{OLDER}/check-runs": {"check_runs": []},
+        }
+
+        done, calls = Gate(self, reviews=[review(HEAD)], extra_routes=routes).run("pull_request", event)
+
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertIn("PR #7 is no longer open at bbbbbbb", done.stdout)
+        self.assertIn("open PR(s) [12] on bbbbbbb are judged again", done.stdout)
+        verdicts = {p["path"]: p["state"] for p in Gate.posted(calls)}
+        self.assertEqual(
+            {f"repos/{REPO}/statuses/{HEAD}": "success", f"repos/{REPO}/statuses/{OLDER}": "success"}, verdicts
+        )
 
     def test_an_edit_judges_the_pr_against_its_current_base(self):
         event = {"action": "edited", "pull_request": {"number": 7}, "changes": {"base": {"ref": {"from": "feat/x"}}}}
