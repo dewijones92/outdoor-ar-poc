@@ -18,7 +18,9 @@ This runtime is the direct foundation for an outdoor heritage AR app for the Rom
   workflows/
     pr-quality.yml        PR title/body, secret/size guard, YAML and markdown link checks
     android-ci.yml        JDK 21 + Gradle ktlint, detekt, unit tests, lint, debug APK
+    ai-review.yml         Posts the `AI review` commit status: has CodeRabbit reviewed the PR's head?
   PULL_REQUEST_TEMPLATE.md
+.coderabbit.yaml          CodeRabbit review configuration and path instructions
 docs/
   architecture.md         Hardware realities, dual-layer pipeline, Dinefwr bridge
   adr/                    Architecture Decision Records
@@ -33,6 +35,7 @@ app/
       ar/arcore/          ARCore session wrapper, IMU fallback, anti-jump pose guard
       ui/                 Jetpack Compose camera + sphere overlay + controls + HUD
   src/test/               JUnit unit tests for math and tracking logic
+tools/ci/                 AI review gate script and its tests
 config/detekt/            Detekt static analysis ruleset
 gradle/                   Version catalog (libs.versions.toml) and Gradle wrapper
 ```
@@ -51,6 +54,7 @@ All five tasks must exit 0 with zero errors before opening or updating a PR.
 
 - **PR-only policy:** Never commit or push directly to `main`. Always work on a topic branch (`feat/`, `fix/`, `chore/`, `docs/`, `refactor/`, `test/`) and open a Pull Request.
 - **Parallel work isolation:** When working alongside other branches or agents, use a separate `git worktree` rather than sharing a working directory.
+- **AI review gate:** Every PR needs a CodeRabbit review of its head commit before it can merge (the `AI review` commit status, [docs/adr/0006-coderabbit-reviews-every-pull-request.md](docs/adr/0006-coderabbit-reviews-every-pull-request.md)). Comment `@coderabbitai review` on the PR after opening it and after every push, and answer or resolve its threads. If the status is stuck, re-run the gate with `gh workflow run ai-review.yml -f pr=<number>`. Never remove the check from the ruleset yourself: that is the owner's call.
 - **Conventional Commits:** Every commit message and PR title must follow Conventional Commits (`<type>(<scope>): <summary>`).
 - **No emojis:** Never include emojis in commits, PR titles, PR descriptions, docs, or source code.
 - **No trivial comments:** Keep Kotlin code clean and self-explanatory. Put rationale in commit messages, PR descriptions, and ADRs. Reserve inline comments for non-obvious math, OpenGL/EGL subtleties, or hardware quirks.

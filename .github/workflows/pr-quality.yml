@@ -170,6 +170,9 @@ jobs:
           print(f"Validated {len(yaml_files)} YAML files successfully.")
           PY
 
+      - name: Test the AI review gate
+        run: python3 tools/ci/ai_review_gate_test.py
+
       - name: Check relative Markdown links
         run: |
           python3 - <<'PY'

@@ -1,6 +1,6 @@
 # ADR 0003: PR-Only Workflow and Automated Quality Gates
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by [ADR 0006](0006-coderabbit-reviews-every-pull-request.md), which adds the `AI review` commit status as a third required check
 - **Date:** 2026-12-15
 
 ## Context

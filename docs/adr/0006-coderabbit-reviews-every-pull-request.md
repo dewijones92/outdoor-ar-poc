@@ -1,0 +1,45 @@
+# ADR 0006: CodeRabbit Reviews Every Pull Request, and `AI review` Gates the Merge
+
+- **Status:** Accepted
+- **Date:** 2026-12-18
+
+## Context
+
+[ADR 0003](0003-pr-only-quality-gates.md) gates `main` on two automated checks, `pr-quality` and `android-ci`, with no approving review, because the repository has one owner. Those checks catch formatting, static analysis, unit test and build failures, but nothing reads a change for broken AR invariants, missing tests, or docs and ADRs that no longer match the code.
+
+CodeRabbit is free for public repositories and is already used as a review gate on the owner's other repositories. Two details shape how it can gate a merge:
+
+- CodeRabbit's own check run, `CodeRabbit`, concludes `skipped` when it does not review, and GitHub counts a skipped required check as passed, so requiring that check would gate nothing.
+- Under 10 stars CodeRabbit does not review by itself. Its comment says auto reviews are off, and someone has to ask with `@coderabbitai review`.
+
+## Decision
+
+1. **CodeRabbit reviews every pull request**, configured by `.coderabbit.yaml`: the `chill` profile, no poem, drafts included, stacked PRs included (`base_branches: [".*"]`), its own commit status off (`fail_commit_status: false`), and path instructions that point it at the invariants in [AGENTS.md](../../AGENTS.md), [ADR 0004](0004-single-brain-and-type-invariants.md) and [ADR 0005](0005-compass-once-for-north-never-for-tracking.md). Linters CI already runs (detekt) are off in CodeRabbit; actionlint, zizmor, gitleaks, shellcheck, ruff and yamllint are on. `CLAUDE.md`, `AGENTS.md` and `CONTRIBUTING.md` are its code guidelines.
+2. **A commit status named `AI review` says CodeRabbit has reviewed the PR's current head.** `.github/workflows/ai-review.yml` runs `tools/ci/ai_review_gate.py`, which posts the status on the head commit:
+   - **success** when CodeRabbit's check run on the head (app `coderabbitai`) concluded `success` with "Review completed" in its summary, or when a review by `coderabbitai[bot]` on the head carries CodeRabbit's full-review markers (a chat reply stamped with the head does not count);
+   - **pending** while a CodeRabbit check run on the head is still going, for at most 30 minutes from its start; an older unfinished run is taken as abandoned;
+   - **failure** otherwise, with the description "CodeRabbit has not reviewed <sha>: comment @coderabbitai review on the PR". A review of an older commit does not count, so every push needs a new review;
+   - **success** for a Dependabot PR, which CodeRabbit is told to skip, but only when `dependabot[bot]` opened it and wrote every commit on it;
+   - **success** when every changed file matches a `!` entry of `reviews.path_filters` (Gradle wrapper, PNG images, gzipped traces), because CodeRabbit then says "No files to review" and posts nothing. The filters are read from `.coderabbit.yaml` at the PR's base commit, so a PR cannot widen its own exclusions.
+3. **The status is posted by a job named "Set the AI review status", not "AI review".** A job named `AI review` would put its own green check on the head and satisfy the rule whatever the status said. The context is declared once, as the workflow's `env: COMMIT_STATUS_CONTEXT`.
+4. **The gate re-judges itself.** It runs on `pull_request`, `pull_request_review`, CodeRabbit's own `check_run` (created and completed), and `workflow_dispatch` with a PR number, so the status turns green on its own when CodeRabbit finishes.
+5. **The ruleset requires `AI review`** alongside `pr-quality` and `android-ci`, once the CodeRabbit app is installed on the repository. The owner changes the ruleset; no agent does.
+6. **The gate is tested.** `tools/ci/ai_review_gate_test.py` runs in `pr-quality` against a fake `gh` and checks every rule above.
+
+### How to use it
+
+- After opening a PR, and after every push to it, comment `@coderabbitai review` (or tick "Trigger review" in CodeRabbit's comment). Answer or resolve its review threads like anyone's: the ruleset requires threads resolved.
+- If `AI review` is stuck at pending or out of date, judge the PR again with `gh workflow run ai-review.yml -f pr=<number>`, giving the bare number. An abandoned CodeRabbit run sends no event, and the run that posted pending did not fail, so `gh run rerun --failed` finds nothing to re-run. If a gate run failed on an API error, `gh run rerun <run-id> --failed`.
+
+## Consequences
+
+### Positive
+- Every change to `main` has had an independent review of its final commit, aimed at this repository's AR invariants, privacy rules and ADRs.
+- The gate's rules are code with tests, and every decision is logged with its inputs (`dewidebug ai-review:` lines in the job log).
+
+### Negative / Trade-offs
+- On the free tier under 10 stars CodeRabbit is rate-limited (about one review an hour on a peer repository), so a finding, its fix and the re-review can take two hours or more. Batch fixes into one push before asking again.
+- If CodeRabbit is down or out of quota, nothing merges until it returns or the owner temporarily removes `AI review` from the ruleset.
+- A fork PR's token cannot post statuses, so a fork PR gets no `AI review` status and cannot pass without the owner relaxing the ruleset. Acceptable for a repository with no outside contributors.
+- On `pull_request` the PR's own copy of the gate script runs, so the gate is a process guard for a one-owner repository, not a security boundary.
+- The required context `AI review` must stay in step with `COMMIT_STATUS_CONTEXT` in `ai-review.yml`.
