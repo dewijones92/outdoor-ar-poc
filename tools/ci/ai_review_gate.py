@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Sets the `AI review` commit status on a pull request's head: has CodeRabbit reviewed this commit? (ADR 0006)
 
-Run by .github/workflows/ai-review.yml on pull_request, pull_request_review, check_run (created and completed) and
-workflow_dispatch. It reads the event from GITHUB_EVENT_NAME and GITHUB_EVENT_PATH (PR_NUMBER for workflow_dispatch),
-asks the API through `gh`, and posts the status named by COMMIT_STATUS_CONTEXT. It exits 0 whatever the status says;
+Run by .github/workflows/ai-review.yml on pull_request (edited too, so a retarget is judged against the new base),
+pull_request_review, check_run (created and completed) and workflow_dispatch. It reads the event from
+GITHUB_EVENT_NAME and GITHUB_EVENT_PATH (PR_NUMBER for workflow_dispatch), asks the API through `gh`, and posts the status named by COMMIT_STATUS_CONTEXT. It exits 0 whatever the status says;
 1 when an API call fails, 2 when it is run without what it needs.
 
 The primary signal is CodeRabbit's own check run on the head (app `coderabbitai`): conclusion `success` and a summary
@@ -11,12 +11,16 @@ containing "Review completed" ("Result: Success - Review completed"). A skipped 
 one (`neutral`, "Review rate limited") does not count, whatever its text. A `coderabbitai[bot]` review whose commit is
 the head counts only when its body carries both of CodeRabbit's full-review markers (FULL_REVIEW_MARKERS), so a chat
 reply stamped with the head never passes. Dependabot's PR is exempt only when dependabot[bot] wrote every commit on it.
+Neither exemption (Dependabot, or path filters below) is granted while another open PR has the same head commit, since
+the status is per commit and would speak for that PR's diff too. Reviews are read to the last page. The PR is read
+again just before posting, and nothing is posted when its head or base moved meanwhile.
 An unfinished run (queued or in_progress) makes the status pending only while its started_at (created_at when it has
 not started) is at most 30 minutes old (AI_REVIEW_PENDING_MINUTES); an older one, or one of unknown age, is taken as
 abandoned, ignored and logged, so it cannot hold the status at pending for ever.
 
 A PR whose every changed file matches a `!` entry of `reviews.path_filters` in .coderabbit.yaml passes too, because
-CodeRabbit answers "No files to review" and posts nothing. The filters are read at the PR's BASE commit, so a PR that
+CodeRabbit answers "No files to review" and posts nothing; a renamed file must be excluded under both its new and its
+previous name. The filters are read at the PR's BASE commit, so a PR that
 only edits the config cannot widen its own exclusions; a process guard, not a security boundary, since on pull_request
 the PR's own copy of this script runs. Globs follow minimatch for `*` (within one directory), `**` (across them, and
 a leading `**/` also at the top level) and `?`; there are no braces, character classes, negation inside a pattern or
@@ -82,14 +86,16 @@ def gh_api(path: str, *fields: str, method: str = "GET", missing_ok: bool = Fals
         raise ApiFailed(f"gh api -X {method} {path} answered something that is not JSON ({error})") from error
 
 
-def gh_pages(path: str) -> list:
+def gh_pages(path: str, max_pages: int | None = MAX_PAGES) -> list:
     items = []
-    for page in range(1, MAX_PAGES + 1):
+    page = 1
+    while max_pages is None or page <= max_pages:
         joiner = "&" if "?" in path else "?"
         batch = gh_api(f"{path}{joiner}per_page={PAGE}&page={page}") or []
         items += batch
         if len(batch) < PAGE:
             break
+        page += 1
     return items
 
 
@@ -134,14 +140,20 @@ def base_exclusions(repo: str, base: str) -> tuple[list[str], str]:
 def nothing_to_review(repo: str, pr: dict) -> tuple[bool, str]:
     """True when every file the PR changes is one CodeRabbit is told to skip, so it says "No files to review"."""
     exclusions, source = base_exclusions(repo, pr["base"]["sha"])
-    files = [f.get("filename") or "" for f in gh_pages(f"repos/{repo}/pulls/{pr['number']}/files")]
+    entries = gh_pages(f"repos/{repo}/pulls/{pr['number']}/files")
+    files = [f.get("filename") or "" for f in entries]
     if not files:
         return False, f"the PR lists no changed files, so nothing is known to be filtered ({source})"
     if len(files) >= PAGE * MAX_PAGES:
         return False, f"{len(files)} changed files, as many as this script reads, so the list may be partial ({source})"
-    left = [f for f in files if not excluded_by(f, exclusions)]
+    paths = [p for f in entries for p in (f.get("filename") or "", f.get("previous_filename")) if p is not None]
+    left = [p for p in paths if not excluded_by(p, exclusions)]
     if left:
-        return False, f"{len(left)} of {len(files)} changed file(s) left to review, first {left[0]!r} ({source})"
+        renamed = sum(1 for f in entries if f.get("previous_filename"))
+        return False, (
+            f"{len(left)} of {len(paths)} changed path(s) left to review, first {left[0]!r} "
+            f"({renamed} rename(s), both of whose paths count; {source})"
+        )
     shown = ", ".join(f"{f} by {excluded_by(f, exclusions)}" for f in files[:5])
     return True, f"all {len(files)} changed file(s) are excluded from review ({shown}; {source})"
 
@@ -208,6 +220,23 @@ def dependabot_only(pr: dict, commits: list) -> tuple[bool, str]:
     return True, f"author=dependabot[bot] and all {len(commits)} commit(s) by dependabot[bot]"
 
 
+def others_on_head(repo: str, number: int, head: str) -> list[int]:
+    """Other open PRs whose head is this commit: a status on the commit would speak for their diffs too."""
+    found = gh_pages(f"repos/{repo}/commits/{head}/pulls")
+    return sorted(
+        p["number"]
+        for p in found
+        if p.get("state") == "open" and p.get("number") != number and ((p.get("head") or {}).get("sha")) == head
+    )
+
+
+def not_exempt_because_shared(shared_with: list) -> str:
+    return (
+        f"open PR(s) {list(shared_with)} share this head commit and the status is per commit, so an exemption "
+        "judged on this PR's diff would certify theirs too: a CodeRabbit review is needed"
+    )
+
+
 def decide(
     pr: dict,
     reviews: list,
@@ -215,12 +244,15 @@ def decide(
     commits: list = (),
     now: datetime | None = None,
     pending_minutes: int = PENDING_MINUTES,
+    shared_with: list = (),
 ) -> tuple[str, str, str]:
     """(state, description, reason) for the PR's current head."""
     head = pr["head"]["sha"]
     now = now or datetime.now(timezone.utc)
     exempt, who = dependabot_only(pr, list(commits))
-    if exempt:
+    if exempt and shared_with:
+        who = f"{who}, but {not_exempt_because_shared(shared_with)}"
+    elif exempt:
         return "success", "Dependabot's PR: exempt, CodeRabbit skips dependency bumps (ADR 0006)", who
     finished = [r for r in runs if counted_as_reviewed(r)]
     if finished:
@@ -310,18 +342,28 @@ def judge(repo: str, number: int, context: str, target_url: str, pending_minutes
     if pr.get("state") != "open":
         log(f"PR #{number} is {pr.get('state')}; no status set")
         return
-    reviews = gh_pages(f"repos/{repo}/pulls/{number}/reviews")
+    base = pr["base"]["sha"]
+    reviews = gh_pages(f"repos/{repo}/pulls/{number}/reviews", max_pages=None)
     checks = gh_api(f"repos/{repo}/commits/{head}/check-runs?check_name={CODERABBIT_CHECK}&per_page={PAGE}")
     checks = checks or {}
     runs = [r for r in checks.get("check_runs") or [] if (r.get("app") or {}).get("slug") == CODERABBIT_APP]
-    commits = gh_pages(f"repos/{repo}/pulls/{number}/commits") if author == DEPENDABOT_LOGIN else []
-    state, description, reason = decide(pr, reviews, runs, commits, pending_minutes=pending_minutes)
+    commits, shared = [], None
+    if author == DEPENDABOT_LOGIN:
+        commits = gh_pages(f"repos/{repo}/pulls/{number}/commits")
+        shared = others_on_head(repo, number, head)
+    state, description, reason = decide(
+        pr, reviews, runs, commits, pending_minutes=pending_minutes, shared_with=shared or []
+    )
     if state == "failure":
         skipped, why = nothing_to_review(repo, pr)
         log(f"PR #{number} files against CodeRabbit's path filters: nothing-to-review={skipped} ({why})")
         if skipped:
-            state, reason = "success", f"{why}; CodeRabbit says 'No files to review' for such a PR"
-            description = f"Nothing for CodeRabbit to review in {short(head)}: every changed file is filtered out"
+            shared = others_on_head(repo, number, head) if shared is None else shared
+            if shared:
+                reason = f"{reason}; every changed file is filtered out, but {not_exempt_because_shared(shared)}"
+            else:
+                state, reason = "success", f"{why}; CodeRabbit says 'No files to review' for such a PR"
+                description = f"Nothing for CodeRabbit to review in {short(head)}: every changed file is filtered out"
     description = description[:MAX_DESCRIPTION]
     theirs = by_coderabbit(reviews)
     log(
@@ -333,6 +375,15 @@ def judge(repo: str, number: int, context: str, target_url: str, pending_minutes
         log(
             f"PR #{number} comes from a fork ({head_repo}): this run's token cannot post statuses, so {context} "
             f"is not set and the PR cannot pass until Dewi relaxes the ruleset (ADR 0006)"
+        )
+        return
+    again = gh_api(f"repos/{repo}/pulls/{number}")
+    head_now, base_now = again["head"]["sha"], again["base"]["sha"]
+    if (head_now, base_now) != (head, base):
+        log(
+            f"PR #{number} moved while it was judged (head {short(head)} -> {short(head_now)}, base {short(base)} -> "
+            f"{short(base_now)}), so what was read may mix revisions: {context} is not posted; the event for the "
+            f"change judges it again"
         )
         return
     gh_api(
