@@ -21,7 +21,10 @@ The first version is the simple look-around mode (3DoF): the rear camera's pictu
   - `SurveySession` (collects GPS fixes and compass samples and turns them into a `SurveyOutcome`), previously inside the Android `SceneSurveyor`;
   - `SceneDrawPlan` and `Mat4` (which mesh is drawn where, with which highlight, including the selection ring), previously inside the Android `SceneObjectRenderer`;
   - `CameraLens` (the shared field of view and clip planes) and `SceneObjectShaders` (below);
-  - `ArScene.create` and `ArScene.duplicated`, previously in the Android `SceneRepository`.
+  - `ArScene.create`, `ArScene.duplicated` and `ArScene.renamed`, previously in the Android `SceneRepository`;
+  - `CompassPairing` (a compass sample counts only when it is at most 100 ms from the tracked pose), previously in the Android `SceneSurveyor`;
+  - `ScenePlacementText.sceneSummary` (the "2 obj | spot saved" line in the scene list), previously in the Android scene list.
+- Text the browser shows also comes from shared code: the start page's mode line (`DeviceCapability.lookAroundModeText`) and the storage messages (`SceneStorageText`).
 - No UI framework. The screens are a start page, the camera view with a toolbar, two dialogs and the notices, which plain DOM code handles in a few hundred lines. A framework would be most of the download.
 
 ### 2. One set of shaders
@@ -32,7 +35,10 @@ Android draws with OpenGL ES 3.0 and the browser with WebGL2. Both use GLSL ES 3
 
 - Orientation comes from `RelativeOrientationSensor` where the browser has it (Chrome on Android; the same gyro and accelerometer fusion as `TYPE_GAME_ROTATION_VECTOR`), otherwise from `deviceorientation` events (iPhone Safari and others). The Euler angles in those events are turned into the brain's `SensorWorldRotation` by `DeviceOrientationMath` in shared code, and the screen angle goes through the same `DisplayRotation` as on Android.
 - The compass is used only for the one-off north measurement when a scene's spot is saved or found again, as in ADR 0005: `deviceorientationabsolute` on Android Chrome and `webkitCompassHeading` on iPhone Safari. Its listeners are removed as soon as the survey ends. It never reaches the camera orientation.
+- `deviceorientation` readings marked `absolute` are compass-referenced, so the camera feed ignores them; if a browser offers nothing else, the app says motion sensors are missing. If `RelativeOrientationSensor` fails after it has started, the app goes back to `deviceorientation` readings.
+- Every survey callback carries the id of the survey it was started for. The facade ignores a sample, finish or failure whose id is no longer the current request, and the browser survey stops itself when its id is stale, so a late timeout from one scene cannot finish another scene's survey.
 - On iPhone, Safari only gives motion readings after `DeviceOrientationEvent.requestPermission()` is called from a tap, so the app starts with a Start button.
+- **Needs an iPhone check:** `DeviceOrientationMath.fromCompassHeading` assumes `webkitCompassHeading` is `360 - alpha` at every tilt. Sources disagree on what Safari reports once the phone tilts past upright (`beta` above 90 degrees); if it reports the heading of the top edge instead, north from such a pose would be 180 degrees out. Until it is checked against a known heading on an iPhone at about `beta = 120`, the maths stays as it is (no correction without evidence), and the survey logs a `[survey]` warning the first time it uses a reading past upright, with the count in its finish line.
 - Magnetic declination is not applied in the browser yet (Android uses `GeomagneticField`), which leaves north off by the local declination, about 1 to 2 degrees in Wales today.
 
 ### 4. Capability notices, one list for both platforms
@@ -41,12 +47,20 @@ Android draws with OpenGL ES 3.0 and the browser with WebGL2. Both use GLSL ES 3
 - The PWA checks support when the page loads (secure context, WebGL2, WebXR `immersive-ar`, camera, location and orientation APIs) and again after Start (whether motion and compass readings actually arrive, whether the camera starts, whether location is refused). For each missing capability it shows a notice saying what is missing and what that means. A notice stays for about five seconds, opens the info page at that capability's section when clicked, and has an X that closes it at once. At most two are shown at a time and the rest wait their turn, each once per visit.
 - The info page (`capabilities.html`) is built from the same list, one section per capability.
 - The Android app uses the walk-around AR text from the same list when ARCore is unavailable or needs installing.
+- The PWA is look-around only in every browser until walk-around AR is built for the web, so the walk-around advice points to the Android app and says browser walk-around AR is coming; it does not suggest switching browser.
 
 ### 5. Hosting and CI
 
 - The `web-ci` job in `.github/workflows/web-ci.yml` builds the shared library and the site, typechecks, runs the Vitest unit tests, and runs a Playwright smoke test in headless Chromium with a fake camera and no WebXR. It uploads the screenshots, the Playwright report and the Kotlin/JS yarn lock. It runs on every pull request and on pushes to `main`; it is not a required check yet.
 - The built site is uploaded as a Pages artifact on every run. On a push to `main`, the `deploy-pages` job publishes it to GitHub Pages, which serves it over https as a PWA needs. This needs the repository's Pages source set to GitHub Actions.
 - Scenes are stored in the browser's `localStorage`, in the same JSON format as the Android scene files (`SceneJsonCodec`), and never leave the device.
+
+### 6. Saving, several tabs and the page lifecycle
+
+- A write replaces a stored scene only if the stored record is still the one this tab last read or wrote (compared as the whole JSON). If another tab has changed or deleted it, the write is refused and the scene is closed in this tab with a message, so a stale tab cannot undo another tab's delete or overwrite its newer spot. The `storage` event, which other tabs' writes raise, triggers the same check straight away.
+- The active scene is written as soon as a survey finishes and before the app closes it or opens or creates another, so a measured spot is written to the scene it belongs to. "Spot saved" appears only after that write; if the browser refuses it (storage full or blocked), the status says the scene is not saved yet, the unsaved scene is kept in memory and the write is retried every three seconds. A refused write never stops the frame loop.
+- When the page is hidden or left, the app writes the active scene and stops the orientation feed, the camera and any survey; it restarts them when the page is shown again. A camera stream that arrives after the page was hidden is stopped at once. A survey interrupted this way starts again on resume.
+- If Start fails (for example because the browser blocks site storage), the start page comes back with a message and Start can be tried again.
 
 ## Consequences
 

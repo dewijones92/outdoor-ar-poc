@@ -74,9 +74,14 @@ describe('missingAtStartup', () => {
 });
 
 describe('sensor probes', () => {
-  it('counts a deviceorientation event with angles as a motion reading', () => {
-    expect(isMotionReading({ beta: 10, gamma: 2 } as unknown as Event)).toBe(true);
+  it('counts a relative deviceorientation event with all three angles as a motion reading', () => {
+    expect(isMotionReading({ absolute: false, alpha: 30, beta: 10, gamma: 2 } as unknown as Event)).toBe(true);
     expect(isMotionReading({ beta: null, gamma: null } as unknown as Event)).toBe(false);
+  });
+
+  it('does not count a reading the orientation feed would reject', () => {
+    expect(isMotionReading({ absolute: false, alpha: null, beta: 10, gamma: 2 } as unknown as Event)).toBe(false);
+    expect(isMotionReading({ absolute: true, alpha: 30, beta: 10, gamma: 2 } as unknown as Event)).toBe(false);
   });
 
   it('counts an absolute reading or an iOS compass heading as a compass reading', () => {

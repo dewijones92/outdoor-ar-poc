@@ -230,6 +230,11 @@ data class ArScene(
     val anchor: GeoAnchor?
         get() = if (origin != null && sceneNorth != null) GeoAnchor(origin, sceneNorth) else null
 
+    fun renamed(
+        newName: String,
+        nowEpochMs: Long,
+    ): ArScene = copy(name = newName.trim().ifEmpty { name }, updatedAtEpochMs = nowEpochMs)
+
     fun duplicated(nowEpochMs: Long): ArScene =
         copy(
             id = SceneId.random(),

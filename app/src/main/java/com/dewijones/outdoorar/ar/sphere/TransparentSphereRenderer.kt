@@ -153,7 +153,12 @@ class TransparentSphereRenderer(
                 )
             if (frame != null) {
                 arBackgroundRenderer.draw(frame)
-                frame.camera.getProjectionMatrix(arProjectionMatrix, 0, CameraLens.NEAR_CLIP, CameraLens.FAR_CLIP)
+                frame.camera.getProjectionMatrix(
+                    arProjectionMatrix,
+                    0,
+                    CameraLens.NEAR_CLIP.value,
+                    CameraLens.FAR_CLIP.value,
+                )
                 activeProjection = arProjectionMatrix
                 if (frame.camera.trackingState == TrackingState.TRACKING) {
                     frame.camera.getViewMatrix(arViewMatrix, 0)

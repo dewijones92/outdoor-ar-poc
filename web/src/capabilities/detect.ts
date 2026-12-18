@@ -75,7 +75,12 @@ export function waitForEvent(
 
 export function isMotionReading(event: Event): boolean {
   const orientation = event as DeviceOrientationEvent;
-  return typeof orientation.beta === 'number' && typeof orientation.gamma === 'number';
+  return (
+    orientation.absolute !== true &&
+    typeof orientation.alpha === 'number' &&
+    typeof orientation.beta === 'number' &&
+    typeof orientation.gamma === 'number'
+  );
 }
 
 export function isCompassReading(event: Event): boolean {

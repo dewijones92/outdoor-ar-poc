@@ -107,6 +107,14 @@ input {
   border-radius: 6px;
 }
 
+.start-error {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--notice-border);
+  border-left: 4px solid #b3261e;
+  border-radius: 6px;
+  background: var(--notice-bg);
+}
+
 .start-help {
   color: var(--muted);
   font-size: 0.9rem;

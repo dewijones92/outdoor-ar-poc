@@ -1,6 +1,7 @@
 package com.dewijones.outdoorar.ar.geo
 
 import com.dewijones.outdoorar.ar.math.Degrees
+import com.dewijones.outdoorar.ar.math.PreciseDegrees
 import com.dewijones.outdoorar.ar.math.Vec3
 import com.dewijones.outdoorar.ar.math.ViewportFixture
 import kotlin.test.Test
@@ -25,7 +26,7 @@ class SurveySessionTest {
         assertTrue(session.hasGoodEnoughFix)
         assertFalse(session.isComplete)
 
-        val northFoundAfter = feedCompass(session, magneticNorth = 40f)
+        val northFoundAfter = feedCompass(session, magneticNorth = Degrees(40f))
         assertNotNull(northFoundAfter)
         assertTrue(session.isComplete)
 
@@ -38,10 +39,10 @@ class SurveySessionTest {
     @Test
     fun compassSamplesAfterNorthIsFoundAreIgnored() {
         val session = SurveySession()
-        assertNotNull(feedCompass(session, magneticNorth = 40f))
+        assertNotNull(feedCompass(session, magneticNorth = Degrees(40f)))
         val first = assertNotNull(session.north)
 
-        assertNull(feedCompass(session, magneticNorth = 90f, startNanos = 10_000_000_000L))
+        assertNull(feedCompass(session, magneticNorth = Degrees(90f), startNanos = 10_000_000_000L))
         assertEquals(first, session.north)
     }
 
@@ -61,10 +62,19 @@ class SurveySessionTest {
     @Test
     fun headingAccuracyMapsToCompassTrust() {
         assertEquals(CompassTrust.GOOD, CompassTrust.fromHeadingAccuracy(null))
-        assertEquals(CompassTrust.GOOD, CompassTrust.fromHeadingAccuracy(Double.NaN))
-        assertEquals(CompassTrust.UNRELIABLE, CompassTrust.fromHeadingAccuracy(-1.0))
-        assertEquals(CompassTrust.GOOD, CompassTrust.fromHeadingAccuracy(10.0))
-        assertEquals(CompassTrust.LOW, CompassTrust.fromHeadingAccuracy(30.0))
+        assertEquals(CompassTrust.GOOD, CompassTrust.fromHeadingAccuracy(PreciseDegrees(Double.NaN)))
+        assertEquals(CompassTrust.UNRELIABLE, CompassTrust.fromHeadingAccuracy(PreciseDegrees(-1.0)))
+        assertEquals(CompassTrust.GOOD, CompassTrust.fromHeadingAccuracy(PreciseDegrees(10.0)))
+        assertEquals(CompassTrust.GOOD, CompassTrust.fromHeadingAccuracy(PreciseDegrees(15.0)))
+        assertEquals(CompassTrust.LOW, CompassTrust.fromHeadingAccuracy(PreciseDegrees(30.0)))
+    }
+
+    @Test
+    fun aCompassSamplePairsWithATrackedPoseAtMostOneTenthOfASecondApart() {
+        assertTrue(CompassPairing.isPaired(compassAtNanos = 1_100_000_000L, trackedAtNanos = 1_000_000_000L))
+        assertTrue(CompassPairing.isPaired(compassAtNanos = 900_000_000L, trackedAtNanos = 1_000_000_000L))
+        assertFalse(CompassPairing.isPaired(compassAtNanos = 1_100_000_001L, trackedAtNanos = 1_000_000_000L))
+        assertFalse(CompassPairing.isPaired(compassAtNanos = 0L, trackedAtNanos = 1_000_000_000L))
     }
 
     private fun fix(atMillis: Long): GeoFix =
@@ -77,11 +87,11 @@ class SurveySessionTest {
 
     private fun feedCompass(
         session: SurveySession,
-        magneticNorth: Float,
+        magneticNorth: Degrees,
         startNanos: Long = 0L,
     ): Int? {
         val tracked = ViewportFixture.orientation(yaw = Degrees(15f), pitch = Degrees(-25f))
-        val compass = ViewportFixture.orientation(yaw = Degrees(15f + magneticNorth), pitch = Degrees(-25f))
+        val compass = ViewportFixture.orientation(yaw = Degrees(15f) + magneticNorth, pitch = Degrees(-25f))
         for (index in 0..SAMPLES) {
             val found =
                 session.addCompass(

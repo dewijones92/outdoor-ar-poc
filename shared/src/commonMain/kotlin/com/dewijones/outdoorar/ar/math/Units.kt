@@ -11,7 +11,9 @@ private const val DEG_TO_RAD_DOUBLE = PI / 180.0
 private const val RAD_TO_DEG_DOUBLE = 180.0 / PI
 
 @JvmInline
-value class PreciseDegrees(val value: Double) {
+value class PreciseDegrees(val value: Double) : Comparable<PreciseDegrees> {
+    override fun compareTo(other: PreciseDegrees): Int = value.compareTo(other.value)
+
     operator fun plus(other: PreciseDegrees): PreciseDegrees = PreciseDegrees(value + other.value)
 
     operator fun minus(other: PreciseDegrees): PreciseDegrees = PreciseDegrees(value - other.value)

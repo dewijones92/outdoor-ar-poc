@@ -4,16 +4,16 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 object DeviceOrientationMath {
-    private const val FULL_TURN_DEGREES = 360.0
+    private val FULL_TURN = PreciseDegrees(360.0)
 
-    fun fromEulerDegrees(
-        alpha: Double,
-        beta: Double,
-        gamma: Double,
+    fun fromEuler(
+        alpha: PreciseDegrees,
+        beta: PreciseDegrees,
+        gamma: PreciseDegrees,
     ): SensorWorldRotation {
-        val halfX = PreciseDegrees(beta).toRadians().value / 2.0
-        val halfY = PreciseDegrees(gamma).toRadians().value / 2.0
-        val halfZ = PreciseDegrees(alpha).toRadians().value / 2.0
+        val halfX = (beta / 2.0).toRadians().value
+        val halfY = (gamma / 2.0).toRadians().value
+        val halfZ = (alpha / 2.0).toRadians().value
         val cX = cos(halfX)
         val cY = cos(halfY)
         val cZ = cos(halfZ)
@@ -30,9 +30,9 @@ object DeviceOrientationMath {
         )
     }
 
-    fun fromCompassHeadingDegrees(
-        magneticHeading: Double,
-        beta: Double,
-        gamma: Double,
-    ): SensorWorldRotation = fromEulerDegrees(FULL_TURN_DEGREES - magneticHeading, beta, gamma)
+    fun fromCompassHeading(
+        magneticHeading: PreciseDegrees,
+        beta: PreciseDegrees,
+        gamma: PreciseDegrees,
+    ): SensorWorldRotation = fromEuler(FULL_TURN - magneticHeading, beta, gamma)
 }

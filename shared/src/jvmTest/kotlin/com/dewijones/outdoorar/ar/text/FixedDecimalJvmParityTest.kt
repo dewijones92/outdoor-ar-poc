@@ -1,5 +1,7 @@
 package com.dewijones.outdoorar.ar.text
 
+import com.dewijones.outdoorar.ar.math.Meters
+import com.dewijones.outdoorar.ar.state.ScenePlacementText
 import java.math.BigDecimal
 import java.math.BigInteger
 import java.util.Locale
@@ -86,6 +88,14 @@ class FixedDecimalJvmParityTest {
         println("Floats that now differ from String.format, all ties in their shortest form: $changed of $SAMPLES")
         assertEquals("1.1", String.format(Locale.US, "%.1f", 1.15f))
         assertEquals("1.2", FixedDecimal.format(1.15f, 1))
+    }
+
+    @Test
+    fun aRuntimeFloatIsRoundedTo32BitsBeforeItsDigitsAreTaken() {
+        val nearATie = "1149.99997".toDouble().toFloat()
+
+        assertEquals(1150f, nearATie)
+        assertEquals("1.2 km", ScenePlacementText.distance(Meters(nearATie)))
     }
 
     private companion object {

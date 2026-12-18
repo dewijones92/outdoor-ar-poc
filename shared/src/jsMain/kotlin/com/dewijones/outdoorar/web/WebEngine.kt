@@ -2,6 +2,7 @@
 
 package com.dewijones.outdoorar.web
 
+import com.dewijones.outdoorar.ar.geo.CompassPairing
 import com.dewijones.outdoorar.ar.geo.CompassTrust
 import com.dewijones.outdoorar.ar.geo.GeoFix
 import com.dewijones.outdoorar.ar.geo.ScenePlacement
@@ -16,6 +17,7 @@ import com.dewijones.outdoorar.ar.math.DisplayRotation
 import com.dewijones.outdoorar.ar.math.Mat4
 import com.dewijones.outdoorar.ar.math.Meters
 import com.dewijones.outdoorar.ar.math.PositiveMeters
+import com.dewijones.outdoorar.ar.math.PreciseDegrees
 import com.dewijones.outdoorar.ar.math.RotationMath
 import com.dewijones.outdoorar.ar.math.SensorWorldRotation
 import com.dewijones.outdoorar.ar.math.UnitQuaternion
@@ -40,7 +42,6 @@ import com.dewijones.outdoorar.ar.state.ScenePlacementLog
 import com.dewijones.outdoorar.ar.state.ScenePlacementText
 import com.dewijones.outdoorar.ar.state.SceneTool
 import com.dewijones.outdoorar.ar.state.SceneViewportInteractions
-import kotlin.math.abs
 
 @JsExport
 class WebDraw(
@@ -55,8 +56,8 @@ class WebSceneSummary(
     val id: String,
     val name: String,
     val objectCount: Int,
-    val hasSavedSpot: Boolean,
     val isActive: Boolean,
+    val summary: String,
 )
 
 @JsExport
@@ -82,13 +83,13 @@ private const val TOOL_ALIGN = "align"
 private const val PROBLEM_PERMISSION = "PermissionMissing"
 private const val PROBLEM_LOCATION_OFF = "LocationOff"
 private const val PROBLEM_NO_COMPASS = "NoCompass"
-private const val MAX_PAIRING_GAP_NANOS = 100_000_000L
 private const val NANOS_PER_MILLI = 1_000_000.0
-private const val UPRIGHT_BETA_DEGREES = 90.0
+private val UPRIGHT_BETA = PreciseDegrees(90.0)
+private val LEVEL = PreciseDegrees(0.0)
 
 private val uprightFacingNorth: DisplayAlignedRotation =
     RotationMath.toDisplayAligned(
-        DeviceOrientationMath.fromEulerDegrees(0.0, UPRIGHT_BETA_DEGREES, 0.0),
+        DeviceOrientationMath.fromEuler(alpha = LEVEL, beta = UPRIGHT_BETA, gamma = LEVEL),
         DisplayRotation.ROTATION_0,
     )
 
@@ -147,7 +148,11 @@ class WebEngine {
         timestampMs: Double,
     ) {
         if (!alpha.isFinite() || !beta.isFinite() || !gamma.isFinite()) return
-        track(DeviceOrientationMath.fromEulerDegrees(alpha, beta, gamma), screenAngle, timestampMs)
+        track(
+            DeviceOrientationMath.fromEuler(PreciseDegrees(alpha), PreciseDegrees(beta), PreciseDegrees(gamma)),
+            screenAngle,
+            timestampMs,
+        )
     }
 
     fun resize(
@@ -243,8 +248,8 @@ class WebEngine {
                     id = scene.id.value,
                     name = scene.name,
                     objectCount = scene.objects.size,
-                    hasSavedSpot = scene.anchor != null,
                     isActive = scene.id == activeId,
+                    summary = ScenePlacementText.sceneSummary(scene, here = null),
                 )
             }.toTypedArray()
     }
@@ -272,10 +277,7 @@ class WebEngine {
         id: String,
         newName: String,
         nowMs: Double,
-    ): WebSceneFile? {
-        val scene = savedScene(id) ?: return null
-        return scene.copy(name = newName.trim().ifEmpty { scene.name }, updatedAtEpochMs = nowMs.toLong()).toFile()
-    }
+    ): WebSceneFile? = savedScene(id)?.renamed(newName, nowMs.toLong())?.toFile()
 
     fun duplicatedSceneFile(
         id: String,
@@ -330,6 +332,7 @@ class WebEngine {
     }
 
     fun surveyCompassEuler(
+        surveyId: Int,
         alpha: Double,
         beta: Double,
         gamma: Double,
@@ -338,11 +341,13 @@ class WebEngine {
         headingAccuracy: Double,
     ): Boolean {
         if (!alpha.isFinite() || !beta.isFinite() || !gamma.isFinite()) return false
-        val compass = DeviceOrientationMath.fromEulerDegrees(alpha, beta, gamma)
-        return addCompass(compass, screenAngle, timestampMs, headingAccuracy)
+        val compass =
+            DeviceOrientationMath.fromEuler(PreciseDegrees(alpha), PreciseDegrees(beta), PreciseDegrees(gamma))
+        return addCompass(surveyId, compass, screenAngle, timestampMs, headingAccuracy)
     }
 
     fun surveyCompassHeading(
+        surveyId: Int,
         magneticHeading: Double,
         beta: Double,
         gamma: Double,
@@ -351,11 +356,17 @@ class WebEngine {
         headingAccuracy: Double,
     ): Boolean {
         if (!magneticHeading.isFinite() || !beta.isFinite() || !gamma.isFinite()) return false
-        val compass = DeviceOrientationMath.fromCompassHeadingDegrees(magneticHeading, beta, gamma)
-        return addCompass(compass, screenAngle, timestampMs, headingAccuracy)
+        val compass =
+            DeviceOrientationMath.fromCompassHeading(
+                magneticHeading = PreciseDegrees(magneticHeading),
+                beta = PreciseDegrees(beta),
+                gamma = PreciseDegrees(gamma),
+            )
+        return addCompass(surveyId, compass, screenAngle, timestampMs, headingAccuracy)
     }
 
     fun surveyFix(
+        surveyId: Int,
         latitude: Double,
         longitude: Double,
         altitude: Double,
@@ -363,7 +374,7 @@ class WebEngine {
         measuredAtMs: Double,
         nowMs: Double,
     ): Boolean {
-        val session = activeSession() ?: return false
+        val session = sessionFor(surveyId) ?: return false
         if (trackedOrientation == null) return session.isComplete
         val lat = Latitude.ofOrNull(latitude) ?: return session.isComplete
         val lon = Longitude.ofOrNull(longitude) ?: return session.isComplete
@@ -384,17 +395,21 @@ class WebEngine {
         return session.isComplete
     }
 
-    fun finishSurvey(nowMs: Double) {
-        val request = state.sceneEditor.survey ?: return
-        val session = activeSession() ?: SurveySession()
-        finishWith(request.id, session.outcome { Degrees.ZERO }, nowMs)
+    fun finishSurvey(
+        surveyId: Int,
+        nowMs: Double,
+    ) {
+        if (!isCurrentSurvey(surveyId, "finish")) return
+        val session = sessionFor(surveyId) ?: SurveySession()
+        finishWith(surveyId, session.outcome { Degrees.ZERO }, nowMs)
     }
 
     fun failSurvey(
+        surveyId: Int,
         problem: String,
         nowMs: Double,
     ) {
-        val request = state.sceneEditor.survey ?: return
+        if (!isCurrentSurvey(surveyId, "fail $problem")) return
         val reason =
             when (problem) {
                 PROBLEM_PERMISSION -> SurveyProblem.PermissionMissing
@@ -402,7 +417,17 @@ class WebEngine {
                 PROBLEM_NO_COMPASS -> SurveyProblem.NoCompass
                 else -> SurveyProblem.NotTracking
             }
-        finishWith(request.id, SurveyOutcome.Failed(reason), nowMs)
+        finishWith(surveyId, SurveyOutcome.Failed(reason), nowMs)
+    }
+
+    private fun isCurrentSurvey(
+        surveyId: Int,
+        what: String,
+    ): Boolean {
+        val currentId = state.sceneEditor.survey?.id
+        if (currentId == surveyId) return true
+        pendingLog += "survey $surveyId $what ignored: current request is ${currentId ?: "none"}"
+        return false
     }
 
     private fun finishWith(
@@ -422,26 +447,27 @@ class WebEngine {
     }
 
     private fun addCompass(
+        surveyId: Int,
         compass: SensorWorldRotation,
         screenAngle: Int,
         timestampMs: Double,
         headingAccuracy: Double,
     ): Boolean {
-        val session = activeSession() ?: return false
+        val session = sessionFor(surveyId) ?: return false
         val tracked = trackedOrientation ?: return session.isComplete
         val compassAtNanos = toNanos(timestampMs)
-        if (abs(compassAtNanos - trackedAtNanos) > MAX_PAIRING_GAP_NANOS) return session.isComplete
+        if (!CompassPairing.isPaired(compassAtNanos, trackedAtNanos)) return session.isComplete
         session.addCompass(
             compass = RotationMath.toDisplayAligned(compass, DisplayRotation.fromDegrees(screenAngle)),
             tracked = tracked,
-            trust = CompassTrust.fromHeadingAccuracy(headingAccuracy),
+            trust = CompassTrust.fromHeadingAccuracy(headingAccuracy.takeUnless { it.isNaN() }?.let(::PreciseDegrees)),
             timestampNanos = compassAtNanos,
         )
         return session.isComplete
     }
 
-    private fun activeSession(): SurveySession? {
-        val request = state.sceneEditor.survey?.takeIf { it.world.canBeSurveyed } ?: return null
+    private fun sessionFor(surveyId: Int): SurveySession? {
+        val request = state.sceneEditor.survey?.takeIf { it.id == surveyId && it.world.canBeSurveyed } ?: return null
         val current = survey
         if (current != null && current.id == request.id) return current.session
         return SurveySession().also { survey = ActiveSurvey(request.id, it) }
@@ -454,6 +480,7 @@ class WebEngine {
     ) {
         trackedOrientation = RotationMath.toDisplayAligned(rotation, DisplayRotation.fromDegrees(screenAngle))
         trackedAtNanos = toNanos(timestampMs)
+        state.sceneEditor.survey?.let { request -> sessionFor(request.id)?.poseSeen() }
     }
 
     private fun viewMatrix(): FloatArray =

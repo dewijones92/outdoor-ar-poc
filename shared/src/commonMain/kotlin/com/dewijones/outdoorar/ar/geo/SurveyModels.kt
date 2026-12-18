@@ -2,6 +2,7 @@ package com.dewijones.outdoorar.ar.geo
 
 import com.dewijones.outdoorar.ar.math.Degrees
 import com.dewijones.outdoorar.ar.math.PositiveMeters
+import com.dewijones.outdoorar.ar.math.PreciseDegrees
 import com.dewijones.outdoorar.ar.math.Vec3
 import com.dewijones.outdoorar.ar.scene.GeoOrigin
 
@@ -28,13 +29,14 @@ enum class CompassTrust {
     ;
 
     companion object {
-        private const val GOOD_HEADING_ACCURACY_DEGREES = 15.0
+        private val GOOD_HEADING_ACCURACY = PreciseDegrees(15.0)
+        private val ZERO_ACCURACY = PreciseDegrees(0.0)
 
-        fun fromHeadingAccuracy(accuracyDegrees: Double?): CompassTrust =
+        fun fromHeadingAccuracy(accuracy: PreciseDegrees?): CompassTrust =
             when {
-                accuracyDegrees == null || accuracyDegrees.isNaN() -> GOOD
-                accuracyDegrees < 0.0 -> UNRELIABLE
-                accuracyDegrees <= GOOD_HEADING_ACCURACY_DEGREES -> GOOD
+                accuracy == null || accuracy.value.isNaN() -> GOOD
+                accuracy < ZERO_ACCURACY -> UNRELIABLE
+                accuracy <= GOOD_HEADING_ACCURACY -> GOOD
                 else -> LOW
             }
     }

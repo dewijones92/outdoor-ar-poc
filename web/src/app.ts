@@ -1,5 +1,5 @@
-import { WebEngine, assetCatalog, type WebSceneFile } from './brain';
-import { startRearCamera } from './camera';
+import { WebEngine, WebShellTexts, assetCatalog, type WebSceneFile } from './brain';
+import { startRearCamera, stopCamera } from './camera';
 import {
   COMPASS_TYPES,
   CapabilityIds,
@@ -10,15 +10,18 @@ import {
 } from './capabilities/detect';
 import type { CapabilityNotices } from './capabilities/noticeView';
 import { SceneRenderer } from './render/sceneRenderer';
-import { SceneStore } from './sceneStore';
-import { requestMotionPermission, startOrientation } from './sensors/orientation';
+import { SCENE_KEY_PREFIX, SceneStore } from './sceneStore';
+import { requestMotionPermission, startOrientation, type OrientationFeed } from './sensors/orientation';
 import { SurveyRun } from './sensors/survey';
 
 const MOTION_PROBE_MS = 2_500;
 const COMPASS_PROBE_MS = 4_000;
 const TAP_SLOP_CSS_PX = 10;
+const WRITE_RETRY_MS = 3_000;
 
-function element<T extends HTMLElement>(id: string): T {
+type WriteOutcome = 'saved' | 'unchanged' | 'conflict' | 'failed';
+
+export function element<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
   if (!found) throw new Error(`Missing element #${id}`);
   return found as T;
@@ -31,45 +34,108 @@ const browserTimers = {
 
 export class App {
   private readonly engine = new WebEngine();
-  private readonly store = new SceneStore(window.localStorage);
+  private readonly texts = new WebShellTexts();
+  private readonly store: SceneStore;
   private readonly video = element<HTMLVideoElement>('camera');
   private readonly canvas = element<HTMLCanvasElement>('scene');
   private renderer: SceneRenderer | null = null;
   private survey: SurveyRun | null = null;
+  private orientation: OrientationFeed | null = null;
+  private cameraGeneration = 0;
+  private suspended = false;
+  private stopped = false;
   private lastChange = -1;
-  private lastSavedJson = new Map<string, string>();
   private orientationReadings = 0;
+  private readonly knownJson = new Map<string, string>();
+  private readonly pendingWrites = new Map<string, WebSceneFile>();
+  private lastFailedWriteMs = Number.NEGATIVE_INFINITY;
+  private storageMessage: string | null = null;
 
-  constructor(private readonly notices: CapabilityNotices) {}
+  constructor(private readonly notices: CapabilityNotices) {
+    this.store = new SceneStore(window.localStorage);
+  }
 
   async start(): Promise<void> {
     const motionAllowed = await requestMotionPermission();
+    this.refreshFromStorage('start');
     element('start').hidden = true;
     element('ar').hidden = false;
 
-    const loaded = this.engine.loadScenes(this.store.loadAll());
-    console.info(`[scenes] loaded count=${loaded}`);
     this.renderer = SceneRenderer.create(this.canvas);
     if (!this.renderer) this.notices.report(CapabilityIds.webgl2);
 
     this.watchMotion(motionAllowed);
     this.watchCompass();
-    startOrientation(this.engine, () => this.orientationReadings++);
-    void startRearCamera(this.video).then((ok) => {
-      if (!ok) this.notices.report(CapabilityIds.camera);
-    });
-
     this.engine.resume();
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) this.engine.pause();
-      else this.engine.resume();
-    });
+    this.startSensors();
 
+    this.bindLifecycle();
     this.bindControls();
     this.bindGestures();
     this.resize();
     window.addEventListener('resize', () => this.resize());
     requestAnimationFrame(this.frame);
+  }
+
+  stop(): void {
+    this.suspend('stopped');
+    this.stopped = true;
+  }
+
+  private bindLifecycle(): void {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.suspend('hidden');
+      else this.resumeAfterHide('visible');
+    });
+    window.addEventListener('pagehide', () => this.suspend('pagehide'));
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted && !document.hidden) this.resumeAfterHide('pageshow');
+    });
+    window.addEventListener('storage', (event) => {
+      if (event.key !== null && !event.key.startsWith(SCENE_KEY_PREFIX)) return;
+      this.refreshFromStorage(`storage-event key=${event.key ?? 'cleared'}`);
+      this.renderHud();
+    });
+  }
+
+  private startSensors(): void {
+    this.orientation = startOrientation(this.engine, () => this.orientationReadings++);
+    const generation = ++this.cameraGeneration;
+    void startRearCamera(this.video, () => !this.suspended && generation === this.cameraGeneration).then(
+      (result) => {
+        console.info(`[camera] start result=${result} generation=${generation}`);
+        if (result === 'failed') this.notices.report(CapabilityIds.camera);
+      },
+    );
+  }
+
+  private stopSensors(): void {
+    this.orientation?.stop();
+    this.orientation = null;
+    this.cameraGeneration++;
+    stopCamera(this.video);
+    if (this.survey) {
+      console.info(`[survey] paused id=${this.survey.surveyId}`);
+      this.survey.stop();
+      this.survey = null;
+    }
+  }
+
+  private suspend(reason: string): void {
+    if (this.suspended || this.stopped) return;
+    this.suspended = true;
+    console.info(`[app] suspend reason=${reason} pendingWrites=${this.pendingWrites.size}`);
+    this.persistActiveScene(true);
+    this.stopSensors();
+    this.engine.pause();
+  }
+
+  private resumeAfterHide(reason: string): void {
+    if (!this.suspended || this.stopped) return;
+    this.suspended = false;
+    console.info(`[app] resume reason=${reason}`);
+    this.engine.resume();
+    this.startSensors();
   }
 
   private watchMotion(allowed: boolean): void {
@@ -92,7 +158,10 @@ export class App {
   }
 
   private readonly frame = () => {
+    requestAnimationFrame(this.frame);
+    if (this.suspended) return;
     this.syncSurvey();
+    this.retryPendingWrites();
     const change = this.engine.changeCount();
     if (change !== this.lastChange) {
       this.lastChange = change;
@@ -101,7 +170,6 @@ export class App {
       this.renderHud();
     }
     this.renderer?.draw(this.engine.draws());
-    requestAnimationFrame(this.frame);
   };
 
   private resize(): void {
@@ -120,40 +188,131 @@ export class App {
     }
     if (id !== 0 && !this.survey) {
       this.survey = new SurveyRun(this.engine, id, {
-        onChanged: () => this.renderHud(),
+        onChanged: () => {
+          this.persistActiveScene(true);
+          this.renderHud();
+        },
         onLocationDenied: () => this.notices.report(CapabilityIds.location),
       });
       this.survey.start();
     }
   }
 
-  private persistActiveScene(): void {
-    const file = this.engine.activeSceneFile();
-    if (file) this.save(file);
+  private refreshFromStorage(reason: string): void {
+    const records = this.store.loadAll();
+    const active = this.engine.activeSceneFile();
+    if (active) {
+      const known = this.knownJson.get(active.id);
+      const stored = records.find((record) => record.id === active.id)?.json ?? null;
+      if (known !== undefined && stored !== known) this.closeStale(active.id, stored);
+    }
+    const previous = new Map(this.knownJson);
+    this.knownJson.clear();
+    records.forEach((record) => this.knownJson.set(record.id, record.json));
+    this.pendingWrites.forEach((_, id) => {
+      const before = previous.get(id);
+      if (before === undefined) this.knownJson.delete(id);
+      else this.knownJson.set(id, before);
+    });
+    const files = new Map(records.map((record) => [record.id, record.json]));
+    this.pendingWrites.forEach((file, id) => files.set(id, file.json));
+    const loaded = this.engine.loadScenes([...files.values()]);
+    console.info(
+      `[scenes] refreshed reason=${reason} stored=${records.length} pending=${this.pendingWrites.size} loaded=${loaded}`,
+    );
   }
 
-  private save(file: WebSceneFile): void {
-    if (this.lastSavedJson.get(file.id) === file.json) return;
-    this.store.save(file);
-    this.lastSavedJson.set(file.id, file.json);
-    this.engine.loadScenes(this.store.loadAll());
+  private closeStale(id: string, stored: string | null): void {
+    const deleted = stored === null;
+    this.pendingWrites.delete(id);
+    const wasActive = this.engine.activeSceneFile()?.id === id;
+    console.warn(`[scenes] stale scene id=${id} ${deleted ? 'deleted' : 'changed'} elsewhere closedHere=${wasActive}`);
+    if (!wasActive) return;
+    this.engine.closeScene();
+    this.storageMessage = deleted ? this.texts.deletedElsewhere : this.texts.changedElsewhere;
+  }
+
+  private write(file: WebSceneFile): WriteOutcome {
+    const known = this.knownJson.get(file.id);
+    if (known === file.json) {
+      this.pendingWrites.delete(file.id);
+      return 'unchanged';
+    }
+    const result = this.store.saveIfUnchanged(file, known ?? null);
+    if (result.kind === 'saved') {
+      this.knownJson.set(file.id, file.json);
+      this.pendingWrites.delete(file.id);
+      if (this.pendingWrites.size === 0 && this.storageMessage === this.texts.notSaved) this.storageMessage = null;
+      return 'saved';
+    }
+    if (result.kind === 'conflict') {
+      this.closeStale(file.id, result.stored);
+      this.refreshFromStorage('conflict');
+      return 'conflict';
+    }
+    this.pendingWrites.set(file.id, file);
+    this.lastFailedWriteMs = performance.now();
+    this.storageMessage = this.texts.notSaved;
+    console.warn(`[scenes] kept for retry id=${file.id} pendingWrites=${this.pendingWrites.size}`);
+    return 'failed';
+  }
+
+  private writeAndRefresh(file: WebSceneFile, reason: string): void {
+    if (this.write(file) === 'saved') this.refreshFromStorage(reason);
+  }
+
+  private retryDue(): boolean {
+    return performance.now() - this.lastFailedWriteMs >= WRITE_RETRY_MS;
+  }
+
+  private persistActiveScene(force = false): void {
+    const file = this.engine.activeSceneFile();
+    if (!file) return;
+    if (!force && this.pendingWrites.has(file.id) && !this.retryDue()) {
+      this.pendingWrites.set(file.id, file);
+      return;
+    }
+    this.writeAndRefresh(file, 'saved-active');
+  }
+
+  private retryPendingWrites(): void {
+    if (this.pendingWrites.size === 0 || !this.retryDue()) return;
+    console.info(`[scenes] retrying pendingWrites=${this.pendingWrites.size}`);
+    const active = this.engine.activeSceneFile();
+    let saved = false;
+    for (const [id, file] of [...this.pendingWrites]) {
+      const latest = active && active.id === id ? active : file;
+      if (this.write(latest) === 'saved') saved = true;
+    }
+    if (saved) this.refreshFromStorage('retry');
+    this.renderHud();
+  }
+
+  private beforeSceneSwitch(): void {
+    this.persistActiveScene(true);
+    if (this.storageMessage !== this.texts.notSaved) this.storageMessage = null;
   }
 
   private renderHud(): void {
     const view = this.engine.view();
+    const activeId = this.engine.activeSceneFile()?.id;
+    const unsaved = activeId !== undefined && this.pendingWrites.has(activeId);
+    const status = unsaved ? this.texts.notSaved : view.status ?? '';
     element('scene-name').textContent = view.sceneName ?? 'No scene open';
-    element('scene-status').textContent = view.status ?? '';
+    element('scene-status').textContent = status;
+    const bannerText = view.banner ?? (this.storageMessage !== status ? this.storageMessage : null);
     const banner = element('banner');
-    banner.textContent = view.banner ?? '';
-    banner.hidden = !view.banner;
+    banner.textContent = bannerText ?? '';
+    banner.hidden = !bannerText;
 
     const open = view.sceneName != null;
+    const aligning = view.tool === 'align';
     element('toolbar-closed').hidden = open;
     element('toolbar-open').hidden = !open;
-    element('toolbar-align').hidden = !open || view.tool !== 'align';
-    element('toolbar-selected').hidden = !open || view.selectedObjectName == null;
+    element('toolbar-align').hidden = !open || !aligning;
+    element('toolbar-selected').hidden = !open || aligning || view.selectedObjectName == null;
     element('selected-name').textContent = view.selectedObjectName ?? '';
-    element('align-button').classList.toggle('active', view.tool === 'align');
+    element('align-button').classList.toggle('active', aligning);
     element<HTMLButtonElement>('save-spot-button').disabled = !view.canSurvey;
     element<HTMLButtonElement>('locate-button').disabled = !view.canLocateAgain;
   }
@@ -166,7 +325,10 @@ export class App {
       'toggle-align': () => this.engine.toggleAlign(),
       'save-spot': () => this.engine.saveSpot(),
       'locate-again': () => this.engine.locateAgain(),
-      'close-scene': () => this.engine.closeScene(),
+      'close-scene': () => {
+        this.beforeSceneSwitch();
+        this.engine.closeScene();
+      },
       'duplicate-object': () => this.engine.duplicateSelected(Date.now()),
       'delete-object': () => this.engine.deleteSelected(Date.now()),
       'clear-selection': () => this.engine.clearSelection(),
@@ -183,9 +345,11 @@ export class App {
     element<HTMLFormElement>('new-scene-form').addEventListener('submit', (event) => {
       event.preventDefault();
       const input = element<HTMLInputElement>('new-scene-name');
+      this.beforeSceneSwitch();
       const file = this.engine.createScene(input.value, Date.now());
       input.value = '';
-      this.save(file);
+      this.writeAndRefresh(file, 'created');
+      this.renderHud();
       element<HTMLDialogElement>('scenes-dialog').close();
     });
     this.renderAssetPicker();
@@ -206,32 +370,36 @@ export class App {
     for (const scene of scenes) {
       const item = document.createElement('li');
       const label = document.createElement('span');
-      const spot = scene.hasSavedSpot ? 'saved spot' : 'no saved spot';
-      label.textContent = `${scene.name} (${scene.objectCount} objects, ${spot})`;
+      label.textContent = `${scene.name} (${scene.summary})`;
       item.append(
         label,
         this.button('Open', () => {
+          this.beforeSceneSwitch();
           this.engine.openScene(scene.id);
           element<HTMLDialogElement>('scenes-dialog').close();
         }),
         this.button('Rename', () => {
           const name = window.prompt('New name', scene.name);
           const renamed = name ? this.engine.renamedSceneFile(scene.id, name, Date.now()) : null;
-          if (renamed) this.save(renamed);
+          if (renamed) this.writeAndRefresh(renamed, 'renamed');
           this.renderSceneList();
+          this.renderHud();
         }),
         this.button('Duplicate', () => {
           const copy = this.engine.duplicatedSceneFile(scene.id, Date.now());
-          if (copy) this.save(copy);
+          if (copy) this.writeAndRefresh(copy, 'duplicated');
           this.renderSceneList();
+          this.renderHud();
         }),
         this.button('Delete', () => {
           if (!window.confirm(`Delete ${scene.name}?`)) return;
           if (scene.isActive) this.engine.closeScene();
-          this.store.remove(scene.id);
-          this.lastSavedJson.delete(scene.id);
-          this.engine.loadScenes(this.store.loadAll());
+          this.pendingWrites.delete(scene.id);
+          if (this.store.remove(scene.id)) this.knownJson.delete(scene.id);
+          else this.storageMessage = this.texts.notSaved;
+          this.refreshFromStorage('deleted');
           this.renderSceneList();
+          this.renderHud();
         }),
       );
       list.append(item);

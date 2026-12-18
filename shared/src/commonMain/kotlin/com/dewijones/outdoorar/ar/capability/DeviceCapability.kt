@@ -89,13 +89,15 @@ enum class DeviceCapability(
         meaning = "You're in the simpler 'look around' mode: objects turn with you, but don't stay put as you walk.",
         details =
             "Walk-around AR tracks where the phone is as well as which way it points, so you can walk up to " +
-                "an object and around it. In a browser it needs WebXR augmented reality; in the Android app " +
-                "it needs Google Play Services for AR (ARCore). Without it the app uses the motion sensors " +
-                "only, which know which way the phone points but not where it is.",
+                "an object and around it. The Android app does this with Google Play Services for AR (ARCore). " +
+                "The web version is look-around only for now, in every browser: walk-around AR in the browser, " +
+                "through WebXR, is coming. Look-around mode uses the motion sensors only, which know which way " +
+                "the phone points but not where it is.",
         whatToDo =
-            "On Android, use Chrome or install the Android app, and keep Google Play Services for AR up to " +
-                "date. iPhone browsers don't offer walk-around AR yet, so look-around mode is what an iPhone " +
-                "can do today.",
+            "For walk-around AR today, install the Android app on an Android phone and keep Google Play " +
+                "Services for AR up to date. Switching browser won't help yet, because the web version doesn't " +
+                "use walk-around AR in any browser. iPhone browsers don't offer walk-around AR, so look-around " +
+                "mode is what an iPhone can do today.",
     ),
     ;
 
@@ -103,6 +105,16 @@ enum class DeviceCapability(
         get() = "$missing $meaning"
 
     companion object {
+        const val BROWSER_OFFERS_WALK_AROUND =
+            "This browser supports walk-around AR, which this web version does not use yet."
+
         fun byIdOrNull(id: String): DeviceCapability? = entries.firstOrNull { it.id == id }
+
+        fun lookAroundModeText(browserOffersWalkAround: Boolean): String =
+            if (browserOffersWalkAround) {
+                "$BROWSER_OFFERS_WALK_AROUND ${WALK_AROUND_AR.meaning}"
+            } else {
+                WALK_AROUND_AR.meaning
+            }
     }
 }

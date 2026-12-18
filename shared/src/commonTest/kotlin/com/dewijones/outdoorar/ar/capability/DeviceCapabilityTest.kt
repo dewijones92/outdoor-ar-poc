@@ -37,4 +37,24 @@ class DeviceCapabilityTest {
         assertEquals(walkAround, DeviceCapability.byIdOrNull("walk-around-ar"))
         assertNull(DeviceCapability.byIdOrNull("teleporter"))
     }
+
+    @Test
+    fun theStartTextSaysLookAroundAndOnlyMentionsWalkAroundWhenTheBrowserOffersIt() {
+        val walkAround = DeviceCapability.WALK_AROUND_AR
+
+        assertEquals(walkAround.meaning, DeviceCapability.lookAroundModeText(browserOffersWalkAround = false))
+        assertEquals(
+            "${DeviceCapability.BROWSER_OFFERS_WALK_AROUND} ${walkAround.meaning}",
+            DeviceCapability.lookAroundModeText(browserOffersWalkAround = true),
+        )
+    }
+
+    @Test
+    fun theWalkAroundAdvicePointsAtTheAndroidAppNotAnotherBrowser() {
+        val advice = DeviceCapability.WALK_AROUND_AR.whatToDo
+
+        assertTrue(advice.contains("Android app"), advice)
+        assertTrue(!advice.contains("use Chrome"), advice)
+        assertTrue(DeviceCapability.WALK_AROUND_AR.details.contains("is coming"))
+    }
 }

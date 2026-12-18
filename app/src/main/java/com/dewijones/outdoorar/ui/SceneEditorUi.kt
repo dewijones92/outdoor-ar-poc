@@ -185,14 +185,6 @@ private fun SceneListRow(
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val anchor = scene.anchor
-    val spotLabel =
-        when {
-            anchor == null -> "no spot"
-            currentGeoOrigin == null -> "spot saved"
-            else -> ScenePlacementText.distance(currentGeoOrigin.distanceTo(anchor.origin))
-        }
-
     Surface(
         color = if (isActive) Color(0xFF1A3A46) else Color(0xFF12232C),
         shape = RoundedCornerShape(10.dp),
@@ -213,7 +205,7 @@ private fun SceneListRow(
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = "${scene.objects.size} obj | $spotLabel",
+                    text = ScenePlacementText.sceneSummary(scene, currentGeoOrigin),
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                     color = Color(0xFF90B8C4),
                 )

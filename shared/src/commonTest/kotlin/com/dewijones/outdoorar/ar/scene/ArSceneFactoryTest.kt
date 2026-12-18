@@ -24,6 +24,21 @@ class ArSceneFactoryTest {
     }
 
     @Test
+    fun renamingTrimsTheNameKeepsTheOldOneWhenBlankAndStampsTheTime() {
+        val original = ArScene.create(name = "Fort", nowEpochMs = 1_000L)
+
+        val renamed = original.renamed("  Keep  ", nowEpochMs = 4_000L)
+        assertEquals("Keep", renamed.name)
+        assertEquals(original.id, renamed.id)
+        assertEquals(1_000L, renamed.createdAtEpochMs)
+        assertEquals(4_000L, renamed.updatedAtEpochMs)
+
+        val blank = original.renamed("   ", nowEpochMs = 5_000L)
+        assertEquals("Fort", blank.name)
+        assertEquals(5_000L, blank.updatedAtEpochMs)
+    }
+
+    @Test
     fun aDuplicateGetsNewIdsForTheSceneAndEveryObject() {
         val original =
             ArScene.create(name = "Fort", nowEpochMs = 1_000L).copy(

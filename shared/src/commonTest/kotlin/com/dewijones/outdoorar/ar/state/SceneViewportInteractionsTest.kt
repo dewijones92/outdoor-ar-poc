@@ -122,13 +122,13 @@ class SceneViewportInteractionsTest {
 
     @Test
     fun horizontalDragNudgesTheViewExceptWhenAligningTheScene() {
-        var nudged = Degrees.ZERO
-        SceneViewportInteractions.handleHorizontalDrag(10f, 0.5f, SceneTool.Inspect, NOW, { nudged = it }, dispatch)
-        assertEquals(Degrees(5f), nudged)
+        val nudges = mutableListOf<Degrees>()
+        SceneViewportInteractions.handleHorizontalDrag(10f, 0.5f, SceneTool.Inspect, NOW, { nudges += it }, dispatch)
+        assertEquals(listOf(Degrees(5f)), nudges)
         assertEquals(Degrees.ZERO, state.sceneEditor.activeScene?.calibrationHeading)
 
-        SceneViewportInteractions.handleHorizontalDrag(10f, 0.5f, SceneTool.AlignOrigin, NOW, { nudged = it }, dispatch)
-        assertEquals(Degrees(5f), nudged)
+        SceneViewportInteractions.handleHorizontalDrag(10f, 0.5f, SceneTool.AlignOrigin, NOW, { nudges += it }, dispatch)
+        assertEquals(listOf(Degrees(5f)), nudges, "Aligning the scene must not nudge the view")
         assertEquals(Degrees(5f), state.sceneEditor.activeScene?.calibrationHeading)
         assertEquals(NOW, state.sceneEditor.activeScene?.updatedAtEpochMs)
     }

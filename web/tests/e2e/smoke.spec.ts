@@ -55,20 +55,19 @@ test('the X closes the notice straight away', async ({ page }) => {
   await expect(notice).toHaveCount(0, { timeout: 1_000 });
 });
 
-test('the notice goes away by itself after about five seconds', async ({ page }) => {
+test('the notice goes away by itself five seconds after it appears', async ({ page }) => {
+  const start = new Date('2026-01-01T09:00:00Z');
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(new Date(start.getTime() + 1_000));
   await page.goto('./');
   const notice = walkAroundNotice(page);
   await expect(notice).toBeVisible();
-  const shownAt = Date.now();
 
-  await page.waitForTimeout(3_500);
+  await page.clock.runFor(4_900);
   await expect(notice).toBeVisible();
 
-  await expect(notice).toHaveCount(0, { timeout: 4_000 });
-  const visibleForMs = Date.now() - shownAt;
-  console.log(`walk-around notice visibleForMs=${visibleForMs}`);
-  expect(visibleForMs).toBeGreaterThanOrEqual(4_500);
-  expect(visibleForMs).toBeLessThanOrEqual(7_500);
+  await page.clock.runFor(200);
+  await expect(notice).toHaveCount(0);
 });
 
 test('start, create a scene and place an object over the fake camera', async ({ page }) => {

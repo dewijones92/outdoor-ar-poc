@@ -42,12 +42,7 @@ class SceneRepository(
         nowEpochMs: Long = System.currentTimeMillis(),
     ): ArScene? {
         val existing = load(id) ?: return null
-        val updated =
-            existing.copy(
-                name = newName.trim().ifEmpty { existing.name },
-                updatedAtEpochMs = nowEpochMs,
-            )
-        return save(updated)
+        return save(existing.renamed(newName, nowEpochMs))
     }
 
     fun duplicate(

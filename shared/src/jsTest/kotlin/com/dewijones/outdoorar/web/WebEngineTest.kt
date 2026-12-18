@@ -35,23 +35,24 @@ class WebEngineTest {
         engine.resume()
         engine.updateOrientationEuler(0.0, 90.0, 0.0, 0, 0.0)
         val created = engine.createScene("Garden", NOW)
-        assertTrue(engine.surveyId() > 0)
+        val surveyId = engine.surveyId()
+        assertTrue(surveyId > 0)
         assertEquals(created.id, engine.activeSceneFile()?.id)
 
-        assertEquals(false, engine.surveyFix(52.0, -4.0, Double.NaN, 4.0, 0.0, 0.0))
-        assertEquals(false, engine.surveyFix(52.0, -4.0, Double.NaN, 4.0, 1_000.0, 1_000.0))
+        assertEquals(false, engine.surveyFix(surveyId, 52.0, -4.0, Double.NaN, 4.0, 0.0, 0.0))
+        assertEquals(false, engine.surveyFix(surveyId, 52.0, -4.0, Double.NaN, 4.0, 1_000.0, 1_000.0))
 
         var complete = false
         var index = 0
         while (!complete && index < 400) {
             val timestampMs = 1_000.0 + index * 20.0
             engine.updateOrientationEuler(0.0, 90.0, 0.0, 0, timestampMs)
-            complete = engine.surveyCompassHeading(40.0, 90.0, 0.0, 0, timestampMs, 5.0)
+            complete = engine.surveyCompassHeading(surveyId, 40.0, 90.0, 0.0, 0, timestampMs, 5.0)
             index++
         }
         assertTrue(complete, "The survey never completed")
 
-        engine.finishSurvey(NOW + 5_000.0)
+        engine.finishSurvey(surveyId, NOW + 5_000.0)
 
         assertEquals(0, engine.surveyId())
         assertTrue(engine.view().status.orEmpty().startsWith("Spot saved."), "Status was ${engine.view().status}")
@@ -66,11 +67,58 @@ class WebEngineTest {
         engine.resume()
         engine.createScene("Garden", NOW)
 
-        engine.failSurvey("PermissionMissing", NOW)
+        engine.failSurvey(engine.surveyId(), "PermissionMissing", NOW)
 
         assertEquals(0, engine.surveyId())
         assertTrue(engine.view().status.orEmpty().contains("precise location"), "Status was ${engine.view().status}")
         assertNull(SceneJsonCodec.parseJson(assertNotNull(engine.activeSceneFile()).json).anchor)
+    }
+
+    @Test
+    fun aStaleSurveyCannotFinishOrFeedTheNextScenesSurvey() {
+        val engine = WebEngine()
+        engine.resume()
+        engine.updateOrientationEuler(0.0, 90.0, 0.0, 0, 0.0)
+        engine.createScene("Garden", NOW)
+        val first = engine.surveyId()
+        engine.createScene("Field", NOW)
+        val second = engine.surveyId()
+        assertTrue(second > 0 && second != first, "Expected a new survey, got $first then $second")
+
+        engine.failSurvey(first, "PermissionMissing", NOW)
+        engine.finishSurvey(first, NOW)
+        assertEquals(false, engine.surveyFix(first, 52.0, -4.0, Double.NaN, 4.0, 0.0, 0.0))
+        assertEquals(false, engine.surveyCompassHeading(first, 40.0, 90.0, 0.0, 0, 0.0, 5.0))
+
+        assertEquals(second, engine.surveyId())
+        assertEquals("Field", engine.view().sceneName)
+        assertTrue(engine.drainLog().any { it.contains("survey $first finish ignored") })
+    }
+
+    @Test
+    fun aSurveyThatTrackedButHeardNoGpsSaysNoFixNotNotTracking() {
+        val engine = WebEngine()
+        engine.resume()
+        engine.updateOrientationEuler(0.0, 90.0, 0.0, 0, 0.0)
+        engine.createScene("Garden", NOW)
+        val surveyId = engine.surveyId()
+        engine.updateOrientationEuler(0.0, 90.0, 0.0, 0, 20.0)
+
+        engine.finishSurvey(surveyId, NOW + 20_000.0)
+
+        val status = engine.view().status.orEmpty()
+        assertTrue(status.contains("no GPS position arrived"), "Status was $status")
+    }
+
+    @Test
+    fun theSceneListSummaryComesFromTheSharedText() {
+        val engine = WebEngine()
+        val stored = SceneJsonCodec.toJson(ArScene.create(name = "Fort", nowEpochMs = 1_000L))
+        engine.loadScenes(arrayOf(stored))
+
+        assertEquals("0 obj | no spot", engine.scenes().single().summary)
+        val renamed = assertNotNull(engine.renamedSceneFile(engine.scenes().single().id, " Keep ", NOW))
+        assertEquals("Keep", SceneJsonCodec.parseJson(renamed.json).name)
     }
 
     @Test

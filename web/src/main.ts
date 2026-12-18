@@ -1,36 +1,43 @@
 import './styles.css';
-import { App } from './app';
-import { capabilityTexts } from './brain';
+import { App, element } from './app';
+import { WebShellTexts, capabilityTexts, startModeText } from './brain';
 import { CapabilityIds, browserEnvironment, missingAtStartup } from './capabilities/detect';
 import { CapabilityNotices } from './capabilities/noticeView';
 
-const texts = capabilityTexts();
-const notices = new CapabilityNotices(
-  document.getElementById('notices') as HTMLElement,
-  texts,
-  import.meta.env.BASE_URL,
-);
+const notices = new CapabilityNotices(element('notices'), capabilityTexts(), import.meta.env.BASE_URL);
+const shellTexts = new WebShellTexts();
 
 async function checkCapabilities(): Promise<void> {
   const missing = await missingAtStartup(browserEnvironment(window));
   console.info(`[capabilities] startup missing=[${missing.join(', ')}]`);
-  const mode = document.getElementById('start-mode');
-  const lookAround = texts.find((text) => text.id === CapabilityIds.walkAroundAr)?.meaning ?? '';
-  if (mode) {
-    mode.textContent = missing.includes(CapabilityIds.walkAroundAr)
-      ? lookAround
-      : `This browser supports walk-around AR, which this web version does not use yet. ${lookAround}`;
-  }
+  element('start-mode').textContent = startModeText(!missing.includes(CapabilityIds.walkAroundAr));
   missing.forEach((id) => notices.report(id));
 }
 
-const startButton = document.getElementById('start-button') as HTMLButtonElement;
+const startButton = element<HTMLButtonElement>('start-button');
+const startError = element('start-error');
+
+async function startApp(): Promise<void> {
+  startError.hidden = true;
+  let app: App | null = null;
+  try {
+    app = new App(notices);
+    await app.start();
+    console.info('[app] started');
+  } catch (error) {
+    console.error('[app] start failed', error);
+    app?.stop();
+    element('ar').hidden = true;
+    element('start').hidden = false;
+    startError.textContent = shellTexts.startFailed;
+    startError.hidden = false;
+    startButton.disabled = false;
+  }
+}
+
 startButton.addEventListener('click', () => {
   startButton.disabled = true;
-  new App(notices).start().catch((error: unknown) => {
-    console.error('[app] start failed', error);
-    startButton.disabled = false;
-  });
+  void startApp();
 });
 
 void checkCapabilities();

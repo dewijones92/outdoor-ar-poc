@@ -7,7 +7,13 @@ import kotlin.test.assertEquals
 class Mat4Test {
     @Test
     fun perspectiveMatchesTheOpenGlFrustumFormula() {
-        val projection = Mat4.perspective(Degrees(66f), aspect = 0.5f, near = 0.1f, far = 150f)
+        val projection =
+            Mat4.perspective(
+                Degrees(66f),
+                aspect = 0.5f,
+                near = PositiveMeters.require(0.1f),
+                far = PositiveMeters.require(150f),
+            )
         val focal = 1f / tan(Degrees(33f).toRadians().value)
 
         assertEquals(focal / 0.5f, projection[0], 1e-5f)

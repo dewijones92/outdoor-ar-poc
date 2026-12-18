@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.core.location.LocationListenerCompat
+import com.dewijones.outdoorar.ar.geo.CompassPairing
 import com.dewijones.outdoorar.ar.geo.CompassTrust
 import com.dewijones.outdoorar.ar.geo.GeoFix
 import com.dewijones.outdoorar.ar.geo.SurveyOutcome
@@ -24,7 +25,6 @@ import com.dewijones.outdoorar.ar.math.TrackedPose
 import com.dewijones.outdoorar.ar.scene.DeviceLocationProvider
 import com.dewijones.outdoorar.ar.scene.GeoOrigin
 import com.dewijones.outdoorar.ar.scene.toGeoOrigin
-import kotlin.math.abs
 
 class SceneSurveyor(
     context: Context,
@@ -112,7 +112,7 @@ class SceneSurveyor(
         survey.session.poseSeen()
         val trust = survey.compassTrust ?: return
         val trackedAtNanos = pose.sensorTimestampNanos ?: event.timestamp
-        if (abs(event.timestamp - trackedAtNanos) > MAX_PAIRING_GAP_NANOS) return
+        if (!CompassPairing.isPaired(compassAtNanos = event.timestamp, trackedAtNanos = trackedAtNanos)) return
         val compassRotation = event.toSensorWorldRotationOrNull() ?: return
         val hasNorth =
             survey.session.addCompass(
@@ -167,7 +167,6 @@ class SceneSurveyor(
 
     private companion object {
         const val MAX_DURATION_MILLIS = 15_000L
-        const val MAX_PAIRING_GAP_NANOS = 100_000_000L
         const val NANOS_PER_MILLI = 1_000_000L
     }
 }

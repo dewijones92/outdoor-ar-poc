@@ -8,6 +8,7 @@ import com.dewijones.outdoorar.ar.scene.mesh.MeshData
 import com.dewijones.outdoorar.ar.scene.mesh.ProceduralMeshCatalog
 import com.dewijones.outdoorar.ar.scene.mesh.SceneMeshKey
 import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectShaders
+import com.dewijones.outdoorar.ar.state.SceneStorageText
 
 @JsExport
 class WebCapabilityText(
@@ -45,6 +46,18 @@ class WebShaders {
     val modelUniform: String = SceneObjectShaders.MODEL_UNIFORM
     val highlightUniform: String = SceneObjectShaders.HIGHLIGHT_UNIFORM
 }
+
+@JsExport
+class WebShellTexts {
+    val notSaved: String = SceneStorageText.NOT_SAVED
+    val changedElsewhere: String = SceneStorageText.CHANGED_ELSEWHERE
+    val deletedElsewhere: String = SceneStorageText.DELETED_ELSEWHERE
+    val startFailed: String = SceneStorageText.START_FAILED
+}
+
+@JsExport
+fun startModeText(browserOffersWalkAround: Boolean): String =
+    DeviceCapability.lookAroundModeText(browserOffersWalkAround)
 
 @JsExport
 fun capabilityTexts(): Array<WebCapabilityText> =

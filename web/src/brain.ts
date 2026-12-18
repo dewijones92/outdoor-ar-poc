@@ -1,9 +1,11 @@
 export {
   WebEngine,
   WebShaders,
+  WebShellTexts,
   assetCatalog,
   capabilityTexts,
   meshFor,
+  startModeText,
 } from '@shared/brain';
 
 export type {

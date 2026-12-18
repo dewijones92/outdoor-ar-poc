@@ -10,17 +10,17 @@ object Mat4 {
     fun perspective(
         verticalFov: Degrees,
         aspect: Float,
-        near: Float,
-        far: Float,
+        near: PositiveMeters,
+        far: PositiveMeters,
     ): FloatArray {
         val focal = 1f / tan(verticalFov.toRadians().value / 2f)
-        val rangeReciprocal = 1f / (near - far)
+        val rangeReciprocal = 1f / (near.value - far.value)
         return FloatArray(SIZE).apply {
             this[0] = focal / aspect
             this[5] = focal
-            this[10] = (far + near) * rangeReciprocal
+            this[10] = (far.value + near.value) * rangeReciprocal
             this[11] = -1f
-            this[14] = 2f * far * near * rangeReciprocal
+            this[14] = 2f * far.value * near.value * rangeReciprocal
         }
     }
 
@@ -80,8 +80,8 @@ object Mat4 {
 object CameraLens {
     // Matches Pixel 7 rear main camera vertical FOV (~66 deg in portrait).
     val VERTICAL_FOV = Degrees(66f)
-    const val NEAR_CLIP = 0.1f
-    const val FAR_CLIP = 150f
+    val NEAR_CLIP = PositiveMeters.require(0.1f)
+    val FAR_CLIP = PositiveMeters.require(150f)
 
     fun projection(aspect: Float): FloatArray = Mat4.perspective(VERTICAL_FOV, aspect, NEAR_CLIP, FAR_CLIP)
 }

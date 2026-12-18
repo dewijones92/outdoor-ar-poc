@@ -1,6 +1,6 @@
 import type { WebSceneFile } from './brain';
 
-const PREFIX = 'outdoor-ar.scene.';
+export const SCENE_KEY_PREFIX = 'outdoor-ar.scene.';
 
 export interface KeyValueStorage {
   readonly length: number;
@@ -10,30 +10,57 @@ export interface KeyValueStorage {
   removeItem(key: string): void;
 }
 
+export interface StoredScene {
+  readonly id: string;
+  readonly json: string;
+}
+
+export type SaveResult =
+  | { readonly kind: 'saved' }
+  | { readonly kind: 'conflict'; readonly stored: string | null }
+  | { readonly kind: 'failed'; readonly error: unknown };
+
 export class SceneStore {
   constructor(private readonly storage: KeyValueStorage) {}
 
-  loadAll(): string[] {
-    const files: string[] = [];
+  loadAll(): StoredScene[] {
+    const scenes: StoredScene[] = [];
     for (let index = 0; index < this.storage.length; index++) {
       const key = this.storage.key(index);
-      if (!key?.startsWith(PREFIX)) continue;
+      if (!key?.startsWith(SCENE_KEY_PREFIX)) continue;
       const json = this.storage.getItem(key);
-      if (json) files.push(json);
+      if (json) scenes.push({ id: key.slice(SCENE_KEY_PREFIX.length), json });
     }
-    return files;
+    return scenes;
   }
 
-  save(file: WebSceneFile): void {
+  saveIfUnchanged(file: WebSceneFile, expectedJson: string | null): SaveResult {
+    const key = SCENE_KEY_PREFIX + file.id;
     try {
-      this.storage.setItem(PREFIX + file.id, file.json);
+      const stored = this.storage.getItem(key);
+      if (stored === file.json) return { kind: 'saved' };
+      if (stored !== expectedJson) {
+        console.warn(
+          `[scenes] save rejected id=${file.id} stored=${stored === null ? 'deleted' : 'changed'} ` +
+            `expected=${expectedJson === null ? 'none' : 'previous'}`,
+        );
+        return { kind: 'conflict', stored };
+      }
+      this.storage.setItem(key, file.json);
+      return { kind: 'saved' };
     } catch (error) {
       console.error(`[scenes] save failed id=${file.id} bytes=${file.json.length}`, error);
-      throw error;
+      return { kind: 'failed', error };
     }
   }
 
-  remove(id: string): void {
-    this.storage.removeItem(PREFIX + id);
+  remove(id: string): boolean {
+    try {
+      this.storage.removeItem(SCENE_KEY_PREFIX + id);
+      return true;
+    } catch (error) {
+      console.error(`[scenes] remove failed id=${id}`, error);
+      return false;
+    }
   }
 }
