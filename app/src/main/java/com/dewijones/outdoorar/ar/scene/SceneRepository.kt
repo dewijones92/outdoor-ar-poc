@@ -1,9 +1,7 @@
 package com.dewijones.outdoorar.ar.scene
 
 import android.content.Context
-import com.dewijones.outdoorar.ar.math.Degrees
 import java.io.File
-import java.util.UUID
 
 class SceneRepository(
     private val scenesDir: File,
@@ -13,16 +11,7 @@ class SceneRepository(
         origin: GeoOrigin? = null,
         nowEpochMs: Long = System.currentTimeMillis(),
     ): ArScene {
-        val scene =
-            ArScene(
-                id = SceneId("scene_${UUID.randomUUID().toString().take(8)}"),
-                name = name.trim().ifEmpty { "Untitled Scene" },
-                origin = origin,
-                calibrationHeading = Degrees.ZERO,
-                createdAtEpochMs = nowEpochMs,
-                updatedAtEpochMs = nowEpochMs,
-                objects = emptyList(),
-            )
+        val scene = ArScene.create(name = name, nowEpochMs = nowEpochMs, origin = origin)
         save(scene)
         return scene
     }
@@ -66,18 +55,7 @@ class SceneRepository(
         nowEpochMs: Long = System.currentTimeMillis(),
     ): ArScene? {
         val existing = load(id) ?: return null
-        val copy =
-            existing.copy(
-                id = SceneId("scene_${UUID.randomUUID().toString().take(8)}"),
-                name = "${existing.name} Copy",
-                createdAtEpochMs = nowEpochMs,
-                updatedAtEpochMs = nowEpochMs,
-                objects =
-                    existing.objects.map { obj ->
-                        obj.copy(id = PlacedObjectId.random())
-                    },
-            )
-        return save(copy)
+        return save(existing.duplicated(nowEpochMs))
     }
 
     fun delete(id: SceneId): Boolean = sceneFile(id).delete()

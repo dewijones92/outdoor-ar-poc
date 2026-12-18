@@ -10,7 +10,7 @@ Native Android (Kotlin + Jetpack Compose) outdoor AR proof-of-concept targeting 
 
 This runtime is the direct foundation for an outdoor heritage AR app for the Roman forts at Dinefwr Park, Llandeilo, Carmarthenshire.
 
-The pure brain (math, geo, scene models and meshes, state reducers) lives in the Kotlin Multiplatform `shared` module so that the Android app and a planned PWA use the same code (see [docs/adr/0007-kotlin-multiplatform-shared-brain.md](docs/adr/0007-kotlin-multiplatform-shared-brain.md)). Screens are not shared.
+The pure brain (math, geo, scene models and meshes, state reducers) lives in the Kotlin Multiplatform `shared` module so that the Android app and the PWA in `web/` use the same code (see [docs/adr/0007-kotlin-multiplatform-shared-brain.md](docs/adr/0007-kotlin-multiplatform-shared-brain.md)). Screens are not shared. The PWA is a thin TypeScript shell over the brain's JavaScript build, with look-around (3DoF) mode only for now (see [docs/adr/0008-pwa-web-shell-and-capability-notices.md](docs/adr/0008-pwa-web-shell-and-capability-notices.md)).
 
 ## Repository Layout
 
@@ -20,6 +20,7 @@ The pure brain (math, geo, scene models and meshes, state reducers) lives in the
   workflows/
     pr-quality.yml        PR title/body, secret/size guard, YAML and markdown link checks
     android-ci.yml        JDK 21 + Gradle ktlint, detekt, app and shared unit tests, lint, debug APK
+    web-ci.yml            Shared JS library, PWA typecheck, Vitest, Playwright smoke test, GitHub Pages deploy
     ai-review.yml         Posts the `AI review` commit status: has CodeRabbit reviewed the PR's head?
   PULL_REQUEST_TEMPLATE.md
 .coderabbit.yaml          CodeRabbit review configuration and path instructions
@@ -28,14 +29,19 @@ docs/
   adr/                    Architecture Decision Records
 shared/                   Kotlin Multiplatform brain: jvm() for Android, js(IR) for the PWA
   src/commonMain/kotlin/com/dewijones/outdoorar/
-    ar/math/              Units, quaternion, rotation, triangulation, sky-dome math, pose filter, trace codec
-    ar/geo/               GPS fix choice, north averaging, and scene anchoring
+    ar/math/              Units, quaternion, rotation, Mat4, camera lens, device-orientation angles,
+                          triangulation, sky-dome math, pose filter, trace codec
+    ar/geo/               GPS fix choice, north averaging, survey session, and scene anchoring
     ar/scene/             Scene models, geo offsets, scene JSON codec, transforms
-    ar/scene/mesh/        Procedural meshes, ray picking, object dragging, render snapshot
-    ar/state/             Single-brain actions, state, reducers, placement status text and log lines
+    ar/scene/mesh/        Procedural meshes, shaders, draw plan, ray picking, object dragging, render snapshot
+    ar/state/             Single-brain actions, state, reducers, viewport gestures, status text and log lines
+    ar/capability/        DeviceCapability: the one list of what the app needs, used by Android and the PWA
     ar/capture/           TelemetrySummary (used by the reducer)
     ar/text/              FixedDecimal: common replacement for String.format("%.Nf")
+  src/jsMain/kotlin/com/dewijones/outdoorar/web/
+                          @JsExport facade for the PWA: WebEngine and WebCatalog
   src/commonTest/         kotlin.test tests, run on the JVM and on Node.js
+  src/jsTest/             Tests of the @JsExport facade, run on Node.js
   src/jvmTest/            JVM-only tests (FixedDecimal parity with String.format)
   src/testFixtures/       Test fixtures compiled into both shared and app tests
 app/
@@ -51,6 +57,15 @@ app/
       ar/arcore/          ARCore session wrapper, IMU fallback, anti-jump pose guard
       ui/                 Jetpack Compose camera + sphere overlay + controls + HUD
   src/test/               JUnit tests for Android-side code, trace replay and sphere assets
+web/                      PWA shell: TypeScript + Vite + vite-plugin-pwa over the shared brain's JS build
+  index.html              Start page and the camera view
+  capabilities.html       Info page, one section per DeviceCapability
+  src/brain.ts            The only import of the Kotlin library (@shared/brain)
+  src/capabilities/       Support checks, the notice queue and its view, the info page
+  src/sensors/            Orientation feed and the one-off GPS + compass survey
+  src/render/             WebGL2 renderer using the shared shaders and meshes
+  tests/unit/             Vitest unit tests
+  tests/e2e/              Playwright smoke test (headless Chromium, fake camera)
 tools/ci/                 AI review gate script and its tests
 config/detekt/            Detekt static analysis ruleset
 gradle/                   Version catalog (libs.versions.toml) and Gradle wrapper
@@ -65,6 +80,19 @@ Set `ANDROID_HOME` to the local Android SDK (for example `/home/dewi/code/androi
 ```
 
 All six tasks must exit 0 with zero errors before opening or updating a PR. `:shared:allTests` runs the shared tests on the JVM and on Node.js (Gradle downloads Node.js on first use).
+
+For a change to `web/` or to `shared/src/jsMain`, also build the brain's JavaScript library and run the web checks, as the `web-ci` job does:
+
+```bash
+./gradlew :shared:jsBrowserProductionLibraryDistribution
+cd web
+npm ci
+npm run typecheck
+npm run test:unit
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
 
 ## Mandatory Workflow Rules
 
@@ -90,3 +118,4 @@ Preserve these invariants when modifying or extending AR code (see [docs/adr/000
 8. **Type-level units, refined math, and frame safety:** Use `@JvmInline value class` units (`Degrees`, `Radians`, `Meters`, `PositiveMeters`, `Opacity`, `Seconds`), smart-constructed `UnitQuaternion`/`UnitVec3`, and distinct coordinate-frame tags (`SensorWorldRotation` vs `DisplayAlignedRotation`) so unit swaps, unnormalized math, and unremapped sensor orientations fail at compile time.
 9. **DRY single source of truth:** Keep shared landmark definitions and domain constants in one canonical manifest consumed by generators, runtime code, and tests rather than duplicating numeric constants.
 10. **One shared brain, platform-free:** Code in `shared/src/commonMain` must not use Android, `java.*`, `javax.*`, `String.format`, `System.*` or `synchronized`. Format numbers with `FixedDecimal`, generate ids with `kotlin.uuid.Uuid`, and pass time and new ids into reducers through actions so they stay pure. Put new pure logic in `shared`, not in `app`, so the Android app and the PWA cannot drift (see [docs/adr/0007-kotlin-multiplatform-shared-brain.md](docs/adr/0007-kotlin-multiplatform-shared-brain.md)). Tests for shared code use `kotlin.test` in `commonTest` and must pass on both the JVM and JS.
+11. **Thin web shell:** `web/` holds browser plumbing only (DOM, camera, sensor events, storage, WebGL2 calls, timers). Anything that decides behaviour, such as placement, dragging, surveys, north, status text, capability texts, shaders and meshes, lives in `shared` and reaches the shell through the `@JsExport` facade in `shared/src/jsMain`. Import the library only through `web/src/brain.ts`. The compass is read only during the one-off north survey, as on Android (invariant 2). Keep the web UI on a light theme.

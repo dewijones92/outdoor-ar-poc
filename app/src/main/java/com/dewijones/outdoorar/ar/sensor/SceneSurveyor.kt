@@ -12,13 +12,10 @@ import android.os.Looper
 import android.os.SystemClock
 import androidx.core.location.LocationListenerCompat
 import com.dewijones.outdoorar.ar.geo.CompassTrust
-import com.dewijones.outdoorar.ar.geo.FixChoice
 import com.dewijones.outdoorar.ar.geo.GeoFix
-import com.dewijones.outdoorar.ar.geo.GeoFixSelection
-import com.dewijones.outdoorar.ar.geo.NorthEstimator
-import com.dewijones.outdoorar.ar.geo.NorthReading
 import com.dewijones.outdoorar.ar.geo.SurveyOutcome
 import com.dewijones.outdoorar.ar.geo.SurveyProblem
+import com.dewijones.outdoorar.ar.geo.SurveySession
 import com.dewijones.outdoorar.ar.geo.TrackingWorld
 import com.dewijones.outdoorar.ar.math.Degrees
 import com.dewijones.outdoorar.ar.math.DisplayRotation
@@ -40,10 +37,7 @@ class SceneSurveyor(
         val onFinished: (SurveyOutcome) -> Unit,
         var compassTrust: CompassTrust?,
     ) {
-        val estimator = NorthEstimator()
-        val fixes = mutableListOf<GeoFix>()
-        var hasSeenPose = false
-        var north: NorthReading.Ready? = null
+        val session = SurveySession()
     }
 
     private val sensorManager = context.applicationContext.getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -99,14 +93,14 @@ class SceneSurveyor(
     override fun onLocationChanged(location: Location) {
         val survey = activeSurvey ?: return
         val pose = livePose(survey.world) ?: return
-        survey.hasSeenPose = true
-        survey.fixes +=
+        survey.session.addFix(
             GeoFix(
                 position = location.toGeoOrigin(),
                 cameraPosition = pose.position,
                 measuredAtMillis = location.elapsedRealtimeNanos / NANOS_PER_MILLI,
                 ageMillis = (SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / NANOS_PER_MILLI,
-            )
+            ),
+        )
         finishIfComplete(survey)
     }
 
@@ -115,43 +109,32 @@ class SceneSurveyor(
         event: SensorEvent,
     ) {
         val pose = livePose(survey.world) ?: return
-        survey.hasSeenPose = true
+        survey.session.poseSeen()
         val trust = survey.compassTrust ?: return
         val trackedAtNanos = pose.sensorTimestampNanos ?: event.timestamp
         if (abs(event.timestamp - trackedAtNanos) > MAX_PAIRING_GAP_NANOS) return
         val compassRotation = event.toSensorWorldRotationOrNull() ?: return
-        survey.estimator.add(
-            compass = RotationMath.toDisplayAligned(compassRotation, displayRotation()),
-            tracked = pose.orientation,
-            trust = trust,
-            timestampNanos = event.timestamp,
-        )
-        val north = survey.estimator.finalReadingOrNull() ?: return
-        survey.north = north
+        val hasNorth =
+            survey.session.addCompass(
+                compass = RotationMath.toDisplayAligned(compassRotation, displayRotation()),
+                tracked = pose.orientation,
+                trust = trust,
+                timestampNanos = event.timestamp,
+            )
+        if (!hasNorth) return
         sensorManager.unregisterListener(this)
         finishIfComplete(survey)
     }
 
     private fun finishIfComplete(survey: Survey) {
-        val fix = GeoFixSelection.choose(survey.fixes) as? FixChoice.Usable ?: return
-        if (!fix.isGoodEnoughToStop) return
+        if (!survey.session.hasGoodEnoughFix) return
         locationProvider.stopUpdates(this)
-        if (survey.north != null) finish(survey)
+        if (survey.session.north != null) finish(survey)
     }
 
     private fun finish(survey: Survey) {
         stop()
-        val outcome =
-            if (survey.hasSeenPose) {
-                SurveyOutcome.from(
-                    fix = GeoFixSelection.choose(survey.fixes),
-                    north = survey.north ?: survey.estimator.reading(),
-                    declinationAt = ::declinationAt,
-                )
-            } else {
-                SurveyOutcome.Failed(SurveyProblem.NotTracking)
-            }
-        survey.onFinished(outcome)
+        survey.onFinished(survey.session.outcome(::declinationAt))
     }
 
     private fun findBlocker(world: TrackingWorld): SurveyProblem? =

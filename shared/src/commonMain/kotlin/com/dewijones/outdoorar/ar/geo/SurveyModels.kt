@@ -25,6 +25,19 @@ enum class CompassTrust {
     GOOD,
     LOW,
     UNRELIABLE,
+    ;
+
+    companion object {
+        private const val GOOD_HEADING_ACCURACY_DEGREES = 15.0
+
+        fun fromHeadingAccuracy(accuracyDegrees: Double?): CompassTrust =
+            when {
+                accuracyDegrees == null || accuracyDegrees.isNaN() -> GOOD
+                accuracyDegrees < 0.0 -> UNRELIABLE
+                accuracyDegrees <= GOOD_HEADING_ACCURACY_DEGREES -> GOOD
+                else -> LOW
+            }
+    }
 }
 
 data class SurveyRequest(

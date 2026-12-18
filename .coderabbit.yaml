@@ -20,6 +20,8 @@ reviews:
       - "dependabot[bot]"
   path_filters:
     - "!gradle/wrapper/**"
+    - "!web/package-lock.json"
+    - "!kotlin-js-store/**"
     - "!**/*.png"
     - "!**/*.json.gz"
   path_instructions:
@@ -75,6 +77,22 @@ reviews:
         standing in for a condition, non-deterministic input, and trace fixtures that carry GPS, wall-clock
         timestamps or other personal data (docs/testing-and-replay.md). commonTest uses kotlin.test and runs on
         both the JVM and JS, so flag JUnit or JVM-only APIs there; those belong in jvmTest.
+    - path: "shared/src/jsMain/**"
+      instructions: >-
+        The @JsExport facade the PWA calls (docs/adr/0008). It should only convert browser values to and from the
+        brain's types and call shared code: flag decisions, maths or text made here that belong in commonMain where
+        Android uses them too. Flag exported Long values (they become BigInt in JavaScript), exported nested or
+        companion declarations, and a compass reading reaching the tracked orientation outside the survey (ADR 0005).
+    - path: "web/**"
+      instructions: >-
+        Thin TypeScript PWA shell over the shared Kotlin brain (AGENTS.md invariant 11, docs/adr/0008). Flag any
+        placement, dragging, survey, north, status-text, capability-text, shader or mesh logic written in TypeScript
+        instead of called from @shared/brain, and any import of the Kotlin library other than through
+        web/src/brain.ts. Flag deviceorientationabsolute or webkitCompassHeading reaching the view orientation
+        outside the survey, sensor, camera or geolocation listeners left running after they are done, coordinates
+        or camera frames sent off the device or written to logs, a dark theme, and capability notices that do not
+        close on X, open the info page at the matching anchor, or disappear after about five seconds. Check tests
+        would fail if the behaviour broke, without sleeps standing in for a condition.
     - path: "shared/src/testFixtures/**"
       instructions: >-
         Fixtures compiled into both the shared and the app test source sets. Flag fixtures that carry GPS,
@@ -94,7 +112,8 @@ reviews:
         comment on prose style.
     - path: ".github/**"
       instructions: >-
-        The required checks pr-quality and android-ci are matched by job name, and AI review is a commit status that
+        The required checks pr-quality and android-ci are matched by job name (web-ci and deploy-pages are not
+        required yet), and AI review is a commit status that
         ai-review.yml posts under its COMMIT_STATUS_CONTEXT; flag a renamed job or context, a pull_request path
         filter that could stop a required check reporting, or a job named AI review. Flag a secret reachable from a
         pull_request run, untrusted event text used in a run script other than through env, and a change to the

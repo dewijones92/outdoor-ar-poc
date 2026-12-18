@@ -57,3 +57,11 @@ datasets/*
 *.mov
 *.ts
 *.profraw
+
+# Web shell (TypeScript sources are kept; *.ts above is for video captures)
+!web/**/*.ts
+web/node_modules/
+web/dist/
+web/dev-dist/
+web/test-results/
+web/playwright-report/

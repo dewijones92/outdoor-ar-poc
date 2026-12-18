@@ -19,6 +19,11 @@ value class SceneId(val value: String) {
     init {
         require(value.isNotBlank()) { "SceneId must not be blank" }
     }
+
+    companion object {
+        @OptIn(ExperimentalUuidApi::class)
+        fun random(): SceneId = SceneId("scene_${Uuid.random().toString().take(8)}")
+    }
 }
 
 @JvmInline
@@ -217,4 +222,32 @@ data class ArScene(
 ) {
     val anchor: GeoAnchor?
         get() = if (origin != null && sceneNorth != null) GeoAnchor(origin, sceneNorth) else null
+
+    fun duplicated(nowEpochMs: Long): ArScene =
+        copy(
+            id = SceneId.random(),
+            name = "$name Copy",
+            createdAtEpochMs = nowEpochMs,
+            updatedAtEpochMs = nowEpochMs,
+            objects = objects.map { obj -> obj.copy(id = PlacedObjectId.random()) },
+        )
+
+    companion object {
+        const val UNTITLED_NAME = "Untitled Scene"
+
+        fun create(
+            name: String,
+            nowEpochMs: Long,
+            origin: GeoOrigin? = null,
+        ): ArScene =
+            ArScene(
+                id = SceneId.random(),
+                name = name.trim().ifEmpty { UNTITLED_NAME },
+                origin = origin,
+                calibrationHeading = Degrees.ZERO,
+                createdAtEpochMs = nowEpochMs,
+                updatedAtEpochMs = nowEpochMs,
+                objects = emptyList(),
+            )
+    }
 }

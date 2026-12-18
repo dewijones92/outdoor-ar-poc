@@ -14,7 +14,22 @@ This PoC addresses both by implementing two complementary modes sharing the same
 ## Project Structure
 
 - `app/` -- The native Android app: Compose screens, CameraX, ARCore, OpenGL ES rendering, sensors, field capture, and file storage.
-- `shared/` -- The pure brain, written once in Kotlin Multiplatform: units and math, the anti-jump pose filter, triangulation, GPS and north averaging, scene models and meshes, the scene file format, and the single-brain reducers. Android uses its JVM build; a planned PWA will use its JavaScript build. See [ADR 0007](docs/adr/0007-kotlin-multiplatform-shared-brain.md).
+- `shared/` -- The pure brain, written once in Kotlin Multiplatform: units and math, the anti-jump pose filter, triangulation, GPS and north averaging, scene models and meshes, the scene file format, and the single-brain reducers. Android uses its JVM build; the PWA uses its JavaScript build. See [ADR 0007](docs/adr/0007-kotlin-multiplatform-shared-brain.md).
+- `web/` -- The PWA: a thin TypeScript shell (Vite, vite-plugin-pwa, WebGL2) over the shared brain. See [ADR 0008](docs/adr/0008-pwa-web-shell-and-capability-notices.md).
+
+## The PWA
+
+Once GitHub Pages is switched on for this repository, the PWA is published from `main` to <https://dewijones92.github.io/outdoor-ar-poc/>. Open that link on the phone, tap **Start**, and allow the camera and motion sensors. Location is asked for only when you save a scene's spot or find it again. To install it, use **Add to Home screen** (Safari: Share, then Add to Home Screen); it then works offline.
+
+| Browser | What you get |
+| --- | --- |
+| Chrome on Android | Look-around mode (3DoF) over the camera; compass and GPS to save and find a scene's spot. Walk-around AR (WebXR) is supported by the browser but not built into the PWA yet. |
+| Safari on iPhone or iPad | Look-around mode over the camera. Safari asks for motion permission when you tap Start. Compass and GPS to save and find a scene's spot. No walk-around AR: iPhone browsers have no WebXR. |
+| Desktop browsers | The objects over a webcam, if there is one. No motion sensors or compass, so drag across the screen to look around; scenes cannot be saved to a real place. |
+
+When the browser lacks something, a short notice says what is missing and what that means; tap it for the [capabilities page](web/capabilities.html), which explains each one. The Android app is still the full experience, with walk-around AR through ARCore.
+
+Each pull request's `web-ci` run builds the site and uploads it as the `github-pages` artifact, along with Playwright screenshots in `web-playwright`.
 
 ## Modes and Capabilities
 
@@ -75,6 +90,7 @@ All changes land via Pull Requests targeting `main`. Direct pushes, force pushes
 - [docs/adr/0005-compass-once-for-north-never-for-tracking.md](docs/adr/0005-compass-once-for-north-never-for-tracking.md) -- Why saved scenes use the compass once to find north and tracking never does.
 - [docs/adr/0006-coderabbit-reviews-every-pull-request.md](docs/adr/0006-coderabbit-reviews-every-pull-request.md) -- CodeRabbit reviews every PR and the `AI review` commit status gates the merge.
 - [docs/adr/0007-kotlin-multiplatform-shared-brain.md](docs/adr/0007-kotlin-multiplatform-shared-brain.md) -- One Kotlin Multiplatform brain for the Android app and the PWA.
+- [docs/adr/0008-pwa-web-shell-and-capability-notices.md](docs/adr/0008-pwa-web-shell-and-capability-notices.md) -- The PWA web shell, capability notices, and GitHub Pages hosting.
 - [SECURITY.md](SECURITY.md) -- Privacy stance (on-device processing) and vulnerability reporting.
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -- Community participation standards.
 

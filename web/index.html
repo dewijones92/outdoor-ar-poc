@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <meta name="description" content="Place 3D objects outdoors and find them again in the same spot." />
+    <title>Outdoor AR</title>
+  </head>
+  <body>
+    <main id="start" class="start">
+      <h1>Outdoor AR</h1>
+      <p>Place 3D objects around you and find them again in the same spot later.</p>
+      <p class="start-mode" id="start-mode">Checking what this browser can do.</p>
+      <button type="button" id="start-button" class="primary">Start</button>
+      <p class="start-help">
+        Start asks for the camera and motion sensors. Location is only asked for when you save or find a scene's spot.
+        <a href="capabilities.html" target="_blank" rel="noopener">What this app needs</a>
+      </p>
+    </main>
+
+    <section id="ar" class="ar" hidden>
+      <video id="camera" class="camera" playsinline muted autoplay></video>
+      <canvas id="scene" class="scene"></canvas>
+
+      <header class="hud">
+        <div class="hud-title" id="scene-name">No scene open</div>
+        <div class="hud-status" id="scene-status" aria-live="polite"></div>
+        <div class="hud-banner" id="banner" hidden></div>
+      </header>
+
+      <nav class="toolbar" id="toolbar-closed">
+        <button type="button" data-action="show-scenes">Scenes</button>
+        <button type="button" data-action="new-scene" class="primary">New scene</button>
+      </nav>
+
+      <nav class="toolbar" id="toolbar-open" hidden>
+        <button type="button" data-action="show-assets" class="primary">+ Object</button>
+        <button type="button" data-action="toggle-align" id="align-button">Align</button>
+        <button type="button" data-action="save-spot" id="save-spot-button">Save spot</button>
+        <button type="button" data-action="locate-again" id="locate-button">Find again</button>
+        <button type="button" data-action="close-scene">Close</button>
+      </nav>
+
+      <nav class="toolbar toolbar-secondary" id="toolbar-align" hidden>
+        <button type="button" data-move="LEFT">Left</button>
+        <button type="button" data-move="NEARER">Nearer</button>
+        <button type="button" data-move="FURTHER">Further</button>
+        <button type="button" data-move="RIGHT">Right</button>
+      </nav>
+
+      <nav class="toolbar toolbar-secondary" id="toolbar-selected" hidden>
+        <span id="selected-name"></span>
+        <button type="button" data-action="duplicate-object">Duplicate</button>
+        <button type="button" data-action="delete-object">Delete</button>
+        <button type="button" data-action="clear-selection">Done</button>
+      </nav>
+    </section>
+
+    <dialog id="scenes-dialog" class="panel">
+      <h2>Scenes</h2>
+      <form id="new-scene-form" class="row">
+        <label for="new-scene-name" class="visually-hidden">New scene name</label>
+        <input id="new-scene-name" name="name" placeholder="New scene name" autocomplete="off" />
+        <button type="submit" class="primary">Create</button>
+      </form>
+      <ul id="scene-list" class="list"></ul>
+      <p id="scene-list-empty" class="muted">No scenes yet.</p>
+      <button type="button" data-close>Close</button>
+    </dialog>
+
+    <dialog id="assets-dialog" class="panel">
+      <h2>Add an object</h2>
+      <div id="asset-groups"></div>
+      <button type="button" data-close>Close</button>
+    </dialog>
+
+    <div id="notices" class="notices" aria-live="polite"></div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
