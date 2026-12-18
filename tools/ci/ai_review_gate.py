@@ -3,8 +3,9 @@
 
 Run by .github/workflows/ai-review.yml on pull_request (edited too, so a retarget is judged against the new base),
 pull_request_review, check_run (created and completed) and workflow_dispatch. It reads the event from
-GITHUB_EVENT_NAME and GITHUB_EVENT_PATH (PR_NUMBER for workflow_dispatch), asks the API through `gh`, and posts the status named by COMMIT_STATUS_CONTEXT. It exits 0 whatever the status says;
-1 when an API call fails, 2 when it is run without what it needs.
+GITHUB_EVENT_NAME and GITHUB_EVENT_PATH (PR_NUMBER for workflow_dispatch), asks the API through `gh`, and posts
+the status named by COMMIT_STATUS_CONTEXT. It exits 0 whatever the status says; 1 when an API call fails, 2 when it is
+run without what it needs.
 
 The primary signal is CodeRabbit's own check run on the head (app `coderabbitai`): conclusion `success` and a summary
 containing "Review completed" ("Result: Success - Review completed"). A skipped run ("Review skipped") or a rate-limited
@@ -12,8 +13,10 @@ one (`neutral`, "Review rate limited") does not count, whatever its text. A `cod
 the head counts only when its body carries both of CodeRabbit's full-review markers (FULL_REVIEW_MARKERS), so a chat
 reply stamped with the head never passes. Dependabot's PR is exempt only when dependabot[bot] wrote every commit on it.
 Neither exemption (Dependabot, or path filters below) is granted while another open PR has the same head commit, since
-the status is per commit and would speak for that PR's diff too. Reviews are read to the last page. The PR is read
-again just before posting, and nothing is posted when its head or base moved meanwhile.
+the status is per commit and would speak for that PR's diff too. Reviews are read to the last page. Every run first
+posts pending on the head (from the event when it names one, before any read), so a run that fails part-way leaves
+pending, never an earlier success. The PR is read again just before posting the verdict, and none is posted when its
+head or base moved meanwhile.
 An unfinished run (queued or in_progress) makes the status pending only while its started_at (created_at when it has
 not started) is at most 30 minutes old (AI_REVIEW_PENDING_MINUTES); an older one, or one of unknown age, is taken as
 abandoned, ignored and logged, so it cannot hold the status at pending for ever.
@@ -50,6 +53,7 @@ FULL_REVIEW_MARKERS = ("<!-- actionable-findings-layout:v1 -->", "## Review comm
 PAGE = 100
 MAX_PAGES = 10
 MAX_DESCRIPTION = 140
+JUDGING = "Judging whether CodeRabbit has reviewed"
 PENDING_MINUTES_ENV = "AI_REVIEW_PENDING_MINUTES"
 PENDING_MINUTES = 30
 MAX_LISTED_COMMITS = 250
@@ -334,7 +338,45 @@ def pr_numbers(event_name: str, event: dict, repo: str) -> list[int]:
     return []
 
 
-def judge(repo: str, number: int, context: str, target_url: str, pending_minutes: int = PENDING_MINUTES) -> None:
+def post_status(repo: str, head: str, state: str, context: str, description: str, target_url: str) -> None:
+    gh_api(
+        f"repos/{repo}/statuses/{head}",
+        f"state={state}",
+        f"context={context}",
+        f"description={description[:MAX_DESCRIPTION]}",
+        f"target_url={target_url}",
+        method="POST",
+    )
+    log(f"posted {context}={state} on {short(head)}: {description[:MAX_DESCRIPTION]}")
+
+
+def post_judging(repo: str, head: str, context: str, target_url: str) -> None:
+    post_status(repo, head, "pending", context, f"{JUDGING} {short(head)}", target_url)
+
+
+def event_head(event_name: str, event: dict, repo: str, number: int) -> str | None:
+    """The head the event names for this PR, when it is an open same-repository PR, so pending can go up first."""
+    if event_name not in ("pull_request", "pull_request_target", "pull_request_review"):
+        return None
+    pull = event.get("pull_request") or {}
+    head = pull.get("head") or {}
+    if pull.get("number") != number or pull.get("state", "open") != "open":
+        return None
+    if ((head.get("repo") or {}).get("full_name")) != repo or not head.get("sha"):
+        return None
+    return head["sha"]
+
+
+def judge(
+    repo: str,
+    number: int,
+    context: str,
+    target_url: str,
+    pending_minutes: int = PENDING_MINUTES,
+    hinted_head: str | None = None,
+) -> None:
+    if hinted_head:
+        post_judging(repo, hinted_head, context, target_url)
     pr = gh_api(f"repos/{repo}/pulls/{number}")
     head = pr["head"]["sha"]
     head_repo = ((pr["head"].get("repo") or {}).get("full_name")) or "(deleted)"
@@ -342,6 +384,8 @@ def judge(repo: str, number: int, context: str, target_url: str, pending_minutes
     if pr.get("state") != "open":
         log(f"PR #{number} is {pr.get('state')}; no status set")
         return
+    if head != hinted_head and head_repo == repo:
+        post_judging(repo, head, context, target_url)
     base = pr["base"]["sha"]
     reviews = gh_pages(f"repos/{repo}/pulls/{number}/reviews", max_pages=None)
     checks = gh_api(f"repos/{repo}/commits/{head}/check-runs?check_name={CODERABBIT_CHECK}&per_page={PAGE}")
@@ -382,19 +426,11 @@ def judge(repo: str, number: int, context: str, target_url: str, pending_minutes
     if (head_now, base_now) != (head, base):
         log(
             f"PR #{number} moved while it was judged (head {short(head)} -> {short(head_now)}, base {short(base)} -> "
-            f"{short(base_now)}), so what was read may mix revisions: {context} is not posted; the event for the "
-            f"change judges it again"
+            f"{short(base_now)}), so what was read may mix revisions: {context}={state} is not posted and "
+            f"{short(head)} keeps its pending; the event for the change judges it again"
         )
         return
-    gh_api(
-        f"repos/{repo}/statuses/{head}",
-        f"state={state}",
-        f"context={context}",
-        f"description={description}",
-        f"target_url={target_url}",
-        method="POST",
-    )
-    log(f"posted {context}={state} on {short(head)}: {description}")
+    post_status(repo, head, state, context, description, target_url)
 
 
 def main() -> int:
@@ -420,12 +456,12 @@ def main() -> int:
     )
     try:
         for number in pr_numbers(event_name, event, repo):
-            judge(repo, number, context, target_url, pending_minutes)
+            judge(repo, number, context, target_url, pending_minutes, event_head(event_name, event, repo, number))
     except BadInput as error:
         log(str(error))
         return 2
     except ApiFailed as error:
-        log(f"an API call failed, so the status may be missing or stale: {error}")
+        log(f"an API call failed, so the status is left pending (or missing, if posting pending failed): {error}")
         return 1
     return 0
 

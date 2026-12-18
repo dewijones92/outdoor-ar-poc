@@ -26,6 +26,7 @@ OLDER = "b" * 40
 BASE = "c" * 40
 CODERABBIT = "coderabbitai[bot]"
 CONTEXT = "AI review"
+JUDGING = "Judging whether CodeRabbit has reviewed"
 
 FAKE_GH = '''#!/usr/bin/env python3
 import json, pathlib, sys
@@ -177,7 +178,7 @@ class Gate:
         return done, calls
 
     @staticmethod
-    def posted(calls):
+    def all_posts(calls):
         posts = [c for c in calls if "POST" in c]
         found = []
         for call in posts:
@@ -185,6 +186,14 @@ class Gate:
             path = next(a for a in call if a.startswith("repos/"))
             found.append({"path": path, **fields})
         return found
+
+    @staticmethod
+    def posted(calls):
+        return [p for p in Gate.all_posts(calls) if not p["description"].startswith(JUDGING)]
+
+    @staticmethod
+    def judging(calls):
+        return [p for p in Gate.all_posts(calls) if p["description"].startswith(JUDGING)]
 
 
 class GateRulesTest(unittest.TestCase):
@@ -194,6 +203,11 @@ class GateRulesTest(unittest.TestCase):
         self.assertEqual(0, done.returncode, done.stdout + done.stderr)
         posts = Gate.posted(calls)
         self.assertEqual(1, len(posts), done.stdout)
+        everything = Gate.all_posts(calls)
+        self.assertEqual(2, len(everything), done.stdout)
+        self.assertEqual(("pending", f"{JUDGING} aaaaaaa"), (everything[0]["state"], everything[0]["description"]))
+        self.assertEqual(f"repos/{REPO}/statuses/{HEAD}", everything[0]["path"])
+        self.assertEqual(posts[0], everything[1])
         self.assertEqual(f"repos/{REPO}/statuses/{HEAD}", posts[0]["path"])
         self.assertEqual(CONTEXT, posts[0]["context"])
         self.assertLessEqual(len(posts[0]["description"]), 140)
@@ -676,7 +690,8 @@ class GateEventsTest(unittest.TestCase):
                 self.assertEqual([], Gate.posted(calls))
                 self.assertIn("-> AI review=success", done.stdout)
                 self.assertIn(f"PR #7 moved while it was judged ({what}", done.stdout)
-                self.assertIn("AI review is not posted", done.stdout)
+                self.assertIn("AI review=success is not posted and aaaaaaa keeps its pending", done.stdout)
+                self.assertEqual(["pending"], [p["state"] for p in Gate.judging(calls)])
 
     def test_an_edit_judges_the_pr_against_its_current_base(self):
         event = {"action": "edited", "pull_request": {"number": 7}, "changes": {"base": {"ref": {"from": "feat/x"}}}}
@@ -692,12 +707,58 @@ class GateEventsTest(unittest.TestCase):
         self.assertEqual([], Gate.posted(calls))
         self.assertIn("is closed; no status set", done.stdout)
 
-    def test_a_failed_api_call_fails_the_job(self):
+    def test_a_failed_api_call_fails_the_job_and_leaves_pending(self):
         done, calls = Gate(self, extra_routes={f"repos/{REPO}/pulls/7/reviews": "fail"}).run()
 
         self.assertEqual(1, done.returncode)
         self.assertEqual([], Gate.posted(calls))
-        self.assertIn("an API call failed", done.stdout)
+        self.assertEqual(["pending"], [p["state"] for p in Gate.judging(calls)])
+        self.assertIn("an API call failed, so the status is left pending", done.stdout)
+
+    def test_an_api_error_mid_run_leaves_pending_where_an_exemption_was_green(self):
+        shared_later = {
+            **changed("app/src/main/assets/sample_garden_sphere.png"),
+            f"repos/{REPO}/commits/{HEAD}/pulls": "fail",
+        }
+        event = {
+            "action": "opened",
+            "pull_request": {"number": 7, "state": "open", "head": {"sha": HEAD, "repo": {"full_name": REPO}}},
+        }
+
+        done, calls = Gate(self, extra_routes=shared_later).run("pull_request", event)
+
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        posts = Gate.all_posts(calls)
+        self.assertEqual([("pending", f"{JUDGING} aaaaaaa")], [(p["state"], p["description"]) for p in posts])
+        self.assertEqual("POST", calls[0][calls[0].index("-X") + 1])
+        self.assertEqual(f"repos/{REPO}/statuses/{HEAD}", posts[0]["path"])
+
+    def test_pending_goes_up_before_any_read_when_the_event_names_the_head(self):
+        event = {
+            "action": "synchronize",
+            "pull_request": {"number": 7, "state": "open", "head": {"sha": HEAD, "repo": {"full_name": REPO}}},
+        }
+
+        done, calls = Gate(self, extra_routes={f"repos/{REPO}/pulls/7": "fail"}).run("pull_request", event)
+
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        self.assertEqual(["pending"], [p["state"] for p in Gate.judging(calls)])
+        self.assertEqual(["POST", "GET"], [c[c.index("-X") + 1] for c in calls])
+
+    def test_a_fork_event_gets_no_pending_either(self):
+        event = {
+            "action": "synchronize",
+            "pull_request": {
+                "number": 7,
+                "state": "open",
+                "head": {"sha": HEAD, "repo": {"full_name": "someone/fork"}},
+            },
+        }
+
+        done, calls = Gate(self, pull=pr(head_repo="someone/fork"), reviews=[review(HEAD)]).run("pull_request", event)
+
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertEqual([], Gate.all_posts(calls))
 
     def test_a_refused_status_post_fails_the_job(self):
         routes = {f"POST repos/{REPO}/statuses/{HEAD}": "fail"}
