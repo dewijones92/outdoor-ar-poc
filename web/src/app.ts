@@ -264,13 +264,7 @@ export class App {
       this.pendingWrites.delete(file.id);
       const queued = this.pendingRemovals.get(file.id);
       if (queued && file.json === queued.draftJson) queued.baseline = file.json;
-      if (
-        this.pendingWrites.size === 0 &&
-        this.pendingRemovals.size === 0 &&
-        this.storageMessage === this.texts.notSaved
-      ) {
-        this.storageMessage = null;
-      }
+      this.clearSettledStorageMessage();
       return 'saved';
     }
     if (result.kind === 'conflict') {
@@ -292,6 +286,30 @@ export class App {
       // Edited again after the delete was confirmed: the delete no longer stands.
       this.pendingRemovals.delete(file.id);
       console.info(`[scenes] queued delete withdrawn id=${file.id}: edited again`);
+      this.clearSettledStorageMessage();
+    }
+  }
+
+  // The live scene is the newest draft there is: a queued write can lag
+  // behind it (an edit that has not been persisted yet), so anywhere a
+  // draft is captured or compared, the active scene wins and the queued
+  // write is only the fallback for a scene that is not open.
+  private newestDraftJson(id: string, fallback: string | null): string | null {
+    const active = this.engine.activeSceneFile();
+    if (active && active.id === id) return active.json;
+    return this.pendingWrites.get(id)?.json ?? fallback;
+  }
+
+  // Once nothing is left queued, a "not saved" warning has nothing left to
+  // warn about; every path that can empty the queues calls this so the
+  // warning cannot outlive the state it described.
+  private clearSettledStorageMessage(): void {
+    if (
+      this.pendingWrites.size === 0 &&
+      this.pendingRemovals.size === 0 &&
+      this.storageMessage === this.texts.notSaved
+    ) {
+      this.storageMessage = null;
     }
   }
 
@@ -320,8 +338,7 @@ export class App {
     // entry keeps the revision it may delete and the draft as it stood when
     // the delete was confirmed, so a later change by anyone — another tab's
     // save, or a new edit here — stops the retry instead of being erased.
-    const active = this.engine.activeSceneFile();
-    const draftJson = this.pendingWrites.get(id)?.json ?? (active && active.id === id ? active.json : baseline);
+    const draftJson = this.newestDraftJson(id, baseline);
     this.pendingRemovals.set(id, { baseline, draftJson });
     this.lastFailedRemovalMs = performance.now();
     this.storageMessage = this.texts.notSaved;
@@ -333,13 +350,7 @@ export class App {
     this.pendingWrites.delete(id);
     this.knownJson.delete(id);
     if (this.engine.activeSceneFile()?.id === id) this.engine.closeScene();
-    if (
-      this.pendingWrites.size === 0 &&
-      this.pendingRemovals.size === 0 &&
-      this.storageMessage === this.texts.notSaved
-    ) {
-      this.storageMessage = null;
-    }
+    this.clearSettledStorageMessage();
   }
 
   private retryPendingRemovals(): void {
@@ -349,13 +360,12 @@ export class App {
     let settled = false;
     for (const [id, queued] of [...this.pendingRemovals]) {
       if (this.pendingRemovals.get(id) !== queued) continue;
-      const active = this.engine.activeSceneFile();
-      const draftJson =
-        this.pendingWrites.get(id)?.json ?? (active && active.id === id ? active.json : queued.draftJson);
+      const draftJson = this.newestDraftJson(id, queued.draftJson);
       if (draftJson !== queued.draftJson) {
         // Edited again after the delete was confirmed: the delete no longer stands.
         this.pendingRemovals.delete(id);
         console.info(`[scenes] queued delete withdrawn id=${id}: edited again`);
+        this.clearSettledStorageMessage();
         continue;
       }
       const result = this.store.removeIfUnchanged(id, queued.baseline);
@@ -366,6 +376,7 @@ export class App {
         // Another tab saved a newer copy: a queued delete must never erase it.
         this.pendingRemovals.delete(id);
         console.warn(`[scenes] queued delete abandoned id=${id}: changed elsewhere`);
+        this.clearSettledStorageMessage();
         settled = true;
       } else {
         this.lastFailedRemovalMs = performance.now();
