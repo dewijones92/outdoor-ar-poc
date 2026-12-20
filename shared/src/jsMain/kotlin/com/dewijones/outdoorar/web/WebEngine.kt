@@ -5,6 +5,7 @@ package com.dewijones.outdoorar.web
 import com.dewijones.outdoorar.ar.geo.CompassPairing
 import com.dewijones.outdoorar.ar.geo.CompassTrust
 import com.dewijones.outdoorar.ar.geo.GeoFix
+import com.dewijones.outdoorar.ar.geo.MagneticDeclination
 import com.dewijones.outdoorar.ar.geo.ScenePlacement
 import com.dewijones.outdoorar.ar.geo.SurveyOutcome
 import com.dewijones.outdoorar.ar.geo.SurveyProblem
@@ -42,6 +43,7 @@ import com.dewijones.outdoorar.ar.state.ScenePlacementLog
 import com.dewijones.outdoorar.ar.state.ScenePlacementText
 import com.dewijones.outdoorar.ar.state.SceneTool
 import com.dewijones.outdoorar.ar.state.SceneViewportInteractions
+import kotlin.js.Date
 
 @JsExport
 class WebDraw(
@@ -97,6 +99,13 @@ private class ActiveSurvey(
     val id: Int,
     val session: SurveySession,
 )
+
+private fun decimalYearNow(): Double {
+    val now = Date(Date.now())
+    val yearStart = Date.UTC(now.getUTCFullYear(), 0)
+    val nextYearStart = Date.UTC(now.getUTCFullYear() + 1, 0)
+    return now.getUTCFullYear() + (now.getTime() - yearStart) / (nextYearStart - yearStart)
+}
 
 @JsExport
 @Suppress("TooManyFunctions")
@@ -277,7 +286,11 @@ class WebEngine {
         id: String,
         newName: String,
         nowMs: Double,
-    ): WebSceneFile? = savedScene(id)?.renamed(newName, nowMs.toLong())?.toFile()
+    ): WebSceneFile? {
+        val renamed = savedScene(id)?.renamed(newName, nowMs.toLong()) ?: return null
+        dispatch(ArEngineAction.SceneRenamed(renamed))
+        return renamed.toFile()
+    }
 
     fun duplicatedSceneFile(
         id: String,
@@ -401,7 +414,11 @@ class WebEngine {
     ) {
         if (!isCurrentSurvey(surveyId, "finish")) return
         val session = sessionFor(surveyId) ?: SurveySession()
-        finishWith(surveyId, session.outcome { Degrees.ZERO }, nowMs)
+        finishWith(
+            surveyId,
+            session.outcome { origin -> MagneticDeclination.at(origin, decimalYearNow()) },
+            nowMs,
+        )
     }
 
     fun failSurvey(

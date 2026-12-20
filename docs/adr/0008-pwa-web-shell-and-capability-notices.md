@@ -39,7 +39,7 @@ Android draws with OpenGL ES 3.0 and the browser with WebGL2. Both use GLSL ES 3
 - Every survey callback carries the id of the survey it was started for. The facade ignores a sample, finish or failure whose id is no longer the current request, and the browser survey stops itself when its id is stale, so a late timeout from one scene cannot finish another scene's survey.
 - On iPhone, Safari only gives motion readings after `DeviceOrientationEvent.requestPermission()` is called from a tap, so the app starts with a Start button.
 - **Needs an iPhone check:** `DeviceOrientationMath.fromCompassHeading` assumes `webkitCompassHeading` is `360 - alpha` at every tilt. Sources disagree on what Safari reports once the phone tilts past upright (`beta` above 90 degrees); if it reports the heading of the top edge instead, north from such a pose would be 180 degrees out. Until it is checked against a known heading on an iPhone at about `beta = 120`, the maths stays as it is (no correction without evidence), and the survey logs a `[survey]` warning the first time it uses a reading past upright, with the count in its finish line.
-- Magnetic declination is not applied in the browser yet (Android uses `GeomagneticField`), which leaves north off by the local declination, about 1 to 2 degrees in Wales today.
+- Magnetic declination comes from the shared brain's WMM2025 implementation (`MagneticDeclination`), the model Android's `GeomagneticField` implements, so the browser and the app survey against the same true north and a scene saved on one is found upright on the other.
 
 ### 4. Capability notices, one list for both platforms
 
@@ -72,6 +72,6 @@ Android draws with OpenGL ES 3.0 and the browser with WebGL2. Both use GLSL ES 3
 ### Negative / Trade-offs
 - `web/` needs the Kotlin/JS library built before it can be typechecked, tested or built, so the web CI job runs Gradle as well as npm.
 - WebXR-capable browsers still get look-around mode until walk-around AR is built for the web.
-- The browser has no declination correction yet, and its compass trust is not known on Android Chrome (`deviceorientationabsolute` gives no accuracy), so a reading is trusted unless the north averaging itself finds it unsteady.
+- The browser's compass trust is not known on Android Chrome (`deviceorientationabsolute` gives no accuracy), so a reading is trusted unless the north averaging itself finds it unsteady.
 - The field of view is the Pixel 7's on every device, which is only roughly right for other phones' cameras.
 - Playwright runs Chromium only; iPhone Safari is not covered by CI and needs testing by hand.

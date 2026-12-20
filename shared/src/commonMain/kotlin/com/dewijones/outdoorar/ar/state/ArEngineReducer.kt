@@ -109,6 +109,10 @@ sealed interface ArEngineAction {
         val scene: ArScene,
     ) : Scene
 
+    data class SceneRenamed(
+        val scene: ArScene,
+    ) : Scene
+
     data object CloseScene : Scene
 
     data class SelectObject(

@@ -56,6 +56,7 @@ export class App {
   }
 
   async start(): Promise<void> {
+    this.bindLifecycle();
     const motionAllowed = await requestMotionPermission();
     this.refreshFromStorage('start');
     element('start').hidden = true;
@@ -66,10 +67,16 @@ export class App {
 
     this.watchMotion(motionAllowed);
     this.watchCompass();
-    this.engine.resume();
-    this.startSensors();
+    if (document.hidden) {
+      // The page was hidden while permission was pending: stay suspended, and let the
+      // lifecycle handler start the sensors when the page becomes visible again.
+      this.suspended = true;
+      this.engine.pause();
+    } else {
+      this.engine.resume();
+      this.startSensors();
+    }
 
-    this.bindLifecycle();
     this.bindControls();
     this.bindGestures();
     this.resize();

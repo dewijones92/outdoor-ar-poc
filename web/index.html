@@ -35,27 +35,29 @@
         <button type="button" data-action="new-scene" class="primary">New scene</button>
       </nav>
 
-      <nav class="toolbar" id="toolbar-open" hidden>
-        <button type="button" data-action="show-assets" class="primary">+ Object</button>
-        <button type="button" data-action="toggle-align" id="align-button">Align</button>
-        <button type="button" data-action="save-spot" id="save-spot-button">Save spot</button>
-        <button type="button" data-action="locate-again" id="locate-button">Find again</button>
-        <button type="button" data-action="close-scene">Close</button>
-      </nav>
+      <div class="toolbar-stack">
+        <nav class="toolbar toolbar-secondary" id="toolbar-align" hidden>
+          <button type="button" data-move="LEFT">Left</button>
+          <button type="button" data-move="NEARER">Nearer</button>
+          <button type="button" data-move="FURTHER">Further</button>
+          <button type="button" data-move="RIGHT">Right</button>
+        </nav>
 
-      <nav class="toolbar toolbar-secondary" id="toolbar-align" hidden>
-        <button type="button" data-move="LEFT">Left</button>
-        <button type="button" data-move="NEARER">Nearer</button>
-        <button type="button" data-move="FURTHER">Further</button>
-        <button type="button" data-move="RIGHT">Right</button>
-      </nav>
+        <nav class="toolbar toolbar-secondary" id="toolbar-selected" hidden>
+          <span id="selected-name"></span>
+          <button type="button" data-action="duplicate-object">Duplicate</button>
+          <button type="button" data-action="delete-object">Delete</button>
+          <button type="button" data-action="clear-selection">Done</button>
+        </nav>
 
-      <nav class="toolbar toolbar-secondary" id="toolbar-selected" hidden>
-        <span id="selected-name"></span>
-        <button type="button" data-action="duplicate-object">Duplicate</button>
-        <button type="button" data-action="delete-object">Delete</button>
-        <button type="button" data-action="clear-selection">Done</button>
-      </nav>
+        <nav class="toolbar" id="toolbar-open" hidden>
+          <button type="button" data-action="show-assets" class="primary">+ Object</button>
+          <button type="button" data-action="toggle-align" id="align-button">Align</button>
+          <button type="button" data-action="save-spot" id="save-spot-button">Save spot</button>
+          <button type="button" data-action="locate-again" id="locate-button">Find again</button>
+          <button type="button" data-action="close-scene">Close</button>
+        </nav>
+      </div>
     </section>
 
     <dialog id="scenes-dialog" class="panel">

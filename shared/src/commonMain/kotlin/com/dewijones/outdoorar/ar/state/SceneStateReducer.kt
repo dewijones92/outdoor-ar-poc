@@ -15,6 +15,7 @@ internal object SceneStateReducer {
             is ArEngineAction.ScenesLoaded -> reduceScenesLoaded(state, action.scenes)
             is ArEngineAction.OpenScene -> ScenePlacementReducer.placeOpenedScene(activate(state, action.scene))
             is ArEngineAction.SceneCreated -> ScenePlacementReducer.anchorNewScene(activate(state, action.scene))
+            is ArEngineAction.SceneRenamed -> reduceSceneRenamed(state, action.scene)
             is ArEngineAction.CloseScene ->
                 state.copy(
                     sceneEditor =
@@ -62,6 +63,21 @@ internal object SceneStateReducer {
             controlDeck = ControlDeckMode.COMPACT,
             bannerMessage = "Scene active: ${scene.name}",
         )
+
+    private fun reduceSceneRenamed(
+        state: ArEngineState,
+        scene: ArScene,
+    ): ArEngineState {
+        val editor = state.sceneEditor
+        if (editor.savedScenes.none { it.id == scene.id }) return state
+        return state.copy(
+            sceneEditor =
+                editor.copy(
+                    activeScene = if (editor.activeScene?.id == scene.id) scene else editor.activeScene,
+                    savedScenes = upsertSavedScene(editor.savedScenes, scene),
+                ),
+        )
+    }
 
     private fun selectTool(
         state: ArEngineState,
