@@ -56,7 +56,12 @@ export class App {
   private readonly pendingRemovals = new Map<string, QueuedRemoval>();
   private lastFailedWriteMs = Number.NEGATIVE_INFINITY;
   private lastFailedRemovalMs = Number.NEGATIVE_INFINITY;
+  // The "not saved" warning lives here on its own: it describes queued
+  // work, so nothing else may overwrite it while a queue is non-empty.
   private storageMessage: string | null = null;
+  // The stale-scene notice (changed/deleted elsewhere) has its own slot
+  // so it can be shown alongside the warning instead of replacing it.
+  private noticeMessage: string | null = null;
 
   constructor(private readonly notices: CapabilityNotices) {
     this.store = new SceneStore(window.localStorage);
@@ -249,7 +254,7 @@ export class App {
     console.warn(`[scenes] stale scene id=${id} ${deleted ? 'deleted' : 'changed'} elsewhere closedHere=${wasActive}`);
     if (!wasActive) return;
     this.engine.closeScene();
-    this.storageMessage = deleted ? this.texts.deletedElsewhere : this.texts.changedElsewhere;
+    this.noticeMessage = deleted ? this.texts.deletedElsewhere : this.texts.changedElsewhere;
   }
 
   private write(file: WebSceneFile): WriteOutcome {
@@ -423,6 +428,7 @@ export class App {
 
   private beforeSceneSwitch(): void {
     this.persistActiveScene(true);
+    this.noticeMessage = null;
     if (this.storageMessage !== this.texts.notSaved) this.storageMessage = null;
   }
 
@@ -433,7 +439,9 @@ export class App {
     const status = unsaved ? this.texts.notSaved : view.status ?? '';
     element('scene-name').textContent = view.sceneName ?? 'No scene open';
     element('scene-status').textContent = status;
-    const bannerText = view.banner ?? (this.storageMessage !== status ? this.storageMessage : null);
+    const warning = this.storageMessage !== status ? this.storageMessage : null;
+    const combined = [this.noticeMessage, warning].filter((part) => part).join(' ');
+    const bannerText = view.banner ?? (combined === '' ? null : combined);
     const banner = element('banner');
     banner.textContent = bannerText ?? '';
     banner.hidden = !bannerText;
