@@ -23,6 +23,7 @@ class MemoryStorage implements KeyValueStorage {
   }
 
   removeItem(key: string): void {
+    if (this.refuseWrites) throw new DOMException('full', 'QuotaExceededError');
     this.values.delete(key);
   }
 }
@@ -72,5 +73,28 @@ describe('SceneStore', () => {
 
     expect(store.saveIfUnchanged(file('scene_1', 'v1'), null).kind).toBe('failed');
     expect(store.loadAll()).toEqual([]);
+  });
+
+  it('removes a record only when it is still the expected revision', () => {
+    const storage = new MemoryStorage();
+    const store = new SceneStore(storage);
+    store.saveIfUnchanged(file('scene_1', 'v1'), null);
+
+    expect(store.removeIfUnchanged('scene_1', 'v0')).toEqual({ kind: 'changed', stored: 'v1' });
+    expect(store.loadAll()).toEqual([{ id: 'scene_1', json: 'v1' }]);
+
+    expect(store.removeIfUnchanged('scene_1', 'v1')).toEqual({ kind: 'removed' });
+    expect(store.loadAll()).toEqual([]);
+    expect(store.removeIfUnchanged('scene_1', null)).toEqual({ kind: 'removed' });
+  });
+
+  it('reports a refused removal instead of throwing', () => {
+    const storage = new MemoryStorage();
+    const store = new SceneStore(storage);
+    store.saveIfUnchanged(file('scene_1', 'v1'), null);
+    storage.refuseWrites = true;
+
+    expect(store.removeIfUnchanged('scene_1', 'v1').kind).toBe('failed');
+    expect(store.loadAll()).toEqual([{ id: 'scene_1', json: 'v1' }]);
   });
 });

@@ -21,6 +21,11 @@ const WRITE_RETRY_MS = 3_000;
 
 type WriteOutcome = 'saved' | 'unchanged' | 'conflict' | 'failed';
 
+interface QueuedRemoval {
+  baseline: string | null;
+  draftJson: string | null;
+}
+
 export function element<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
   if (!found) throw new Error(`Missing element #${id}`);
@@ -48,7 +53,7 @@ export class App {
   private orientationReadings = 0;
   private readonly knownJson = new Map<string, string>();
   private readonly pendingWrites = new Map<string, WebSceneFile>();
-  private readonly pendingRemovals = new Set<string>();
+  private readonly pendingRemovals = new Map<string, QueuedRemoval>();
   private lastFailedWriteMs = Number.NEGATIVE_INFINITY;
   private lastFailedRemovalMs = Number.NEGATIVE_INFINITY;
   private storageMessage: string | null = null;
@@ -108,6 +113,9 @@ export class App {
   }
 
   private startSensors(): void {
+    // A hide/show during the motion-permission wait can already have started a
+    // feed; never leave a replaced feed running.
+    this.orientation?.stop();
     this.orientation = startOrientation(this.engine, () => this.orientationReadings++);
     const generation = ++this.cameraGeneration;
     void startRearCamera(this.video, () => !this.suspended && generation === this.cameraGeneration).then(
@@ -244,6 +252,7 @@ export class App {
   }
 
   private write(file: WebSceneFile): WriteOutcome {
+    this.noteWriteAgainstQueuedRemoval(file);
     const known = this.knownJson.get(file.id);
     if (known === file.json) {
       this.pendingWrites.delete(file.id);
@@ -253,6 +262,8 @@ export class App {
     if (result.kind === 'saved') {
       this.knownJson.set(file.id, file.json);
       this.pendingWrites.delete(file.id);
+      const queued = this.pendingRemovals.get(file.id);
+      if (queued && file.json === queued.draftJson) queued.baseline = file.json;
       if (
         this.pendingWrites.size === 0 &&
         this.pendingRemovals.size === 0 &&
@@ -274,20 +285,44 @@ export class App {
     return 'failed';
   }
 
+  private noteWriteAgainstQueuedRemoval(file: WebSceneFile): void {
+    const queued = this.pendingRemovals.get(file.id);
+    if (!queued) return;
+    if (file.json !== queued.draftJson) {
+      // Edited again after the delete was confirmed: the delete no longer stands.
+      this.pendingRemovals.delete(file.id);
+      console.info(`[scenes] queued delete withdrawn id=${file.id}: edited again`);
+    }
+  }
+
   private writeAndRefresh(file: WebSceneFile, reason: string): void {
     if (this.write(file) === 'saved') this.refreshFromStorage(reason);
   }
 
   private deleteScene(id: string): void {
-    if (this.store.remove(id)) {
+    const baseline = this.knownJson.get(id) ?? null;
+    const result = this.store.removeIfUnchanged(id, baseline);
+    if (result.kind === 'removed') {
       this.finishRemoval(id);
       this.refreshFromStorage('deleted');
       return;
     }
+    if (result.kind === 'changed') {
+      // Another tab saved a newer copy after our last refresh: keep it, and
+      // let the refresh show the current record instead of deleting over it.
+      console.warn(`[scenes] delete not done id=${id}: changed elsewhere`);
+      this.refreshFromStorage('delete-changed');
+      return;
+    }
     // The browser refused the removal, so the durable record is still there.
     // Keep the scene open with its pending write untouched and retry the
-    // removal alongside the pending writes until it goes through.
-    this.pendingRemovals.add(id);
+    // removal alongside the pending writes until it goes through. The queued
+    // entry keeps the revision it may delete and the draft as it stood when
+    // the delete was confirmed, so a later change by anyone — another tab's
+    // save, or a new edit here — stops the retry instead of being erased.
+    const active = this.engine.activeSceneFile();
+    const draftJson = this.pendingWrites.get(id)?.json ?? (active && active.id === id ? active.json : baseline);
+    this.pendingRemovals.set(id, { baseline, draftJson });
     this.lastFailedRemovalMs = performance.now();
     this.storageMessage = this.texts.notSaved;
     console.warn(`[scenes] delete kept for retry id=${id}`);
@@ -311,16 +346,32 @@ export class App {
     if (this.pendingRemovals.size === 0) return;
     if (performance.now() - this.lastFailedRemovalMs < WRITE_RETRY_MS) return;
     console.info(`[scenes] retrying pendingRemovals=${this.pendingRemovals.size}`);
-    let removed = false;
-    for (const id of [...this.pendingRemovals]) {
-      if (this.store.remove(id)) {
+    let settled = false;
+    for (const [id, queued] of [...this.pendingRemovals]) {
+      if (this.pendingRemovals.get(id) !== queued) continue;
+      const active = this.engine.activeSceneFile();
+      const draftJson =
+        this.pendingWrites.get(id)?.json ?? (active && active.id === id ? active.json : queued.draftJson);
+      if (draftJson !== queued.draftJson) {
+        // Edited again after the delete was confirmed: the delete no longer stands.
+        this.pendingRemovals.delete(id);
+        console.info(`[scenes] queued delete withdrawn id=${id}: edited again`);
+        continue;
+      }
+      const result = this.store.removeIfUnchanged(id, queued.baseline);
+      if (result.kind === 'removed') {
         this.finishRemoval(id);
-        removed = true;
+        settled = true;
+      } else if (result.kind === 'changed') {
+        // Another tab saved a newer copy: a queued delete must never erase it.
+        this.pendingRemovals.delete(id);
+        console.warn(`[scenes] queued delete abandoned id=${id}: changed elsewhere`);
+        settled = true;
       } else {
         this.lastFailedRemovalMs = performance.now();
       }
     }
-    if (removed) {
+    if (settled) {
       this.refreshFromStorage('delete-retry');
       if (element<HTMLDialogElement>('scenes-dialog').open) this.renderSceneList();
       this.renderHud();
@@ -344,9 +395,13 @@ export class App {
   private retryPendingWrites(): void {
     if (this.pendingWrites.size === 0 || !this.retryDue()) return;
     console.info(`[scenes] retrying pendingWrites=${this.pendingWrites.size}`);
-    const active = this.engine.activeSceneFile();
     let saved = false;
     for (const [id, file] of [...this.pendingWrites]) {
+      // A conflict on an earlier entry refreshes from storage, which can drop
+      // a later entry (its scene changed or deleted elsewhere); never submit
+      // a draft that refresh has already discarded.
+      if (this.pendingWrites.get(id) !== file) continue;
+      const active = this.engine.activeSceneFile();
       const latest = active && active.id === id ? active : file;
       if (this.write(latest) === 'saved') saved = true;
     }

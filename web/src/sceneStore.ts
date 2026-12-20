@@ -20,6 +20,11 @@ export type SaveResult =
   | { readonly kind: 'conflict'; readonly stored: string | null }
   | { readonly kind: 'failed'; readonly error: unknown };
 
+export type RemoveResult =
+  | { readonly kind: 'removed' }
+  | { readonly kind: 'changed'; readonly stored: string | null }
+  | { readonly kind: 'failed'; readonly error: unknown };
+
 export class SceneStore {
   constructor(private readonly storage: KeyValueStorage) {}
 
@@ -61,6 +66,25 @@ export class SceneStore {
     } catch (error) {
       console.error(`[scenes] remove failed id=${id}`, error);
       return false;
+    }
+  }
+
+  removeIfUnchanged(id: string, expectedJson: string | null): RemoveResult {
+    const key = SCENE_KEY_PREFIX + id;
+    try {
+      const stored = this.storage.getItem(key);
+      if (stored !== expectedJson) {
+        console.warn(
+          `[scenes] remove rejected id=${id} stored=${stored === null ? 'deleted' : 'changed'} ` +
+            `expected=${expectedJson === null ? 'none' : 'previous'}`,
+        );
+        return { kind: 'changed', stored };
+      }
+      this.storage.removeItem(key);
+      return { kind: 'removed' };
+    } catch (error) {
+      console.error(`[scenes] remove failed id=${id}`, error);
+      return { kind: 'failed', error };
     }
   }
 }
