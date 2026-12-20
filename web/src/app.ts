@@ -244,6 +244,7 @@ export class App {
     const deleted = stored === null;
     this.pendingWrites.delete(id);
     this.pendingRemovals.delete(id);
+    this.clearSettledStorageMessage();
     const wasActive = this.engine.activeSceneFile()?.id === id;
     console.warn(`[scenes] stale scene id=${id} ${deleted ? 'deleted' : 'changed'} elsewhere closedHere=${wasActive}`);
     if (!wasActive) return;
