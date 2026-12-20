@@ -122,6 +122,30 @@ class WebEngineTest {
     }
 
     @Test
+    fun renamingTheOpenSceneKeepsEditsTheStoredCopyDoesNotHave() {
+        val engine = WebEngine()
+        engine.resize(1080, 2400)
+        engine.updateOrientationEuler(0.0, 90.0, 0.0, 0, 0.0)
+        val stored = SceneJsonCodec.toJson(ArScene.create(name = "Fort", nowEpochMs = 1_000L))
+        engine.loadScenes(arrayOf(stored))
+        val id = engine.scenes().single().id
+        assertTrue(engine.openScene(id))
+        engine.startPlacing("METER_CUBE")
+        engine.tap(540.0, 1800.0, NOW)
+        assertEquals(1, SceneJsonCodec.parseJson(assertNotNull(engine.activeSceneFile()).json).objects.size)
+
+        // A storage refresh makes the older stored copy the saved entry again,
+        // while the open scene keeps its newer edit.
+        engine.loadScenes(arrayOf(stored))
+
+        val renamed = assertNotNull(engine.renamedSceneFile(id, "Keep", NOW))
+        val renamedScene = SceneJsonCodec.parseJson(renamed.json)
+        assertEquals("Keep", renamedScene.name)
+        assertEquals(1, renamedScene.objects.size)
+        assertEquals("Keep", engine.view().sceneName)
+    }
+
+    @Test
     fun tappingWhilePlacingAddsTheObjectInFrontOfTheCamera() {
         val engine = WebEngine()
         engine.resize(1080, 2400)

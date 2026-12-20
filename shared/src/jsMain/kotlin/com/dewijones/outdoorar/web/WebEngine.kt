@@ -287,7 +287,8 @@ class WebEngine {
         newName: String,
         nowMs: Double,
     ): WebSceneFile? {
-        val renamed = savedScene(id)?.renamed(newName, nowMs.toLong()) ?: return null
+        val source = state.sceneEditor.activeScene?.takeIf { it.id.value == id } ?: savedScene(id) ?: return null
+        val renamed = source.renamed(newName, nowMs.toLong())
         dispatch(ArEngineAction.SceneRenamed(renamed))
         return renamed.toFile()
     }

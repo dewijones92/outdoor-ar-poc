@@ -1,8 +1,8 @@
 package com.dewijones.outdoorar.ar.geo
 
 import com.dewijones.outdoorar.ar.math.Degrees
+import com.dewijones.outdoorar.ar.math.PreciseRadians
 import com.dewijones.outdoorar.ar.scene.GeoOrigin
-import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
@@ -41,23 +41,25 @@ object MagneticDeclination {
         val g = DoubleArray(TERMS) { i -> MAIN_G[i] + yearsPastEpoch * SECULAR_G[i] }
         val h = DoubleArray(TERMS) { i -> MAIN_H[i] + yearsPastEpoch * SECULAR_H[i] }
 
-        val latitude = origin.latitude.value
-        val longitude = origin.longitude.value
+        val latitude = origin.latitude.degrees
+        val longitude = origin.longitude.degrees
         val altitudeKm = (origin.altitudeMeters?.value ?: 0f).toDouble() / 1000.0
 
         // WGS84 geodetic to geocentric, as in the reference algorithm.
-        val cosLat = cos(latitude * PI / 180.0)
-        val sinLat = sin(latitude * PI / 180.0)
+        val latitudeRadians = latitude.toRadians()
+        val cosLat = cos(latitudeRadians.value)
+        val sinLat = sin(latitudeRadians.value)
         val rc = SEMI_MAJOR_KM / sqrt(1.0 - ECCENTRICITY_SQ * sinLat * sinLat)
         val xp = (rc + altitudeKm) * cosLat
         val zp = (rc * (1.0 - ECCENTRICITY_SQ) + altitudeKm) * sinLat
         val radius = sqrt(xp * xp + zp * zp)
-        val geocentricLatitude = asin(zp / radius) * 180.0 / PI
+        val geocentricLatitude = PreciseRadians(asin(zp / radius)).toDegrees()
 
-        val (pcup, dpcup) = legendre(sin(geocentricLatitude * PI / 180.0))
+        val (pcup, dpcup) = legendre(sin(geocentricLatitude.toRadians().value))
 
-        val cosLon = cos(longitude * PI / 180.0)
-        val sinLon = sin(longitude * PI / 180.0)
+        val longitudeRadians = longitude.toRadians()
+        val cosLon = cos(longitudeRadians.value)
+        val sinLon = sin(longitudeRadians.value)
         val cosMl = DoubleArray(MAX_DEGREE + 1)
         val sinMl = DoubleArray(MAX_DEGREE + 1)
         cosMl[0] = 1.0
@@ -85,18 +87,18 @@ object MagneticDeclination {
                 bx -= radiusPower[n] * gr * dpcup[i]
             }
         }
-        val cosGeocentric = cos(geocentricLatitude * PI / 180.0)
+        val cosGeocentric = cos(geocentricLatitude.toRadians().value)
         by =
             if (abs(cosGeocentric) > POLE_COS_LIMIT) {
                 by / cosGeocentric
             } else {
-                poleEast(g, h, radiusPower, sinMl, cosMl, sin(geocentricLatitude * PI / 180.0))
+                poleEast(g, h, radiusPower, sinMl, cosMl, sin(geocentricLatitude.toRadians().value))
             }
 
         // Rotate the field from the geocentric frame into the geodetic frame.
-        val psi = (geocentricLatitude - latitude) * PI / 180.0
-        val bxGeodetic = bx * cos(psi) - bz * sin(psi)
-        return Degrees((atan2(by, bxGeodetic) * 180.0 / PI).toFloat())
+        val psi = (geocentricLatitude - latitude).toRadians()
+        val bxGeodetic = bx * cos(psi.value) - bz * sin(psi.value)
+        return Degrees(PreciseRadians(atan2(by, bxGeodetic)).toDegrees().value.toFloat())
     }
 
     /** The east component at the pole, where the plain summation divides by cos(geocentric latitude). */

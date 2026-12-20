@@ -48,7 +48,9 @@ export class App {
   private orientationReadings = 0;
   private readonly knownJson = new Map<string, string>();
   private readonly pendingWrites = new Map<string, WebSceneFile>();
+  private readonly pendingRemovals = new Set<string>();
   private lastFailedWriteMs = Number.NEGATIVE_INFINITY;
+  private lastFailedRemovalMs = Number.NEGATIVE_INFINITY;
   private storageMessage: string | null = null;
 
   constructor(private readonly notices: CapabilityNotices) {
@@ -169,6 +171,7 @@ export class App {
     if (this.suspended) return;
     this.syncSurvey();
     this.retryPendingWrites();
+    this.retryPendingRemovals();
     const change = this.engine.changeCount();
     if (change !== this.lastChange) {
       this.lastChange = change;
@@ -232,6 +235,7 @@ export class App {
   private closeStale(id: string, stored: string | null): void {
     const deleted = stored === null;
     this.pendingWrites.delete(id);
+    this.pendingRemovals.delete(id);
     const wasActive = this.engine.activeSceneFile()?.id === id;
     console.warn(`[scenes] stale scene id=${id} ${deleted ? 'deleted' : 'changed'} elsewhere closedHere=${wasActive}`);
     if (!wasActive) return;
@@ -249,7 +253,13 @@ export class App {
     if (result.kind === 'saved') {
       this.knownJson.set(file.id, file.json);
       this.pendingWrites.delete(file.id);
-      if (this.pendingWrites.size === 0 && this.storageMessage === this.texts.notSaved) this.storageMessage = null;
+      if (
+        this.pendingWrites.size === 0 &&
+        this.pendingRemovals.size === 0 &&
+        this.storageMessage === this.texts.notSaved
+      ) {
+        this.storageMessage = null;
+      }
       return 'saved';
     }
     if (result.kind === 'conflict') {
@@ -266,6 +276,55 @@ export class App {
 
   private writeAndRefresh(file: WebSceneFile, reason: string): void {
     if (this.write(file) === 'saved') this.refreshFromStorage(reason);
+  }
+
+  private deleteScene(id: string): void {
+    if (this.store.remove(id)) {
+      this.finishRemoval(id);
+      this.refreshFromStorage('deleted');
+      return;
+    }
+    // The browser refused the removal, so the durable record is still there.
+    // Keep the scene open with its pending write untouched and retry the
+    // removal alongside the pending writes until it goes through.
+    this.pendingRemovals.add(id);
+    this.lastFailedRemovalMs = performance.now();
+    this.storageMessage = this.texts.notSaved;
+    console.warn(`[scenes] delete kept for retry id=${id}`);
+  }
+
+  private finishRemoval(id: string): void {
+    this.pendingRemovals.delete(id);
+    this.pendingWrites.delete(id);
+    this.knownJson.delete(id);
+    if (this.engine.activeSceneFile()?.id === id) this.engine.closeScene();
+    if (
+      this.pendingWrites.size === 0 &&
+      this.pendingRemovals.size === 0 &&
+      this.storageMessage === this.texts.notSaved
+    ) {
+      this.storageMessage = null;
+    }
+  }
+
+  private retryPendingRemovals(): void {
+    if (this.pendingRemovals.size === 0) return;
+    if (performance.now() - this.lastFailedRemovalMs < WRITE_RETRY_MS) return;
+    console.info(`[scenes] retrying pendingRemovals=${this.pendingRemovals.size}`);
+    let removed = false;
+    for (const id of [...this.pendingRemovals]) {
+      if (this.store.remove(id)) {
+        this.finishRemoval(id);
+        removed = true;
+      } else {
+        this.lastFailedRemovalMs = performance.now();
+      }
+    }
+    if (removed) {
+      this.refreshFromStorage('delete-retry');
+      if (element<HTMLDialogElement>('scenes-dialog').open) this.renderSceneList();
+      this.renderHud();
+    }
   }
 
   private retryDue(): boolean {
@@ -400,11 +459,7 @@ export class App {
         }),
         this.button('Delete', () => {
           if (!window.confirm(`Delete ${scene.name}?`)) return;
-          if (scene.isActive) this.engine.closeScene();
-          this.pendingWrites.delete(scene.id);
-          if (this.store.remove(scene.id)) this.knownJson.delete(scene.id);
-          else this.storageMessage = this.texts.notSaved;
-          this.refreshFromStorage('deleted');
+          this.deleteScene(scene.id);
           this.renderSceneList();
           this.renderHud();
         }),

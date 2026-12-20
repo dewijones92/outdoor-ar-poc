@@ -15,7 +15,8 @@
       <button type="button" id="start-button" class="primary">Start</button>
       <p class="start-error" id="start-error" role="alert" hidden></p>
       <p class="start-help">
-        Start asks for the camera and motion sensors. Location is only asked for when you save or find a scene's spot.
+        Start asks for the camera and motion sensors. Location is only asked for when you create a scene, or save or
+        find a scene's spot.
         <a href="capabilities.html" target="_blank" rel="noopener">What this app needs</a>
       </p>
     </main>
@@ -67,6 +68,9 @@
         <input id="new-scene-name" name="name" placeholder="New scene name" autocomplete="off" />
         <button type="submit" class="primary">Create</button>
       </form>
+      <p class="muted">
+        Creating a scene saves its spot from where you are now, when location is available, so you can find it again.
+      </p>
       <ul id="scene-list" class="list"></ul>
       <p id="scene-list-empty" class="muted">No scenes yet.</p>
       <button type="button" data-close>Close</button>
