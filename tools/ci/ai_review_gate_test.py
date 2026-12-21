@@ -1009,6 +1009,28 @@ class GateEventsTest(unittest.TestCase):
         self.assertIn("PR #12 is judged on another PR's run, so its exemption is not posted", done.stdout)
         self.assertIn("gh workflow run ai-review.yml -f pr=12", done.stdout)
 
+    def test_recovery_posts_no_verdict_on_a_head_a_peer_has_moved_to(self):
+        moved = "d" * 40
+        event = {
+            "action": "synchronize",
+            "pull_request": {"number": 7, "state": "open", "head": {"sha": OLDER, "repo": {"full_name": REPO}}},
+        }
+        routes = {
+            f"repos/{REPO}/commits/{OLDER}/pulls": [on_head(7, HEAD), on_head(12, OLDER)],
+            f"repos/{REPO}/pulls/12": pr(number=12, head=moved),
+            f"repos/{REPO}/pulls/12/reviews": [review(moved)],
+            f"repos/{REPO}/commits/{moved}/check-runs": {"check_runs": []},
+        }
+
+        done, calls = Gate(self, reviews=[review(HEAD)], extra_routes=routes).run("pull_request", event)
+
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        verdicts = {p["path"]: p["state"] for p in Gate.posted(calls)}
+        self.assertEqual({f"repos/{REPO}/statuses/{HEAD}": "success"}, verdicts)
+        self.assertIn(f"repos/{REPO}/statuses/{moved}", [p["path"] for p in Gate.judging(calls)])
+        self.assertIn("PR #12 was found on bbbbbbb but has moved to ddddddd", done.stdout)
+        self.assertIn("recovery posts no verdict on the head it moved to", done.stdout)
+
     def test_an_edit_judges_the_pr_against_its_current_base(self):
         event = {"action": "edited", "pull_request": {"number": 7}, "changes": {"base": {"ref": {"from": "feat/x"}}}}
 

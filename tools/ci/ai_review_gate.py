@@ -25,7 +25,9 @@ Reviews are read to the last page. Every run posts pending on the head before ju
 names the head (pull_request, pull_request_review, or a CodeRabbit check_run listing the PR), otherwise just after
 reading the PR, so a run that fails after that leaves pending, never an earlier success; a current head the event did
 not name gets pending straight after the PR read. If the PR has left the head the event named, on any attempt, the open
-PRs still on that head are judged again, but never posted an exemption, which only their own runs post. The PR is read
+PRs still on that head are judged again, but never posted an exemption, which only their own runs post; a peer that
+has itself moved to another head is not judged there either — recovery leaves it pending and posts no verdict on
+the head it moved to, whose own runs settle it. The PR is read
 again just before the verdict is posted; when its head or base moved meanwhile it is judged again, up to JUDGE_ATTEMPTS
 times, the head it moved to is marked pending, and a PR still moving after that is left pending.
 An unfinished run (queued or in_progress) makes the status pending only while its started_at (created_at when it has
@@ -467,6 +469,12 @@ def judge(
         if again.get("state") == "open" and head_now != head and head_repo_now == repo:
             post_judging(repo, head_now, context, target_url)
         return False, stranded
+    if recovering and hinted_head and head != hinted_head:
+        log(
+            f"PR #{number} was found on {short(hinted_head)} but has moved to {short(head)}; recovery posts no "
+            f"verdict on the head it moved to, whose own runs settle it, so {context}={state} is not posted"
+        )
+        return True, stranded
     if exempted and recovering:
         state, description, reason = unexempted
         description = description[:MAX_DESCRIPTION]
@@ -572,7 +580,7 @@ def main() -> int:
             for other in stranded:
                 if other not in judged:
                     judged.add(other)
-                    judge_until_settled(repo, other, context, target_url, pending_minutes, recovering=True)
+                    judge_until_settled(repo, other, context, target_url, pending_minutes, hint, recovering=True)
     except BadInput as error:
         log(str(error))
         return 2
