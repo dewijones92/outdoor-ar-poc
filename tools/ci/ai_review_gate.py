@@ -15,8 +15,10 @@ reply stamped with the head never passes. Dependabot's PR is exempt only when de
 Neither exemption (Dependabot, or path filters below) is granted while another open PR has the same head commit, since
 the status is per commit and would speak for that PR's diff too, and an exemption is withdrawn if such a PR appears
 before the verdict is posted, or posted over if one appears as it is posted. The verdict posted over is judged again
-on evidence read at that moment, so a review of the head completed in between is honoured, not overwritten by the
-failure cached from the first read. Dependabot's commits must end at the head.
+on evidence read at that moment (the head's check runs, and the reviews on every PR sharing the head, since a peer
+may hold a full review of it with no check run of its own), so a review of the head completed in between, or left on
+a peer, is honoured, not overwritten by the failure cached from the first read. Dependabot's commits must end at
+the head.
 Reviews are read to the last page. Every run posts pending on the head before judging: before any read when the event
 names the head (pull_request, pull_request_review, or a CodeRabbit check_run listing the PR), otherwise just after
 reading the PR, so a run that fails after that leaves pending, never an earlier success; a current head the event did
@@ -488,7 +490,12 @@ def judge(
             fresh_runs = [
                 r for r in fresh.get("check_runs") or [] if (r.get("app") or {}).get("slug") == CODERABBIT_APP
             ]
-            state, description, reason = decide(pr, reviews, fresh_runs, (), pending_minutes=pending_minutes)
+            peers_reviews = [
+                r for peer in late for r in gh_pages(f"repos/{repo}/pulls/{peer}/reviews", max_pages=None)
+            ]
+            state, description, reason = decide(
+                pr, reviews + peers_reviews, fresh_runs, (), pending_minutes=pending_minutes
+            )
             description = description[:MAX_DESCRIPTION]
             log(
                 f"PR #{number}: open PR(s) {late} reached head {short(head)} as its exemption was posted, so the "
