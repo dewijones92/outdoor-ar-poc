@@ -6,6 +6,7 @@ import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
 import android.opengl.Matrix
+import com.dewijones.outdoorar.ar.math.CameraLens
 import com.dewijones.outdoorar.ar.math.DisplayAlignedRotation
 import com.dewijones.outdoorar.ar.math.Opacity
 import com.dewijones.outdoorar.ar.math.RotationMath
@@ -130,7 +131,7 @@ class TransparentSphereRenderer(
         GLES30.glViewport(0, 0, viewportWidth, viewportHeight)
 
         val aspect = viewportWidth.toFloat() / viewportHeight.toFloat()
-        Matrix.perspectiveM(projectionMatrix, 0, VERTICAL_FOV_DEGREES, aspect, NEAR_CLIP, FAR_CLIP)
+        CameraLens.projection(aspect).copyInto(projectionMatrix)
         onDisplayRotationChanged?.invoke(displayRotationProvider())
     }
 
@@ -152,7 +153,7 @@ class TransparentSphereRenderer(
                 )
             if (frame != null) {
                 arBackgroundRenderer.draw(frame)
-                frame.camera.getProjectionMatrix(arProjectionMatrix, 0, NEAR_CLIP, FAR_CLIP)
+                frame.writeLensProjection(arProjectionMatrix)
                 activeProjection = arProjectionMatrix
                 if (frame.camera.trackingState == TrackingState.TRACKING) {
                     frame.camera.getViewMatrix(arViewMatrix, 0)
@@ -269,11 +270,6 @@ class TransparentSphereRenderer(
     }
 
     companion object {
-        // Matches Pixel 7 rear main camera vertical FOV (~66 deg in portrait).
-        private const val VERTICAL_FOV_DEGREES = 66f
-        private const val NEAR_CLIP = 0.1f
-        private const val FAR_CLIP = 150f
-
         fun configureTranslucentSurface(
             glSurfaceView: GLSurfaceView,
             renderer: TransparentSphereRenderer,
@@ -316,3 +312,6 @@ class TransparentSphereRenderer(
         """
     }
 }
+
+private fun Frame.writeLensProjection(out: FloatArray) =
+    camera.getProjectionMatrix(out, 0, CameraLens.NEAR_CLIP.value, CameraLens.FAR_CLIP.value)

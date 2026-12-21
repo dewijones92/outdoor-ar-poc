@@ -23,6 +23,7 @@ import com.dewijones.outdoorar.ar.sensor.GameRotationTracker
 import com.dewijones.outdoorar.ar.sphere.TransparentSphereRenderer
 import com.dewijones.outdoorar.ar.state.ArEngineAction
 import com.dewijones.outdoorar.ar.state.ArEngineState
+import com.dewijones.outdoorar.ar.state.SceneViewportInteractions
 import java.util.concurrent.atomic.AtomicReference
 
 @Composable
@@ -50,6 +51,7 @@ fun SceneViewportGestureLayer(
                                     editor = stateRef.get().sceneEditor,
                                     drag = drag,
                                     rays = rays,
+                                    nowEpochMs = System.currentTimeMillis(),
                                     dispatch = dispatch,
                                 )
                             } ?: drag
@@ -57,8 +59,9 @@ fun SceneViewportGestureLayer(
                         onHorizontalDrag = { dragAmount ->
                             SceneViewportInteractions.handleHorizontalDrag(
                                 dragAmountPx = dragAmount,
-                                degreesPerPixel = YAW_NUDGE_DEGREES_PER_PIXEL,
+                                degreesPerPixel = SceneViewportInteractions.YAW_NUDGE_DEGREES_PER_PIXEL,
                                 activeTool = stateRef.get().sceneEditor.activeTool,
+                                nowEpochMs = System.currentTimeMillis(),
                                 onYawNudge = { rotationTracker.addYawNudge(it) },
                                 dispatch = dispatch,
                             )
@@ -71,6 +74,7 @@ fun SceneViewportGestureLayer(
                         SceneViewportInteractions.handleViewportTap(
                             editor = stateRef.get().sceneEditor,
                             rays = rays,
+                            nowEpochMs = System.currentTimeMillis(),
                             dispatch = dispatch,
                         )
                     }
@@ -139,5 +143,3 @@ private suspend fun AwaitPointerEventScope.trackHorizontalDrag(
         change.consume()
     }
 }
-
-private const val YAW_NUDGE_DEGREES_PER_PIXEL = 0.18f

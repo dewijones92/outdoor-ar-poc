@@ -10,9 +10,27 @@ private const val RAD_TO_DEG = (180.0 / PI).toFloat()
 private const val DEG_TO_RAD_DOUBLE = PI / 180.0
 private const val RAD_TO_DEG_DOUBLE = 180.0 / PI
 
-fun radiansFromDegrees(degrees: Double): Double = degrees * DEG_TO_RAD_DOUBLE
+@JvmInline
+value class PreciseDegrees(val value: Double) : Comparable<PreciseDegrees> {
+    override fun compareTo(other: PreciseDegrees): Int = value.compareTo(other.value)
 
-fun degreesFromRadians(radians: Double): Double = radians * RAD_TO_DEG_DOUBLE
+    operator fun plus(other: PreciseDegrees): PreciseDegrees = PreciseDegrees(value + other.value)
+
+    operator fun minus(other: PreciseDegrees): PreciseDegrees = PreciseDegrees(value - other.value)
+
+    operator fun div(divisor: Double): PreciseDegrees = PreciseDegrees(value / divisor)
+
+    fun toRadians(): PreciseRadians = PreciseRadians(value * DEG_TO_RAD_DOUBLE)
+
+    fun toFloatDegrees(): Degrees = Degrees(value.toFloat())
+}
+
+@JvmInline
+value class PreciseRadians(val value: Double) {
+    operator fun div(divisor: Double): PreciseRadians = PreciseRadians(value / divisor)
+
+    fun toDegrees(): PreciseDegrees = PreciseDegrees(value * RAD_TO_DEG_DOUBLE)
+}
 
 @JvmInline
 value class Degrees(val value: Float) : Comparable<Degrees> {

@@ -1,10 +1,15 @@
 package com.dewijones.outdoorar.ar.text
 
+import com.dewijones.outdoorar.ar.math.Meters
+import com.dewijones.outdoorar.ar.state.ScenePlacementText
+import java.math.BigDecimal
+import java.math.BigInteger
 import java.util.Locale
 import kotlin.math.pow
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class FixedDecimalJvmParityTest {
     @Test
@@ -53,15 +58,49 @@ class FixedDecimalJvmParityTest {
         value: Float,
         decimals: Int,
     ) {
-        assertEquals(
-            String.format(Locale.US, "%.${decimals}f", value),
-            FixedDecimal.format(value, decimals),
-            "float $value with $decimals decimals",
-        )
+        val expected =
+            if (value.isFinite() && value != 0f) {
+                String.format(Locale.US, "%.${decimals}f", BigDecimal(value.toString()))
+            } else {
+                String.format(Locale.US, "%.${decimals}f", value)
+            }
+        assertEquals(expected, FixedDecimal.format(value, decimals), "float $value with $decimals decimals")
+    }
+
+    @Test
+    fun ordinaryFloatsDifferFromStringFormatOnlyOnTiesInTheirShortestForm() {
+        val random = Random(SEED)
+        var changed = 0
+        repeat(SAMPLES) {
+            val value = ((random.nextDouble() * 2.0 - 1.0) * 100.0).toFloat()
+            val decimals = random.nextInt(0, 5)
+            val ours = FixedDecimal.format(value, decimals)
+            val java = String.format(Locale.US, "%.${decimals}f", value)
+            if (ours != java) {
+                changed++
+                val shortest = BigDecimal(value.toString()).abs().stripTrailingZeros()
+                val isTie =
+                    shortest.scale() == decimals + 1 &&
+                        shortest.unscaledValue().mod(BigInteger.TEN) == BigInteger.valueOf(TIE_DIGIT)
+                assertTrue(isTie, "float $value with $decimals decimals: $ours here, $java from String.format")
+            }
+        }
+        println("Floats that now differ from String.format, all ties in their shortest form: $changed of $SAMPLES")
+        assertEquals("1.1", String.format(Locale.US, "%.1f", 1.15f))
+        assertEquals("1.2", FixedDecimal.format(1.15f, 1))
+    }
+
+    @Test
+    fun aRuntimeFloatIsRoundedTo32BitsBeforeItsDigitsAreTaken() {
+        val nearATie = "1149.99997".toDouble().toFloat()
+
+        assertEquals(1150f, nearATie)
+        assertEquals("1.2 km", ScenePlacementText.distance(Meters(nearATie)))
     }
 
     private companion object {
         const val SEED = 20_261_218
         const val SAMPLES = 50_000
+        const val TIE_DIGIT = 5L
     }
 }

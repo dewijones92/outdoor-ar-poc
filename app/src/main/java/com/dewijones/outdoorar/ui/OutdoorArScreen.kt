@@ -61,6 +61,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dewijones.outdoorar.BuildConfig
 import com.dewijones.outdoorar.ar.arcore.ArCoreHybridController
+import com.dewijones.outdoorar.ar.capability.DeviceCapability
 import com.dewijones.outdoorar.ar.capture.CaptureFrameSample
 import com.dewijones.outdoorar.ar.capture.CaptureTokenStore
 import com.dewijones.outdoorar.ar.capture.TelemetryRecorder
@@ -91,6 +92,7 @@ import com.dewijones.outdoorar.ar.state.RecordingPhase
 import com.dewijones.outdoorar.ar.state.SceneEditorState
 import com.dewijones.outdoorar.ar.state.ScenePlacementText
 import com.dewijones.outdoorar.ar.state.SceneTool
+import com.dewijones.outdoorar.ar.state.SceneViewportInteractions
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -737,7 +739,7 @@ private suspend fun runArCoreAcquisition(
                         renderer.setArBackgroundEnabled(false)
                         dispatch(
                             ArEngineAction.ArCoreSessionFailed(
-                                exc.message ?: "ARCore unavailable; IMU fallback active",
+                                exc.message ?: DeviceCapability.WALK_AROUND_AR.notice,
                             ),
                         )
                     }

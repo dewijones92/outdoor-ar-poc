@@ -8,6 +8,8 @@ import com.dewijones.outdoorar.ar.geo.ShownHereReason
 import com.dewijones.outdoorar.ar.geo.SurveyProblem
 import com.dewijones.outdoorar.ar.geo.SurveyPurpose
 import com.dewijones.outdoorar.ar.math.Meters
+import com.dewijones.outdoorar.ar.scene.ArScene
+import com.dewijones.outdoorar.ar.scene.GeoOrigin
 import com.dewijones.outdoorar.ar.text.FixedDecimal
 
 object ScenePlacementText {
@@ -24,6 +26,23 @@ object ScenePlacementText {
     }
 
     fun spotNotSaved(problem: SurveyProblem): String = "Spot not saved: ${describe(problem)}"
+
+    fun sceneSummary(
+        scene: ArScene,
+        here: GeoOrigin?,
+    ): String = "${scene.objects.size} obj | ${spotLabel(scene, here)}"
+
+    fun spotLabel(
+        scene: ArScene,
+        here: GeoOrigin?,
+    ): String {
+        val anchor = scene.anchor
+        return when {
+            anchor == null -> "no spot"
+            here == null -> "spot saved"
+            else -> distance(here.distanceTo(anchor.origin))
+        }
+    }
 
     fun distance(meters: Meters): String =
         if (meters.value >= 1000f) {

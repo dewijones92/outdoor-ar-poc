@@ -1,0 +1,630 @@
+import { combineBannerText } from './bannerText';
+import { WebEngine, WebShellTexts, assetCatalog, type WebSceneFile } from './brain';
+import { startRearCamera, stopCamera } from './camera';
+import {
+  COMPASS_TYPES,
+  CapabilityIds,
+  MOTION_TYPES,
+  isCompassReading,
+  isMotionReading,
+  waitForEvent,
+} from './capabilities/detect';
+import type { CapabilityNotices } from './capabilities/noticeView';
+import { SceneRenderer } from './render/sceneRenderer';
+import { SCENE_KEY_PREFIX, SceneStore } from './sceneStore';
+import { requestMotionPermission, startOrientation, type OrientationFeed } from './sensors/orientation';
+import { SurveyRun } from './sensors/survey';
+
+const MOTION_PROBE_MS = 2_500;
+const COMPASS_PROBE_MS = 4_000;
+const TAP_SLOP_CSS_PX = 10;
+const WRITE_RETRY_MS = 3_000;
+
+type WriteOutcome = 'saved' | 'unchanged' | 'conflict' | 'failed';
+
+interface QueuedRemoval {
+  baseline: string | null;
+  draftJson: string | null;
+}
+
+export function element<T extends HTMLElement>(id: string): T {
+  const found = document.getElementById(id);
+  if (!found) throw new Error(`Missing element #${id}`);
+  return found as T;
+}
+
+const browserTimers = {
+  setTimeout: (callback: () => void, ms: number) => window.setTimeout(callback, ms),
+  clearTimeout: (handle: unknown) => window.clearTimeout(handle as number),
+};
+
+export class App {
+  private readonly engine = new WebEngine();
+  private readonly texts = new WebShellTexts();
+  private readonly store: SceneStore;
+  private readonly video = element<HTMLVideoElement>('camera');
+  private readonly canvas = element<HTMLCanvasElement>('scene');
+  private renderer: SceneRenderer | null = null;
+  private survey: SurveyRun | null = null;
+  private orientation: OrientationFeed | null = null;
+  private cameraGeneration = 0;
+  private suspended = false;
+  private stopped = false;
+  private lastChange = -1;
+  private orientationReadings = 0;
+  private readonly knownJson = new Map<string, string>();
+  private readonly pendingWrites = new Map<string, WebSceneFile>();
+  private readonly pendingRemovals = new Map<string, QueuedRemoval>();
+  private lastFailedWriteMs = Number.NEGATIVE_INFINITY;
+  private lastFailedRemovalMs = Number.NEGATIVE_INFINITY;
+  // The "not saved" warning lives here on its own: it describes queued
+  // work, so nothing else may overwrite it while a queue is non-empty.
+  private storageMessage: string | null = null;
+  // The stale-scene notice (changed/deleted elsewhere) has its own slot
+  // so it can be shown alongside the warning instead of replacing it.
+  private noticeMessage: string | null = null;
+
+  constructor(private readonly notices: CapabilityNotices) {
+    this.store = new SceneStore(window.localStorage);
+  }
+
+  async start(): Promise<void> {
+    this.bindLifecycle();
+    const motionAllowed = await requestMotionPermission();
+    this.refreshFromStorage('start');
+    element('start').hidden = true;
+    element('ar').hidden = false;
+
+    this.renderer = SceneRenderer.create(this.canvas);
+    if (!this.renderer) this.notices.report(CapabilityIds.webgl2);
+
+    this.watchMotion(motionAllowed);
+    this.watchCompass();
+    if (document.hidden) {
+      // The page was hidden while permission was pending: stay suspended, and let the
+      // lifecycle handler start the sensors when the page becomes visible again.
+      this.suspended = true;
+      this.engine.pause();
+    } else {
+      this.engine.resume();
+      this.startSensors();
+    }
+
+    this.bindControls();
+    this.bindGestures();
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+    requestAnimationFrame(this.frame);
+  }
+
+  stop(): void {
+    this.suspend('stopped');
+    this.stopped = true;
+  }
+
+  private bindLifecycle(): void {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.suspend('hidden');
+      else this.resumeAfterHide('visible');
+    });
+    window.addEventListener('pagehide', () => this.suspend('pagehide'));
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted && !document.hidden) this.resumeAfterHide('pageshow');
+    });
+    window.addEventListener('storage', (event) => {
+      if (event.key !== null && !event.key.startsWith(SCENE_KEY_PREFIX)) return;
+      this.refreshFromStorage(`storage-event key=${event.key ?? 'cleared'}`);
+      this.renderHud();
+    });
+  }
+
+  private startSensors(): void {
+    // A hide/show during the motion-permission wait can already have started a
+    // feed; never leave a replaced feed running.
+    this.orientation?.stop();
+    this.orientation = startOrientation(this.engine, () => this.orientationReadings++);
+    const generation = ++this.cameraGeneration;
+    void startRearCamera(this.video, () => !this.suspended && generation === this.cameraGeneration).then(
+      (result) => {
+        console.info(`[camera] start result=${result} generation=${generation}`);
+        if (result === 'failed') this.notices.report(CapabilityIds.camera);
+      },
+    );
+  }
+
+  private stopSensors(): void {
+    this.orientation?.stop();
+    this.orientation = null;
+    this.cameraGeneration++;
+    stopCamera(this.video);
+    if (this.survey) {
+      console.info(`[survey] paused id=${this.survey.surveyId}`);
+      this.survey.stop();
+      this.survey = null;
+    }
+  }
+
+  private suspend(reason: string): void {
+    if (this.suspended || this.stopped) return;
+    this.suspended = true;
+    console.info(`[app] suspend reason=${reason} pendingWrites=${this.pendingWrites.size}`);
+    this.persistActiveScene(true);
+    this.stopSensors();
+    this.engine.pause();
+  }
+
+  private resumeAfterHide(reason: string): void {
+    if (!this.suspended || this.stopped) return;
+    this.suspended = false;
+    console.info(`[app] resume reason=${reason}`);
+    this.engine.resume();
+    this.startSensors();
+  }
+
+  private watchMotion(allowed: boolean): void {
+    if (!allowed) {
+      this.notices.report(CapabilityIds.motionSensors);
+      return;
+    }
+    void waitForEvent(window, MOTION_TYPES, isMotionReading, MOTION_PROBE_MS, browserTimers).then((seen) => {
+      const sensorReadings = this.orientationReadings > 0;
+      console.info(`[capabilities] motion probe seenEvent=${seen} orientationReadings=${this.orientationReadings}`);
+      if (!seen && !sensorReadings) this.notices.report(CapabilityIds.motionSensors);
+    });
+  }
+
+  private watchCompass(): void {
+    void waitForEvent(window, COMPASS_TYPES, isCompassReading, COMPASS_PROBE_MS, browserTimers).then((seen) => {
+      console.info(`[capabilities] compass probe seen=${seen}`);
+      if (!seen) this.notices.report(CapabilityIds.compass);
+    });
+  }
+
+  private readonly frame = () => {
+    requestAnimationFrame(this.frame);
+    if (this.suspended) return;
+    this.syncSurvey();
+    this.retryPendingWrites();
+    this.retryPendingRemovals();
+    const change = this.engine.changeCount();
+    if (change !== this.lastChange) {
+      this.lastChange = change;
+      this.engine.drainLog().forEach((line) => console.info(`[placement] ${line}`));
+      this.persistActiveScene();
+      this.renderHud();
+    }
+    this.renderer?.draw(this.engine.draws());
+  };
+
+  private resize(): void {
+    const ratio = window.devicePixelRatio || 1;
+    const width = Math.max(1, Math.round(this.canvas.clientWidth * ratio));
+    const height = Math.max(1, Math.round(this.canvas.clientHeight * ratio));
+    this.renderer?.resize(width, height);
+    this.engine.resize(width, height);
+  }
+
+  private syncSurvey(): void {
+    const id = this.engine.surveyId();
+    if (this.survey && this.survey.surveyId !== id) {
+      this.survey.stop();
+      this.survey = null;
+    }
+    if (id !== 0 && !this.survey) {
+      this.survey = new SurveyRun(this.engine, id, {
+        onChanged: () => {
+          this.persistActiveScene(true);
+          this.renderHud();
+        },
+        onLocationDenied: () => this.notices.report(CapabilityIds.location),
+      });
+      this.survey.start();
+    }
+  }
+
+  private refreshFromStorage(reason: string): void {
+    const records = this.store.loadAll();
+    const active = this.engine.activeSceneFile();
+    if (active) {
+      const known = this.knownJson.get(active.id);
+      const stored = records.find((record) => record.id === active.id)?.json ?? null;
+      if (known !== undefined && stored !== known) this.closeStale(active.id, stored);
+    }
+    const previous = new Map(this.knownJson);
+    this.knownJson.clear();
+    records.forEach((record) => this.knownJson.set(record.id, record.json));
+    this.pendingWrites.forEach((_, id) => {
+      const before = previous.get(id);
+      if (before === undefined) this.knownJson.delete(id);
+      else this.knownJson.set(id, before);
+    });
+    const files = new Map(records.map((record) => [record.id, record.json]));
+    this.pendingWrites.forEach((file, id) => files.set(id, file.json));
+    const loaded = this.engine.loadScenes([...files.values()]);
+    console.info(
+      `[scenes] refreshed reason=${reason} stored=${records.length} pending=${this.pendingWrites.size} loaded=${loaded}`,
+    );
+  }
+
+  private closeStale(id: string, stored: string | null): void {
+    const deleted = stored === null;
+    this.pendingWrites.delete(id);
+    this.pendingRemovals.delete(id);
+    this.clearSettledStorageMessage();
+    const wasActive = this.engine.activeSceneFile()?.id === id;
+    console.warn(`[scenes] stale scene id=${id} ${deleted ? 'deleted' : 'changed'} elsewhere closedHere=${wasActive}`);
+    if (!wasActive) return;
+    this.engine.closeScene();
+    this.noticeMessage = deleted ? this.texts.deletedElsewhere : this.texts.changedElsewhere;
+  }
+
+  private write(file: WebSceneFile): WriteOutcome {
+    this.noteWriteAgainstQueuedRemoval(file);
+    const known = this.knownJson.get(file.id);
+    if (known === file.json) {
+      this.pendingWrites.delete(file.id);
+      return 'unchanged';
+    }
+    const result = this.store.saveIfUnchanged(file, known ?? null);
+    if (result.kind === 'saved') {
+      this.knownJson.set(file.id, file.json);
+      this.pendingWrites.delete(file.id);
+      const queued = this.pendingRemovals.get(file.id);
+      if (queued && file.json === queued.draftJson) queued.baseline = file.json;
+      this.clearSettledStorageMessage();
+      return 'saved';
+    }
+    if (result.kind === 'conflict') {
+      this.closeStale(file.id, result.stored);
+      this.refreshFromStorage('conflict');
+      return 'conflict';
+    }
+    this.pendingWrites.set(file.id, file);
+    this.lastFailedWriteMs = performance.now();
+    this.storageMessage = this.texts.notSaved;
+    console.warn(`[scenes] kept for retry id=${file.id} pendingWrites=${this.pendingWrites.size}`);
+    return 'failed';
+  }
+
+  private noteWriteAgainstQueuedRemoval(file: WebSceneFile): void {
+    const queued = this.pendingRemovals.get(file.id);
+    if (!queued) return;
+    if (file.json !== queued.draftJson) {
+      // Edited again after the delete was confirmed: the delete no longer stands.
+      this.pendingRemovals.delete(file.id);
+      console.info(`[scenes] queued delete withdrawn id=${file.id}: edited again`);
+      this.clearSettledStorageMessage();
+    }
+  }
+
+  // The live scene is the newest draft there is: a queued write can lag
+  // behind it (an edit that has not been persisted yet), so anywhere a
+  // draft is captured or compared, the active scene wins and the queued
+  // write is only the fallback for a scene that is not open.
+  private newestDraftJson(id: string, fallback: string | null): string | null {
+    const active = this.engine.activeSceneFile();
+    if (active && active.id === id) return active.json;
+    return this.pendingWrites.get(id)?.json ?? fallback;
+  }
+
+  // Once nothing is left queued, a "not saved" warning has nothing left to
+  // warn about; every path that can empty the queues calls this so the
+  // warning cannot outlive the state it described.
+  private clearSettledStorageMessage(): void {
+    if (
+      this.pendingWrites.size === 0 &&
+      this.pendingRemovals.size === 0 &&
+      this.storageMessage === this.texts.notSaved
+    ) {
+      this.storageMessage = null;
+    }
+  }
+
+  private writeAndRefresh(file: WebSceneFile, reason: string): void {
+    if (this.write(file) === 'saved') this.refreshFromStorage(reason);
+  }
+
+  private deleteScene(id: string): void {
+    const baseline = this.knownJson.get(id) ?? null;
+    const result = this.store.removeIfUnchanged(id, baseline);
+    if (result.kind === 'removed') {
+      this.finishRemoval(id);
+      this.refreshFromStorage('deleted');
+      return;
+    }
+    if (result.kind === 'changed') {
+      // Another tab saved a newer copy after our last refresh: keep it, and
+      // let the refresh show the current record instead of deleting over it.
+      console.warn(`[scenes] delete not done id=${id}: changed elsewhere`);
+      this.refreshFromStorage('delete-changed');
+      return;
+    }
+    // The browser refused the removal, so the durable record is still there.
+    // Keep the scene open with its pending write untouched and retry the
+    // removal alongside the pending writes until it goes through. The queued
+    // entry keeps the revision it may delete and the draft as it stood when
+    // the delete was confirmed, so a later change by anyone — another tab's
+    // save, or a new edit here — stops the retry instead of being erased.
+    const draftJson = this.newestDraftJson(id, baseline);
+    this.pendingRemovals.set(id, { baseline, draftJson });
+    this.lastFailedRemovalMs = performance.now();
+    this.storageMessage = this.texts.notSaved;
+    console.warn(`[scenes] delete kept for retry id=${id}`);
+  }
+
+  private finishRemoval(id: string): void {
+    this.pendingRemovals.delete(id);
+    this.pendingWrites.delete(id);
+    this.knownJson.delete(id);
+    if (this.engine.activeSceneFile()?.id === id) this.engine.closeScene();
+    this.clearSettledStorageMessage();
+  }
+
+  private retryPendingRemovals(): void {
+    if (this.pendingRemovals.size === 0) return;
+    if (performance.now() - this.lastFailedRemovalMs < WRITE_RETRY_MS) return;
+    console.info(`[scenes] retrying pendingRemovals=${this.pendingRemovals.size}`);
+    let settled = false;
+    for (const [id, queued] of [...this.pendingRemovals]) {
+      if (this.pendingRemovals.get(id) !== queued) continue;
+      const draftJson = this.newestDraftJson(id, queued.draftJson);
+      if (draftJson !== queued.draftJson) {
+        // Edited again after the delete was confirmed: the delete no longer stands.
+        this.pendingRemovals.delete(id);
+        console.info(`[scenes] queued delete withdrawn id=${id}: edited again`);
+        this.clearSettledStorageMessage();
+        continue;
+      }
+      const result = this.store.removeIfUnchanged(id, queued.baseline);
+      if (result.kind === 'removed') {
+        this.finishRemoval(id);
+        settled = true;
+      } else if (result.kind === 'changed') {
+        // Another tab saved a newer copy: a queued delete must never erase it.
+        this.pendingRemovals.delete(id);
+        console.warn(`[scenes] queued delete abandoned id=${id}: changed elsewhere`);
+        this.clearSettledStorageMessage();
+        settled = true;
+      } else {
+        this.lastFailedRemovalMs = performance.now();
+      }
+    }
+    if (settled) {
+      this.refreshFromStorage('delete-retry');
+      if (element<HTMLDialogElement>('scenes-dialog').open) this.renderSceneList();
+      this.renderHud();
+    }
+  }
+
+  private retryDue(): boolean {
+    return performance.now() - this.lastFailedWriteMs >= WRITE_RETRY_MS;
+  }
+
+  private persistActiveScene(force = false): void {
+    const file = this.engine.activeSceneFile();
+    if (!file) return;
+    if (!force && this.pendingWrites.has(file.id) && !this.retryDue()) {
+      this.pendingWrites.set(file.id, file);
+      return;
+    }
+    this.writeAndRefresh(file, 'saved-active');
+  }
+
+  private retryPendingWrites(): void {
+    if (this.pendingWrites.size === 0 || !this.retryDue()) return;
+    console.info(`[scenes] retrying pendingWrites=${this.pendingWrites.size}`);
+    let saved = false;
+    for (const [id, file] of [...this.pendingWrites]) {
+      // A conflict on an earlier entry refreshes from storage, which can drop
+      // a later entry (its scene changed or deleted elsewhere); never submit
+      // a draft that refresh has already discarded.
+      if (this.pendingWrites.get(id) !== file) continue;
+      const active = this.engine.activeSceneFile();
+      const latest = active && active.id === id ? active : file;
+      if (this.write(latest) === 'saved') saved = true;
+    }
+    if (saved) this.refreshFromStorage('retry');
+    this.renderHud();
+  }
+
+  private beforeSceneSwitch(): void {
+    this.persistActiveScene(true);
+    this.noticeMessage = null;
+    if (this.storageMessage !== this.texts.notSaved) this.storageMessage = null;
+  }
+
+  private renderHud(): void {
+    const view = this.engine.view();
+    const activeId = this.engine.activeSceneFile()?.id;
+    const unsaved = activeId !== undefined && this.pendingWrites.has(activeId);
+    const status = unsaved ? this.texts.notSaved : view.status ?? '';
+    element('scene-name').textContent = view.sceneName ?? 'No scene open';
+    element('scene-status').textContent = status;
+    const warning = this.storageMessage !== status ? this.storageMessage : null;
+    const bannerText = combineBannerText(view.banner, this.noticeMessage, warning);
+    const banner = element('banner');
+    banner.textContent = bannerText ?? '';
+    banner.hidden = !bannerText;
+
+    const open = view.sceneName != null;
+    const aligning = view.tool === 'align';
+    element('toolbar-closed').hidden = open;
+    element('toolbar-open').hidden = !open;
+    element('toolbar-align').hidden = !open || !aligning;
+    element('toolbar-selected').hidden = !open || aligning || view.selectedObjectName == null;
+    element('selected-name').textContent = view.selectedObjectName ?? '';
+    element('align-button').classList.toggle('active', aligning);
+    element<HTMLButtonElement>('save-spot-button').disabled = !view.canSurvey;
+    element<HTMLButtonElement>('locate-button').disabled = !view.canLocateAgain;
+  }
+
+  private bindControls(): void {
+    const actions: Record<string, () => void> = {
+      'show-scenes': () => this.showScenes(),
+      'new-scene': () => this.showScenes(true),
+      'show-assets': () => this.showAssets(),
+      'toggle-align': () => this.engine.toggleAlign(),
+      'save-spot': () => this.engine.saveSpot(),
+      'locate-again': () => this.engine.locateAgain(),
+      'close-scene': () => {
+        this.beforeSceneSwitch();
+        this.engine.closeScene();
+      },
+      'duplicate-object': () => this.engine.duplicateSelected(Date.now()),
+      'delete-object': () => this.engine.deleteSelected(Date.now()),
+      'clear-selection': () => this.engine.clearSelection(),
+    };
+    document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((button) => {
+      button.addEventListener('click', () => actions[button.dataset.action ?? '']?.());
+    });
+    document.querySelectorAll<HTMLButtonElement>('[data-move]').forEach((button) => {
+      button.addEventListener('click', () => this.engine.moveScene(button.dataset.move ?? ''));
+    });
+    document.querySelectorAll<HTMLButtonElement>('dialog [data-close]').forEach((button) => {
+      button.addEventListener('click', () => button.closest('dialog')?.close());
+    });
+    element<HTMLFormElement>('new-scene-form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const input = element<HTMLInputElement>('new-scene-name');
+      this.beforeSceneSwitch();
+      const file = this.engine.createScene(input.value, Date.now());
+      input.value = '';
+      this.writeAndRefresh(file, 'created');
+      this.renderHud();
+      element<HTMLDialogElement>('scenes-dialog').close();
+    });
+    this.renderAssetPicker();
+  }
+
+  private showScenes(focusName = false): void {
+    this.renderSceneList();
+    const dialog = element<HTMLDialogElement>('scenes-dialog');
+    dialog.showModal();
+    if (focusName) element<HTMLInputElement>('new-scene-name').focus();
+  }
+
+  private renderSceneList(): void {
+    const list = element('scene-list');
+    list.replaceChildren();
+    const scenes = this.engine.scenes();
+    element('scene-list-empty').hidden = scenes.length > 0;
+    for (const scene of scenes) {
+      const item = document.createElement('li');
+      const label = document.createElement('span');
+      label.textContent = `${scene.name} (${scene.summary})`;
+      item.append(
+        label,
+        this.button('Open', () => {
+          this.beforeSceneSwitch();
+          this.engine.openScene(scene.id);
+          element<HTMLDialogElement>('scenes-dialog').close();
+        }),
+        this.button('Rename', () => {
+          const name = window.prompt('New name', scene.name);
+          const renamed = name ? this.engine.renamedSceneFile(scene.id, name, Date.now()) : null;
+          if (renamed) this.writeAndRefresh(renamed, 'renamed');
+          this.renderSceneList();
+          this.renderHud();
+        }),
+        this.button('Duplicate', () => {
+          const copy = this.engine.duplicatedSceneFile(scene.id, Date.now());
+          if (copy) this.writeAndRefresh(copy, 'duplicated');
+          this.renderSceneList();
+          this.renderHud();
+        }),
+        this.button('Delete', () => {
+          if (!window.confirm(`Delete ${scene.name}?`)) return;
+          this.deleteScene(scene.id);
+          this.renderSceneList();
+          this.renderHud();
+        }),
+      );
+      list.append(item);
+    }
+  }
+
+  private showAssets(): void {
+    element<HTMLDialogElement>('assets-dialog').showModal();
+  }
+
+  private renderAssetPicker(): void {
+    const host = element('asset-groups');
+    const groups = new Map<string, HTMLElement>();
+    for (const asset of assetCatalog()) {
+      let group = groups.get(asset.category);
+      if (!group) {
+        const section = document.createElement('section');
+        const heading = document.createElement('h3');
+        heading.textContent = asset.category;
+        group = document.createElement('div');
+        group.className = 'asset-grid';
+        section.append(heading, group);
+        host.append(section);
+        groups.set(asset.category, group);
+      }
+      group.append(
+        this.button(asset.name, () => {
+          this.engine.startPlacing(asset.id);
+          element<HTMLDialogElement>('assets-dialog').close();
+        }),
+      );
+    }
+  }
+
+  private button(label: string, onClick: () => void): HTMLButtonElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.addEventListener('click', onClick);
+    return button;
+  }
+
+  private bindGestures(): void {
+    let pointerId: number | null = null;
+    let startX = 0;
+    let startY = 0;
+    let lastX = 0;
+    let movedFar = false;
+    let draggingObject = false;
+    const ratio = () => window.devicePixelRatio || 1;
+    const local = (event: PointerEvent) => {
+      const rect = this.canvas.getBoundingClientRect();
+      return { x: (event.clientX - rect.left) * ratio(), y: (event.clientY - rect.top) * ratio() };
+    };
+
+    this.canvas.addEventListener('pointerdown', (event) => {
+      if (pointerId !== null) return;
+      pointerId = event.pointerId;
+      this.canvas.setPointerCapture(event.pointerId);
+      startX = event.clientX;
+      startY = event.clientY;
+      lastX = event.clientX;
+      movedFar = false;
+      const point = local(event);
+      draggingObject = this.engine.grab(point.x, point.y);
+    });
+    this.canvas.addEventListener('pointermove', (event) => {
+      if (event.pointerId !== pointerId) return;
+      if (Math.hypot(event.clientX - startX, event.clientY - startY) > TAP_SLOP_CSS_PX) movedFar = true;
+      if (!movedFar) return;
+      if (draggingObject) {
+        const point = local(event);
+        this.engine.dragTo(point.x, point.y, Date.now());
+      } else {
+        this.engine.dragSideways((event.clientX - lastX) * ratio(), Date.now());
+      }
+      lastX = event.clientX;
+    });
+    const end = (event: PointerEvent, cancelled: boolean) => {
+      if (event.pointerId !== pointerId) return;
+      pointerId = null;
+      this.engine.release();
+      if (!cancelled && !movedFar) {
+        const point = local(event);
+        this.engine.tap(point.x, point.y, Date.now());
+      }
+    };
+    this.canvas.addEventListener('pointerup', (event) => end(event, false));
+    this.canvas.addEventListener('pointercancel', (event) => end(event, true));
+  }
+}

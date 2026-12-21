@@ -119,6 +119,7 @@ class ScenePlacementReducerTest {
         assertEquals(cube.id, state.sceneEditor.selectedObjectId)
         val saved = requireNotNull(state.sceneEditor.activeScene)
         assertEquals(25f, requireNotNull(saved.anchor).sceneNorth.value, 1e-3f)
+        assertEquals(NOW, saved.updatedAtEpochMs)
         assertEquals(listOf(saved), state.sceneEditor.savedScenes)
         assertEquals("Spot saved. GPS is within 4 m.", status())
     }
@@ -321,6 +322,8 @@ class ScenePlacementReducerTest {
         dispatch(ArEngineAction.SaveSceneSpot)
         finish(GeoFixture.survey())
         assertNotNull(state.sceneEditor.activeScene?.anchor)
+        assertEquals(0L, unanchored.updatedAtEpochMs)
+        assertEquals(NOW, state.sceneEditor.activeScene?.updatedAtEpochMs)
         assertVecEquals(cube.position.toVec3(), drawn(cube))
     }
 

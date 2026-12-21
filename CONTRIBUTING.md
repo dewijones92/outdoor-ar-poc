@@ -40,11 +40,13 @@ Before pushing or marking a PR ready for review, run the full local check suite 
 
 `testDebugUnitTest` runs the app's JUnit tests. `:shared:allTests` runs the shared brain's `kotlin.test` tests on the JVM and on Node.js; Gradle downloads Node.js the first time. To run one side only, use `:shared:jvmTest` or `:shared:jsTest`.
 
+For changes to `web/` or `shared/src/jsMain`, also run the web checks matching `.github/workflows/web-ci.yml` (the commands are in [AGENTS.md](AGENTS.md#build-lint-and-test-commands)): build the shared JavaScript library with `./gradlew :shared:jsBrowserProductionLibraryDistribution`, then in `web/` run `npm ci`, `npm run typecheck`, `npm run test:unit`, `npm run build` and `npm run test:e2e`.
+
 Fix all formatting, static analysis, lint, and unit test failures locally before requesting review.
 
 ## Pull Request Quality Bar
 
-Every PR must pass automated CI checks (`pr-quality` and `android-ci`), have a CodeRabbit review of its head commit (the `AI review` commit status), and meet the following self-review bar:
+Every PR must pass automated CI checks (`pr-quality` and `android-ci`, plus `web-ci`, which is not yet a required check), have a CodeRabbit review of its head commit (the `AI review` commit status), and meet the following self-review bar:
 
 - **Focused scope:** One logical change per PR; avoid bundling unrelated refactors with feature work.
 - **Complete PR description:** Fill out every applicable section of [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md) with real verification output.

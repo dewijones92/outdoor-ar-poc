@@ -36,22 +36,15 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.dewijones.outdoorar.ar.geo.ScenePlacement
 import com.dewijones.outdoorar.ar.math.Degrees
-import com.dewijones.outdoorar.ar.math.ViewportCamera
-import com.dewijones.outdoorar.ar.math.ViewportRays
 import com.dewijones.outdoorar.ar.scene.AnchorKind
 import com.dewijones.outdoorar.ar.scene.ArScene
 import com.dewijones.outdoorar.ar.scene.AssetCategory
 import com.dewijones.outdoorar.ar.scene.AssetId
 import com.dewijones.outdoorar.ar.scene.GeoOrigin
 import com.dewijones.outdoorar.ar.scene.PlacedObject
-import com.dewijones.outdoorar.ar.scene.PlacedObjectId
 import com.dewijones.outdoorar.ar.scene.PositiveScale
 import com.dewijones.outdoorar.ar.scene.SceneRepository
-import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectDrag
-import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectDragger
-import com.dewijones.outdoorar.ar.scene.mesh.SceneRayPicker
 import com.dewijones.outdoorar.ar.state.ArEngineAction
 import com.dewijones.outdoorar.ar.state.SceneEditorState
 import com.dewijones.outdoorar.ar.state.SceneMoveDirection
@@ -70,106 +63,6 @@ data class SceneSpotActions(
     val onLocateAgain: () -> Unit,
     val onSaveSpot: () -> Unit,
 )
-
-object SceneViewportInteractions {
-    fun handleHorizontalDrag(
-        dragAmountPx: Float,
-        degreesPerPixel: Float,
-        activeTool: SceneTool,
-        onYawNudge: (Degrees) -> Unit,
-        dispatch: (ArEngineAction) -> Unit,
-    ) {
-        val delta = Degrees(dragAmountPx * degreesPerPixel)
-        if (activeTool is SceneTool.AlignOrigin) {
-            dispatch(ArEngineAction.NudgeCalibrationHeading(delta, System.currentTimeMillis()))
-        } else {
-            onYawNudge(delta)
-        }
-    }
-
-    fun toggleAlignTool(
-        activeTool: SceneTool,
-        dispatch: (ArEngineAction) -> Unit,
-    ) {
-        val next = if (activeTool is SceneTool.AlignOrigin) SceneTool.Inspect else SceneTool.AlignOrigin
-        dispatch(ArEngineAction.SetSceneTool(next))
-    }
-
-    fun grabObject(
-        editor: SceneEditorState,
-        rays: ViewportRays,
-    ): SceneObjectDrag? =
-        when (editor.activeTool) {
-            is SceneTool.Inspect ->
-                SceneObjectDragger.grab(
-                    rays = rays,
-                    objects = editor.visibleObjects,
-                    transform = editor.sceneToWorld,
-                )
-            is SceneTool.Place,
-            is SceneTool.AlignOrigin,
-            -> null
-        }
-
-    fun moveScene(
-        direction: SceneMoveDirection,
-        camera: ViewportCamera?,
-        dispatch: (ArEngineAction) -> Unit,
-    ) {
-        if (camera == null) return
-        dispatch(ArEngineAction.MoveScene(direction = direction, cameraFacing = camera.groundFacing()))
-    }
-
-    fun handleObjectDrag(
-        editor: SceneEditorState,
-        drag: SceneObjectDrag,
-        rays: ViewportRays,
-        dispatch: (ArEngineAction) -> Unit,
-    ): SceneObjectDrag {
-        val current = editor.visibleObjects.firstOrNull { it.id == drag.objectId } ?: return drag
-        val step = SceneObjectDragger.step(drag, current, rays, editor.sceneToWorld)
-        step.position?.let { moved ->
-            dispatch(ArEngineAction.UpdatePlacedObject(current.copy(position = moved), System.currentTimeMillis()))
-        }
-        return step.drag
-    }
-
-    fun handleViewportTap(
-        editor: SceneEditorState,
-        rays: ViewportRays,
-        dispatch: (ArEngineAction) -> Unit,
-    ) {
-        if (editor.activeScene == null || editor.placement is ScenePlacement.Locating) return
-        when (val tool = editor.activeTool) {
-            is SceneTool.Place -> {
-                val placementPos =
-                    SceneRayPicker.computePlacementPosition(
-                        rays = rays,
-                        anchorKind = tool.assetId.defaultAnchorKind,
-                        transform = editor.sceneToWorld,
-                    )
-                val placed =
-                    PlacedObject(
-                        id = PlacedObjectId.random(),
-                        assetId = tool.assetId,
-                        position = placementPos,
-                        anchorKind = tool.assetId.defaultAnchorKind,
-                    )
-                dispatch(ArEngineAction.AddPlacedObject(placed, System.currentTimeMillis()))
-            }
-            is SceneTool.Inspect -> {
-                val hitId =
-                    SceneRayPicker.pickObject(
-                        rays = rays,
-                        objects = editor.visibleObjects,
-                        transform = editor.sceneToWorld,
-                    )
-                dispatch(ArEngineAction.SelectObject(hitId))
-            }
-            is SceneTool.AlignOrigin -> dispatch(ArEngineAction.SetSceneTool(SceneTool.Inspect))
-        }
-    }
-}
 
 @Composable
 fun ScenesManagerDialog(
@@ -292,14 +185,6 @@ private fun SceneListRow(
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val anchor = scene.anchor
-    val spotLabel =
-        when {
-            anchor == null -> "no spot"
-            currentGeoOrigin == null -> "spot saved"
-            else -> ScenePlacementText.distance(currentGeoOrigin.distanceTo(anchor.origin))
-        }
-
     Surface(
         color = if (isActive) Color(0xFF1A3A46) else Color(0xFF12232C),
         shape = RoundedCornerShape(10.dp),
@@ -320,7 +205,7 @@ private fun SceneListRow(
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = "${scene.objects.size} obj | $spotLabel",
+                    text = ScenePlacementText.sceneSummary(scene, currentGeoOrigin),
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                     color = Color(0xFF90B8C4),
                 )

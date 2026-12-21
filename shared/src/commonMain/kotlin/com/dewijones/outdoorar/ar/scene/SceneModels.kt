@@ -3,9 +3,9 @@ package com.dewijones.outdoorar.ar.scene
 import com.dewijones.outdoorar.ar.math.Degrees
 import com.dewijones.outdoorar.ar.math.Meters
 import com.dewijones.outdoorar.ar.math.PositiveMeters
+import com.dewijones.outdoorar.ar.math.PreciseDegrees
+import com.dewijones.outdoorar.ar.math.PreciseRadians
 import com.dewijones.outdoorar.ar.math.Vec3
-import com.dewijones.outdoorar.ar.math.degreesFromRadians
-import com.dewijones.outdoorar.ar.math.radiansFromDegrees
 import kotlin.jvm.JvmInline
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -18,6 +18,11 @@ import kotlin.uuid.Uuid
 value class SceneId(val value: String) {
     init {
         require(value.isNotBlank()) { "SceneId must not be blank" }
+    }
+
+    companion object {
+        @OptIn(ExperimentalUuidApi::class)
+        fun random(): SceneId = SceneId("scene_${Uuid.random().toString().take(8)}")
     }
 }
 
@@ -35,6 +40,9 @@ value class PlacedObjectId(val value: String) {
 
 @JvmInline
 value class Latitude private constructor(val value: Double) {
+    val degrees: PreciseDegrees
+        get() = PreciseDegrees(value)
+
     companion object {
         fun ofOrNull(value: Double): Latitude? = if (value.isFinite() && value in -90.0..90.0) Latitude(value) else null
 
@@ -44,6 +52,9 @@ value class Latitude private constructor(val value: Double) {
 
 @JvmInline
 value class Longitude private constructor(val value: Double) {
+    val degrees: PreciseDegrees
+        get() = PreciseDegrees(value)
+
     companion object {
         fun ofOrNull(value: Double): Longitude? =
             if (value.isFinite() && value in -180.0..180.0) Longitude(value) else null
@@ -74,10 +85,10 @@ data class GeoOrigin(
     val accuracyMeters: PositiveMeters? = null,
 ) {
     fun distanceTo(other: GeoOrigin): Meters {
-        val lat1 = radiansFromDegrees(latitude.value)
-        val lat2 = radiansFromDegrees(other.latitude.value)
-        val dLat = radiansFromDegrees(other.latitude.value - latitude.value)
-        val dLon = radiansFromDegrees(other.longitude.value - longitude.value)
+        val lat1 = latitude.degrees.toRadians().value
+        val lat2 = other.latitude.degrees.toRadians().value
+        val dLat = (other.latitude.degrees - latitude.degrees).toRadians().value
+        val dLon = (other.longitude.degrees - longitude.degrees).toRadians().value
         val sinLat = sin(dLat / 2.0)
         val sinLon = sin(dLon / 2.0)
         val a = sinLat * sinLat + cos(lat1) * cos(lat2) * sinLon * sinLon
@@ -86,9 +97,9 @@ data class GeoOrigin(
     }
 
     fun offsetTo(other: GeoOrigin): GeoOffset {
-        val middleLatitude = radiansFromDegrees((latitude.value + other.latitude.value) / 2.0)
-        val eastRadians = radiansFromDegrees(wrapDegrees(other.longitude.value - longitude.value))
-        val northRadians = radiansFromDegrees(other.latitude.value - latitude.value)
+        val middleLatitude = ((latitude.degrees + other.latitude.degrees) / 2.0).toRadians().value
+        val eastRadians = wrapped(other.longitude.degrees - longitude.degrees).toRadians().value
+        val northRadians = (other.latitude.degrees - latitude.degrees).toRadians().value
         return GeoOffset(
             east = Meters((EARTH_RADIUS_METERS * eastRadians * cos(middleLatitude)).toFloat()),
             north = Meters((EARTH_RADIUS_METERS * northRadians).toFloat()),
@@ -96,17 +107,18 @@ data class GeoOrigin(
     }
 
     fun displacedBy(offset: GeoOffset): GeoOrigin {
-        val newLatitude = latitude.value + degreesFromRadians(offset.north.value / EARTH_RADIUS_METERS)
-        val middleLatitude = radiansFromDegrees((latitude.value + newLatitude) / 2.0)
-        val eastDegrees = degreesFromRadians(offset.east.value / (EARTH_RADIUS_METERS * cos(middleLatitude)))
+        val newLatitude = latitude.degrees + PreciseRadians(offset.north.value / EARTH_RADIUS_METERS).toDegrees()
+        val middleLatitude = ((latitude.degrees + newLatitude) / 2.0).toRadians().value
+        val east = PreciseRadians(offset.east.value / (EARTH_RADIUS_METERS * cos(middleLatitude))).toDegrees()
         return GeoOrigin(
-            latitude = Latitude.clamped(newLatitude),
-            longitude = Longitude.clamped(wrapDegrees(longitude.value + eastDegrees)),
+            latitude = Latitude.clamped(newLatitude.value),
+            longitude = Longitude.clamped(wrapped(longitude.degrees + east).value),
             accuracyMeters = accuracyMeters,
         )
     }
 
-    private fun wrapDegrees(degrees: Double): Double = (degrees + 540.0).mod(360.0) - 180.0
+    private fun wrapped(degrees: PreciseDegrees): PreciseDegrees =
+        PreciseDegrees((degrees.value + 540.0).mod(360.0) - 180.0)
 
     companion object {
         private const val EARTH_RADIUS_METERS = 6_371_000.0
@@ -217,4 +229,37 @@ data class ArScene(
 ) {
     val anchor: GeoAnchor?
         get() = if (origin != null && sceneNorth != null) GeoAnchor(origin, sceneNorth) else null
+
+    fun renamed(
+        newName: String,
+        nowEpochMs: Long,
+    ): ArScene = copy(name = newName.trim().ifEmpty { name }, updatedAtEpochMs = nowEpochMs)
+
+    fun duplicated(nowEpochMs: Long): ArScene =
+        copy(
+            id = SceneId.random(),
+            name = "$name Copy",
+            createdAtEpochMs = nowEpochMs,
+            updatedAtEpochMs = nowEpochMs,
+            objects = objects.map { obj -> obj.copy(id = PlacedObjectId.random()) },
+        )
+
+    companion object {
+        const val UNTITLED_NAME = "Untitled Scene"
+
+        fun create(
+            name: String,
+            nowEpochMs: Long,
+            origin: GeoOrigin? = null,
+        ): ArScene =
+            ArScene(
+                id = SceneId.random(),
+                name = name.trim().ifEmpty { UNTITLED_NAME },
+                origin = origin,
+                calibrationHeading = Degrees.ZERO,
+                createdAtEpochMs = nowEpochMs,
+                updatedAtEpochMs = nowEpochMs,
+                objects = emptyList(),
+            )
+    }
 }
