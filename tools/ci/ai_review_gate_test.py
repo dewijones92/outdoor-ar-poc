@@ -60,6 +60,9 @@ elif isinstance(answer, dict) and "__sequence__" in answer:
     counts[path] = counts.get(path, 0) + 1
     counts_file.write_text(json.dumps(counts))
     answer = answer["__sequence__"][min(counts[path], len(answer["__sequence__"])) - 1]
+if answer == "fail":
+    sys.stderr.write("HTTP 500: Internal Server Error (" + path + ")\\n")
+    sys.exit(1)
 print(json.dumps(answer))
 '''
 
@@ -1009,6 +1012,54 @@ class GateEventsTest(unittest.TestCase):
         self.assertIn("PR #12 is judged on another PR's run, so its exemption is not posted", done.stdout)
         self.assertIn("gh workflow run ai-review.yml -f pr=12", done.stdout)
 
+    def test_a_failed_late_peer_lookup_leaves_pending_not_the_exemption(self):
+        late_lookup_fails = {"__sequence__": [[on_head(7)], [on_head(7)], "fail"]}
+        cases = (
+            ("path filters", pr(), changed("app/src/main/assets/sample_garden_sphere.png")),
+            ("dependabot", pr(author="dependabot[bot]", commits=1), {}),
+        )
+        for name, pull, files in cases:
+            with self.subTest(exemption=name):
+                routes = {
+                    **files,
+                    f"repos/{REPO}/commits/{HEAD}/pulls": late_lookup_fails,
+                }
+
+                done, calls = Gate(self, pull=pull, extra_routes=routes).run()
+
+                self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+                self.assertEqual(
+                    ["pending", "success", "pending"], [p["state"] for p in Gate.all_posts(calls)]
+                )
+                self.assertEqual(["success"], [p["state"] for p in Gate.posted(calls)])
+                self.assertIn("an API call failed, so the status is left pending", done.stdout)
+
+    def test_a_base_that_moves_while_late_peers_are_judged_is_judged_again(self):
+        late_peer = {"__sequence__": [[on_head(7)], [on_head(7)], [on_head(7), on_head(9)]]}
+        cases = (
+            ("path filters", pr(), changed("app/src/main/assets/sample_garden_sphere.png")),
+            ("dependabot", pr(author="dependabot[bot]", commits=1), {}),
+        )
+        for name, pull, files in cases:
+            with self.subTest(exemption=name):
+                base_moves = {"__sequence__": [pull, pull, {**pull, "base": {"sha": OLDER}}]}
+                routes = {
+                    **files,
+                    **config_at(OLDER, *REAL_EXCLUSIONS),
+                    f"repos/{REPO}/pulls/7": base_moves,
+                    f"repos/{REPO}/commits/{HEAD}/pulls": late_peer,
+                    f"repos/{REPO}/pulls/9": pr(number=9),
+                    f"repos/{REPO}/pulls/9/reviews": [review(HEAD)],
+                }
+
+                done, calls = Gate(self, pull=pull, extra_routes=routes).run()
+
+                self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+                verdicts = Gate.posted(calls)
+                self.assertEqual(["success", "failure"], [p["state"] for p in verdicts])
+                self.assertIn("moved while its late peers were judged", done.stdout)
+                self.assertIn("the verdict judged again is not posted", done.stdout)
+
     def test_recovery_posts_no_verdict_on_a_head_a_peer_has_moved_to(self):
         moved = "d" * 40
         event = {
@@ -1030,6 +1081,61 @@ class GateEventsTest(unittest.TestCase):
         self.assertIn(f"repos/{REPO}/statuses/{moved}", [p["path"] for p in Gate.judging(calls)])
         self.assertIn("PR #12 was found on bbbbbbb but has moved to ddddddd", done.stdout)
         self.assertIn("recovery posts no verdict on the head it moved to", done.stdout)
+
+    def test_recovery_does_not_post_a_review_s_success_while_a_different_base_peer_shares_the_head(self):
+        event = {
+            "action": "synchronize",
+            "pull_request": {"number": 7, "state": "open", "head": {"sha": OLDER, "repo": {"full_name": REPO}}},
+        }
+        routes = {
+            f"repos/{REPO}/commits/{OLDER}/pulls": [on_head(7, HEAD), on_head(12, OLDER), on_head(14, OLDER)],
+            f"repos/{REPO}/pulls/12": pr(number=12, head=OLDER),
+            f"repos/{REPO}/pulls/12/reviews": [review(OLDER)],
+            f"repos/{REPO}/pulls/14": {**pr(number=14, head=OLDER), "base": {"sha": OLDER}},
+            f"repos/{REPO}/pulls/14/reviews": [],
+            f"repos/{REPO}/pulls/14/files": [{"filename": "app/src/main/java/com/dewijones/outdoorar/MainActivity.kt"}],
+            f"repos/{REPO}/commits/{OLDER}/check-runs": {"check_runs": []},
+        }
+
+        done, calls = Gate(self, reviews=[review(HEAD)], extra_routes=routes).run("pull_request", event)
+
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        on_older = [p["state"] for p in Gate.posted(calls) if p["path"] == f"repos/{REPO}/statuses/{OLDER}"]
+        self.assertNotIn("success", on_older)
+        self.assertEqual("failure", on_older[-1])
+        self.assertIn("share head bbbbbbb on another base, so its review's success is not posted", done.stdout)
+
+    def test_recovery_judges_peers_a_recovery_run_discovers(self):
+        moved = "d" * 40
+        event = {
+            "action": "synchronize",
+            "pull_request": {"number": 7, "state": "open", "head": {"sha": OLDER, "repo": {"full_name": REPO}}},
+        }
+        discovered_late = {
+            "__sequence__": [
+                [on_head(7, HEAD), on_head(12, OLDER)],
+                [on_head(7, HEAD), on_head(12, OLDER), on_head(13, OLDER)],
+            ]
+        }
+        routes = {
+            f"repos/{REPO}/commits/{OLDER}/pulls": discovered_late,
+            f"repos/{REPO}/pulls/12": pr(number=12, head=moved),
+            f"repos/{REPO}/pulls/12/reviews": [],
+            f"repos/{REPO}/pulls/12/files": [{"filename": "app/src/main/java/com/dewijones/outdoorar/MainActivity.kt"}],
+            f"repos/{REPO}/commits/{moved}/check-runs": {"check_runs": []},
+            f"repos/{REPO}/pulls/13": pr(number=13, head=OLDER),
+            f"repos/{REPO}/pulls/13/reviews": [review(OLDER)],
+            f"repos/{REPO}/commits/{OLDER}/check-runs": {"check_runs": []},
+        }
+
+        done, calls = Gate(self, reviews=[review(HEAD)], extra_routes=routes).run("pull_request", event)
+
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        verdicts = {p["path"]: p["state"] for p in Gate.posted(calls)}
+        self.assertEqual(
+            {f"repos/{REPO}/statuses/{HEAD}": "success", f"repos/{REPO}/statuses/{OLDER}": "success"}, verdicts
+        )
+        self.assertIn("open PR(s) [13] on bbbbbbb are judged again", done.stdout)
 
     def test_an_edit_judges_the_pr_against_its_current_base(self):
         event = {"action": "edited", "pull_request": {"number": 7}, "changes": {"base": {"ref": {"from": "feat/x"}}}}

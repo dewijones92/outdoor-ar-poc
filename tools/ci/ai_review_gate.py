@@ -15,19 +15,24 @@ reply stamped with the head never passes. Dependabot's PR is exempt only when de
 Neither exemption (Dependabot, or path filters below) is granted while another open PR has the same head commit, since
 the status is per commit and would speak for that PR's diff too, and an exemption is withdrawn if such a PR appears
 before the verdict is posted, or posted over if one appears as it is posted. The verdict posted over is judged again
-on evidence read at that moment, with pending posted again first so a read that fails leaves pending rather than
-the exemption's success (the head's check runs, this PR's reviews, and the reviews on every peer sharing
+on evidence read at that moment, with pending posted again first — and over the success if listing the peers itself
+fails — so a read that fails leaves pending rather than the exemption's success (the head's check runs, this PR's
+reviews, and the reviews on every peer sharing
 the head and its base, since such a peer may hold a full review of the same diff with no check run of its own; a
 peer on another base was reviewed on a different diff, so its reviews are not pooled), so a review of the head
 completed in between, or left on a same-base peer, is honoured, not overwritten by the failure cached from the
-first read. Dependabot's commits must end at the head.
+first read. The PR is read once more before that verdict is posted, and a head or base that moved while the evidence
+was read is judged again instead. Dependabot's commits must end at the head.
 Reviews are read to the last page. Every run posts pending on the head before judging: before any read when the event
 names the head (pull_request, pull_request_review, or a CodeRabbit check_run listing the PR), otherwise just after
 reading the PR, so a run that fails after that leaves pending, never an earlier success; a current head the event did
 not name gets pending straight after the PR read. If the PR has left the head the event named, on any attempt, the open
-PRs still on that head are judged again, but never posted an exemption, which only their own runs post; a peer that
+PRs still on that head are judged again, but never posted an exemption, which only their own runs post, and a
+reviewed peer's success is not posted by that judgement while another PR shares the head on a different base,
+since the status would speak for that PR's unreviewed diff — pending is left there for their own runs; a peer that
 has itself moved to another head is not judged there either — recovery leaves it pending and posts no verdict on
-the head it moved to, whose own runs settle it. The PR is read
+the head it moved to, whose own runs settle it. Peers a recovery judgement discovers are judged by the same run,
+so a verdict recovery's pending overwrote on the event's head is restored before the run ends. The PR is read
 again just before the verdict is posted; when its head or base moved meanwhile it is judged again, up to JUDGE_ATTEMPTS
 times, the head it moved to is marked pending, and a PR still moving after that is left pending.
 An unfinished run (queued or in_progress) makes the status pending only while its started_at (created_at when it has
@@ -475,6 +480,20 @@ def judge(
             f"verdict on the head it moved to, whose own runs settle it, so {context}={state} is not posted"
         )
         return True, stranded
+    if recovering and state == "success" and not exempted and not any(counted_as_reviewed(r) for r in runs):
+        different_base = []
+        for other in others_on_head(repo, number, head):
+            other_base = ((gh_api(f"repos/{repo}/pulls/{other}") or {}).get("base") or {}).get("sha")
+            if other_base != base:
+                different_base.append(other)
+        if different_base:
+            log(
+                f"PR #{number} is judged on another PR's run and open PR(s) {different_base} share head "
+                f"{short(head)} on another base, so its review's success is not posted there: the status would "
+                "speak for their unreviewed diffs; their own runs settle the head"
+            )
+            post_judging(repo, head, context, target_url)
+            return True, stranded
     if exempted and recovering:
         state, description, reason = unexempted
         description = description[:MAX_DESCRIPTION]
@@ -493,7 +512,11 @@ def judge(
             )
     post_status(repo, head, state, context, description, target_url)
     if exempted and not recovering and state == "success":
-        late = others_on_head(repo, number, head)
+        try:
+            late = others_on_head(repo, number, head)
+        except ApiFailed:
+            post_judging(repo, head, context, target_url)
+            raise
         if late:
             post_judging(repo, head, context, target_url)
             fresh = gh_api(f"repos/{repo}/commits/{head}/check-runs?check_name={CODERABBIT_CHECK}&per_page={PAGE}")
@@ -516,6 +539,18 @@ def judge(
                 pr, own_reviews + peers_reviews, fresh_runs, (), pending_minutes=pending_minutes
             )
             description = description[:MAX_DESCRIPTION]
+            settled_now = gh_api(f"repos/{repo}/pulls/{number}")
+            head_now, base_now = settled_now["head"]["sha"], settled_now["base"]["sha"]
+            if (head_now, base_now) != (head, base):
+                log(
+                    f"PR #{number} moved while its late peers were judged (head {short(head)} -> "
+                    f"{short(head_now)}, base {short(base)} -> {short(base_now)}), so the verdict judged again "
+                    f"is not posted and {short(head)} keeps its pending"
+                )
+                head_repo_now = ((settled_now["head"].get("repo") or {}).get("full_name")) or "(deleted)"
+                if settled_now.get("state") == "open" and head_now != head and head_repo_now == repo:
+                    post_judging(repo, head_now, context, target_url)
+                return False, stranded
             log(
                 f"PR #{number}: open PR(s) {late} reached head {short(head)} as its exemption was posted, so the "
                 f"head is judged again on the evidence as it now stands and {context}={state} is posted over it "
@@ -577,10 +612,15 @@ def main() -> int:
             judged.add(number)
             hint = event_head(event_name, event, repo, number)
             stranded = judge_until_settled(repo, number, context, target_url, pending_minutes, hint)
-            for other in stranded:
+            queue = list(stranded)
+            while queue:
+                other = queue.pop(0)
                 if other not in judged:
                     judged.add(other)
-                    judge_until_settled(repo, other, context, target_url, pending_minutes, hint, recovering=True)
+                    found = judge_until_settled(
+                        repo, other, context, target_url, pending_minutes, hint, recovering=True
+                    )
+                    queue += [n for n in found if n not in judged and n not in queue]
     except BadInput as error:
         log(str(error))
         return 2
