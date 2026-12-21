@@ -863,6 +863,29 @@ class GateEventsTest(unittest.TestCase):
                 self.assertIn("late peer #9 is based on bbbbbbb, not ccccccc", done.stdout)
                 self.assertIn("judged again on the evidence as it now stands", done.stdout)
 
+    def test_a_failed_read_after_a_late_peer_is_found_leaves_pending_not_the_exemption(self):
+        late_peer = {"__sequence__": [[on_head(7)], [on_head(7)], [on_head(7), on_head(9)]]}
+        cases = (
+            ("path filters", pr(), changed("app/src/main/assets/sample_garden_sphere.png")),
+            ("dependabot", pr(author="dependabot[bot]", commits=1), {}),
+        )
+        for name, pull, files in cases:
+            with self.subTest(exemption=name):
+                routes = {
+                    **files,
+                    f"repos/{REPO}/commits/{HEAD}/pulls": late_peer,
+                    f"repos/{REPO}/pulls/9": "fail",
+                }
+
+                done, calls = Gate(self, pull=pull, extra_routes=routes).run()
+
+                self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+                self.assertEqual(
+                    ["pending", "success", "pending"], [p["state"] for p in Gate.all_posts(calls)]
+                )
+                self.assertEqual(["success"], [p["state"] for p in Gate.posted(calls)])
+                self.assertIn("an API call failed, so the status is left pending", done.stdout)
+
     def test_a_pr_that_moves_to_a_new_head_on_its_last_attempt_leaves_that_head_pending(self):
         heads = [HEAD, OLDER, "d" * 40, "e" * 40]
         reads = [pr(head=heads[0])]

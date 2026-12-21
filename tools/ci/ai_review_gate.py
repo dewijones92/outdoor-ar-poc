@@ -15,7 +15,8 @@ reply stamped with the head never passes. Dependabot's PR is exempt only when de
 Neither exemption (Dependabot, or path filters below) is granted while another open PR has the same head commit, since
 the status is per commit and would speak for that PR's diff too, and an exemption is withdrawn if such a PR appears
 before the verdict is posted, or posted over if one appears as it is posted. The verdict posted over is judged again
-on evidence read at that moment (the head's check runs, this PR's reviews, and the reviews on every peer sharing
+on evidence read at that moment, with pending posted again first so a read that fails leaves pending rather than
+the exemption's success (the head's check runs, this PR's reviews, and the reviews on every peer sharing
 the head and its base, since such a peer may hold a full review of the same diff with no check run of its own; a
 peer on another base was reviewed on a different diff, so its reviews are not pooled), so a review of the head
 completed in between, or left on a same-base peer, is honoured, not overwritten by the failure cached from the
@@ -486,6 +487,7 @@ def judge(
     if exempted and not recovering and state == "success":
         late = others_on_head(repo, number, head)
         if late:
+            post_judging(repo, head, context, target_url)
             fresh = gh_api(f"repos/{repo}/commits/{head}/check-runs?check_name={CODERABBIT_CHECK}&per_page={PAGE}")
             fresh = fresh or {}
             fresh_runs = [
