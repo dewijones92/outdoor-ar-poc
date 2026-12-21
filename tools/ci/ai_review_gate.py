@@ -490,11 +490,12 @@ def judge(
             fresh_runs = [
                 r for r in fresh.get("check_runs") or [] if (r.get("app") or {}).get("slug") == CODERABBIT_APP
             ]
+            own_reviews = gh_pages(f"repos/{repo}/pulls/{number}/reviews", max_pages=None)
             peers_reviews = [
                 r for peer in late for r in gh_pages(f"repos/{repo}/pulls/{peer}/reviews", max_pages=None)
             ]
             state, description, reason = decide(
-                pr, reviews + peers_reviews, fresh_runs, (), pending_minutes=pending_minutes
+                pr, own_reviews + peers_reviews, fresh_runs, (), pending_minutes=pending_minutes
             )
             description = description[:MAX_DESCRIPTION]
             log(

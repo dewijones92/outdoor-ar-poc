@@ -811,6 +811,30 @@ class GateEventsTest(unittest.TestCase):
                 self.assertIn("CodeRabbit reviewed aaaaaaa", verdicts[1]["description"])
                 self.assertIn("judged again on the evidence as it now stands", done.stdout)
 
+    def test_a_full_review_posted_on_this_pr_as_an_exemption_is_posted_is_honoured_not_posted_over(self):
+        late_peer = {"__sequence__": [[on_head(7)], [on_head(7)], [on_head(7), on_head(9)]]}
+        own_reviews = {"__sequence__": [[], [review(HEAD)]]}
+        cases = (
+            ("path filters", pr(), changed("app/src/main/assets/sample_garden_sphere.png")),
+            ("dependabot", pr(author="dependabot[bot]", commits=1), {}),
+        )
+        for name, pull, files in cases:
+            with self.subTest(exemption=name):
+                routes = {
+                    **files,
+                    f"repos/{REPO}/commits/{HEAD}/pulls": late_peer,
+                    f"repos/{REPO}/pulls/7/reviews": own_reviews,
+                    f"repos/{REPO}/pulls/9/reviews": [],
+                }
+
+                done, calls = Gate(self, pull=pull, extra_routes=routes).run()
+
+                self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+                verdicts = Gate.posted(calls)
+                self.assertEqual(["success", "success"], [p["state"] for p in verdicts])
+                self.assertIn("CodeRabbit reviewed aaaaaaa", verdicts[1]["description"])
+                self.assertIn("judged again on the evidence as it now stands", done.stdout)
+
     def test_a_pr_that_moves_to_a_new_head_on_its_last_attempt_leaves_that_head_pending(self):
         heads = [HEAD, OLDER, "d" * 40, "e" * 40]
         reads = [pr(head=heads[0])]
