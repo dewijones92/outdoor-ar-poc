@@ -1,3 +1,4 @@
+import { combineBannerText } from './bannerText';
 import { WebEngine, WebShellTexts, assetCatalog, type WebSceneFile } from './brain';
 import { startRearCamera, stopCamera } from './camera';
 import {
@@ -440,8 +441,7 @@ export class App {
     element('scene-name').textContent = view.sceneName ?? 'No scene open';
     element('scene-status').textContent = status;
     const warning = this.storageMessage !== status ? this.storageMessage : null;
-    const combined = [this.noticeMessage, warning].filter((part) => part).join(' ');
-    const bannerText = view.banner ?? (combined === '' ? null : combined);
+    const bannerText = combineBannerText(view.banner, this.noticeMessage, warning);
     const banner = element('banner');
     banner.textContent = bannerText ?? '';
     banner.hidden = !bannerText;
