@@ -15,10 +15,11 @@ reply stamped with the head never passes. Dependabot's PR is exempt only when de
 Neither exemption (Dependabot, or path filters below) is granted while another open PR has the same head commit, since
 the status is per commit and would speak for that PR's diff too, and an exemption is withdrawn if such a PR appears
 before the verdict is posted, or posted over if one appears as it is posted. The verdict posted over is judged again
-on evidence read at that moment (the head's check runs, and the reviews on every PR sharing the head, since a peer
-may hold a full review of it with no check run of its own), so a review of the head completed in between, or left on
-a peer, is honoured, not overwritten by the failure cached from the first read. Dependabot's commits must end at
-the head.
+on evidence read at that moment (the head's check runs, this PR's reviews, and the reviews on every peer sharing
+the head and its base, since such a peer may hold a full review of the same diff with no check run of its own; a
+peer on another base was reviewed on a different diff, so its reviews are not pooled), so a review of the head
+completed in between, or left on a same-base peer, is honoured, not overwritten by the failure cached from the
+first read. Dependabot's commits must end at the head.
 Reviews are read to the last page. Every run posts pending on the head before judging: before any read when the event
 names the head (pull_request, pull_request_review, or a CodeRabbit check_run listing the PR), otherwise just after
 reading the PR, so a run that fails after that leaves pending, never an earlier success; a current head the event did
@@ -491,9 +492,16 @@ def judge(
                 r for r in fresh.get("check_runs") or [] if (r.get("app") or {}).get("slug") == CODERABBIT_APP
             ]
             own_reviews = gh_pages(f"repos/{repo}/pulls/{number}/reviews", max_pages=None)
-            peers_reviews = [
-                r for peer in late for r in gh_pages(f"repos/{repo}/pulls/{peer}/reviews", max_pages=None)
-            ]
+            peers_reviews = []
+            for peer in late:
+                peer_base = ((gh_api(f"repos/{repo}/pulls/{peer}") or {}).get("base") or {}).get("sha")
+                if peer_base != base:
+                    log(
+                        f"PR #{number}: late peer #{peer} is based on {short(peer_base)}, not {short(base)}, so "
+                        "its reviews cover a different diff and are not pooled into the re-judgement"
+                    )
+                    continue
+                peers_reviews += gh_pages(f"repos/{repo}/pulls/{peer}/reviews", max_pages=None)
             state, description, reason = decide(
                 pr, own_reviews + peers_reviews, fresh_runs, (), pending_minutes=pending_minutes
             )
