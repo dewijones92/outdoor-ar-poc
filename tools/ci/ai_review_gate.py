@@ -32,7 +32,8 @@ PRs still on that head are judged again, but never posted an exemption, which on
 reviewed peer's success is not posted by that judgement while another PR shares the head on a different base,
 since the status would speak for that PR's unreviewed diff — pending is left there for their own runs, and the PR
 and its peers are read once more just before such a success would be posted, in case either changed while the
-peers were checked; a peer that
+peers were checked — a base that alone changed is judged again at once, since a base change may emit no event,
+while a head that changed stops the judgement there; a peer that
 has itself moved to another head is not judged there either — recovery leaves it pending and posts no verdict on
 the head it moved to, whose own runs settle it. Peers a recovery judgement discovers are judged by the same run,
 so a verdict recovery's pending overwrote on the event's head is restored before the run ends. The PR is read
@@ -270,6 +271,15 @@ def different_base_peers(repo: str, number: int, head: str, base: str) -> list[i
     return found
 
 
+def movement_since(repo: str, number: int, head: str, base: str):
+    settled_now = gh_api(f"repos/{repo}/pulls/{number}")
+    if settled_now["head"]["sha"] != head:
+        return "head", settled_now
+    if settled_now["base"]["sha"] != base:
+        return "base", settled_now
+    return "", settled_now
+
+
 def not_exempt_because_shared(shared_with: list) -> str:
     return (
         f"open PR(s) {list(shared_with)} share this head commit and the status is per commit, so an exemption "
@@ -495,19 +505,28 @@ def judge(
     if recovering and state == "success" and not exempted and not any(counted_as_reviewed(r) for r in runs):
         different_base = different_base_peers(repo, number, head, base)
         if not different_base:
-            settled_now = gh_api(f"repos/{repo}/pulls/{number}")
-            head_now, base_now = settled_now["head"]["sha"], settled_now["base"]["sha"]
-            if (head_now, base_now) != (head, base):
+            movement, settled_now = movement_since(repo, number, head, base)
+            if not movement:
+                different_base = different_base_peers(repo, number, head, base)
+            if not different_base and not movement:
+                movement, settled_now = movement_since(repo, number, head, base)
+            if movement == "head":
+                head_now = settled_now["head"]["sha"]
                 log(
-                    f"PR #{number} moved while recovery checked its peers (head {short(head)} -> "
-                    f"{short(head_now)}, base {short(base)} -> {short(base_now)}), so its review's success is "
-                    f"not posted on {short(head)}; its own runs settle the head it is on now"
+                    f"PR #{number} moved to {short(head_now)} while recovery checked its peers, so its "
+                    f"review's success is not posted on {short(head)}; its own runs settle the head it is on now"
                 )
                 head_repo_now = ((settled_now["head"].get("repo") or {}).get("full_name")) or "(deleted)"
-                if settled_now.get("state") == "open" and head_now != head and head_repo_now == repo:
+                if settled_now.get("state") == "open" and head_repo_now == repo:
                     post_judging(repo, head_now, context, target_url)
                 return True, stranded
-            different_base = different_base_peers(repo, number, head, base)
+            if movement == "base":
+                log(
+                    f"PR #{number}'s base moved from {short(base)} to {short(settled_now['base']['sha'])} "
+                    "while recovery checked its peers, so its review's success is not posted: the review "
+                    "covered the old base, and a base change may emit no event, so it is judged again now"
+                )
+                return False, stranded
         if different_base:
             log(
                 f"PR #{number} is judged on another PR's run and open PR(s) {different_base} share head "

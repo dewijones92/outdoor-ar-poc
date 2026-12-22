@@ -1134,6 +1134,77 @@ class GateEventsTest(unittest.TestCase):
         self.assertEqual(["pending", "pending", "pending"], on_older)
         self.assertIn("share head bbbbbbb on another base, so its review's success is not posted", done.stdout)
 
+    def test_recovery_retries_when_only_the_base_moves_while_peers_are_checked(self):
+        other_base = "e" * 40
+        event = {
+            "action": "synchronize",
+            "pull_request": {"number": 7, "state": "open", "head": {"sha": OLDER, "repo": {"full_name": REPO}}},
+        }
+        peer = pr(number=12, head=OLDER)
+        routes = {
+            f"repos/{REPO}/commits/{OLDER}/pulls": [on_head(7, HEAD), on_head(12, OLDER)],
+            f"repos/{REPO}/pulls/12": {"__sequence__": [peer, peer, {**peer, "base": {"sha": other_base}}]},
+            f"repos/{REPO}/pulls/12/reviews": [review(OLDER)],
+            f"repos/{REPO}/commits/{OLDER}/check-runs": {"check_runs": []},
+        }
+
+        done, calls = Gate(self, reviews=[review(HEAD)], extra_routes=routes).run("pull_request", event)
+
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        verdicts = {p["path"]: p["state"] for p in Gate.posted(calls)}
+        self.assertEqual(
+            {f"repos/{REPO}/statuses/{HEAD}": "success", f"repos/{REPO}/statuses/{OLDER}": "success"}, verdicts
+        )
+        self.assertIn("'s base moved from ccccccc to eeeeeee while recovery checked its peers", done.stdout)
+
+    def test_recovery_retries_when_the_base_moves_during_the_second_peer_scan(self):
+        other_base = "e" * 40
+        event = {
+            "action": "synchronize",
+            "pull_request": {"number": 7, "state": "open", "head": {"sha": OLDER, "repo": {"full_name": REPO}}},
+        }
+        peer = pr(number=12, head=OLDER)
+        routes = {
+            f"repos/{REPO}/commits/{OLDER}/pulls": [on_head(7, HEAD), on_head(12, OLDER)],
+            f"repos/{REPO}/pulls/12": {"__sequence__": [peer, peer, peer, {**peer, "base": {"sha": other_base}}]},
+            f"repos/{REPO}/pulls/12/reviews": [review(OLDER)],
+            f"repos/{REPO}/commits/{OLDER}/check-runs": {"check_runs": []},
+        }
+
+        done, calls = Gate(self, reviews=[review(HEAD)], extra_routes=routes).run("pull_request", event)
+
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        on_older = [
+            p["state"] for p in Gate.all_posts(calls) if p["path"] == f"repos/{REPO}/statuses/{OLDER}"
+        ]
+        self.assertEqual(["pending", "pending", "pending", "success"], on_older)
+        self.assertIn("'s base moved from ccccccc to eeeeeee while recovery checked its peers", done.stdout)
+
+    def test_recovery_still_stops_when_the_head_moves_while_peers_are_checked(self):
+        moved = "d" * 40
+        event = {
+            "action": "synchronize",
+            "pull_request": {"number": 7, "state": "open", "head": {"sha": OLDER, "repo": {"full_name": REPO}}},
+        }
+        peer = pr(number=12, head=OLDER)
+        routes = {
+            f"repos/{REPO}/commits/{OLDER}/pulls": [on_head(7, HEAD), on_head(12, OLDER)],
+            f"repos/{REPO}/pulls/12": {"__sequence__": [peer, peer, pr(number=12, head=moved)]},
+            f"repos/{REPO}/pulls/12/reviews": [review(OLDER)],
+            f"repos/{REPO}/commits/{OLDER}/check-runs": {"check_runs": []},
+        }
+
+        done, calls = Gate(self, reviews=[review(HEAD)], extra_routes=routes).run("pull_request", event)
+
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        verdicts = {p["path"]: p["state"] for p in Gate.posted(calls)}
+        self.assertEqual({f"repos/{REPO}/statuses/{HEAD}": "success"}, verdicts)
+        on_moved = [
+            p["state"] for p in Gate.all_posts(calls) if p["path"] == f"repos/{REPO}/statuses/{moved}"
+        ]
+        self.assertEqual(["pending"], on_moved)
+        self.assertIn("moved to ddddddd while recovery checked its peers", done.stdout)
+
     def test_a_late_peer_that_retargets_while_its_reviews_are_read_is_not_pooled(self):
         late_peer = {"__sequence__": [[on_head(7)], [on_head(7)], [on_head(7), on_head(9)]]}
         retargeting_peer = {"__sequence__": [pr(number=9), {**pr(number=9), "base": {"sha": OLDER}}]}
