@@ -19,7 +19,8 @@ on evidence read at that moment, with pending posted again first — and over th
 fails — so a read that fails leaves pending rather than the exemption's success (the head's check runs, this PR's
 reviews, and the reviews on every peer sharing
 the head and its base, since such a peer may hold a full review of the same diff with no check run of its own; a
-peer on another base was reviewed on a different diff, so its reviews are not pooled), so a review of the head
+peer on another base was reviewed on a different diff, so its reviews are not pooled, and each pooled peer is read
+again after its reviews are fetched and dropped if its base has moved), so a review of the head
 completed in between, or left on a same-base peer, is honoured, not overwritten by the failure cached from the
 first read. The PR is read once more before that verdict is posted, and a head or base that moved while the evidence
 was read is judged again instead. Dependabot's commits must end at the head.
@@ -29,7 +30,9 @@ reading the PR, so a run that fails after that leaves pending, never an earlier 
 not name gets pending straight after the PR read. If the PR has left the head the event named, on any attempt, the open
 PRs still on that head are judged again, but never posted an exemption, which only their own runs post, and a
 reviewed peer's success is not posted by that judgement while another PR shares the head on a different base,
-since the status would speak for that PR's unreviewed diff — pending is left there for their own runs; a peer that
+since the status would speak for that PR's unreviewed diff — pending is left there for their own runs, and the PR
+and its peers are read once more just before such a success would be posted, in case either changed while the
+peers were checked; a peer that
 has itself moved to another head is not judged there either — recovery leaves it pending and posts no verdict on
 the head it moved to, whose own runs settle it. Peers a recovery judgement discovers are judged by the same run,
 so a verdict recovery's pending overwrote on the event's head is restored before the run ends. The PR is read
@@ -258,6 +261,15 @@ def others_on_head(repo: str, number: int, head: str) -> list[int]:
     )
 
 
+def different_base_peers(repo: str, number: int, head: str, base: str) -> list[int]:
+    found = []
+    for other in others_on_head(repo, number, head):
+        other_base = ((gh_api(f"repos/{repo}/pulls/{other}") or {}).get("base") or {}).get("sha")
+        if other_base != base:
+            found.append(other)
+    return found
+
+
 def not_exempt_because_shared(shared_with: list) -> str:
     return (
         f"open PR(s) {list(shared_with)} share this head commit and the status is per commit, so an exemption "
@@ -481,11 +493,21 @@ def judge(
         )
         return True, stranded
     if recovering and state == "success" and not exempted and not any(counted_as_reviewed(r) for r in runs):
-        different_base = []
-        for other in others_on_head(repo, number, head):
-            other_base = ((gh_api(f"repos/{repo}/pulls/{other}") or {}).get("base") or {}).get("sha")
-            if other_base != base:
-                different_base.append(other)
+        different_base = different_base_peers(repo, number, head, base)
+        if not different_base:
+            settled_now = gh_api(f"repos/{repo}/pulls/{number}")
+            head_now, base_now = settled_now["head"]["sha"], settled_now["base"]["sha"]
+            if (head_now, base_now) != (head, base):
+                log(
+                    f"PR #{number} moved while recovery checked its peers (head {short(head)} -> "
+                    f"{short(head_now)}, base {short(base)} -> {short(base_now)}), so its review's success is "
+                    f"not posted on {short(head)}; its own runs settle the head it is on now"
+                )
+                head_repo_now = ((settled_now["head"].get("repo") or {}).get("full_name")) or "(deleted)"
+                if settled_now.get("state") == "open" and head_now != head and head_repo_now == repo:
+                    post_judging(repo, head_now, context, target_url)
+                return True, stranded
+            different_base = different_base_peers(repo, number, head, base)
         if different_base:
             log(
                 f"PR #{number} is judged on another PR's run and open PR(s) {different_base} share head "
@@ -534,7 +556,15 @@ def judge(
                         "its reviews cover a different diff and are not pooled into the re-judgement"
                     )
                     continue
-                peers_reviews += gh_pages(f"repos/{repo}/pulls/{peer}/reviews", max_pages=None)
+                peer_reviews = gh_pages(f"repos/{repo}/pulls/{peer}/reviews", max_pages=None)
+                peer_base_now = ((gh_api(f"repos/{repo}/pulls/{peer}") or {}).get("base") or {}).get("sha")
+                if peer_base_now != base:
+                    log(
+                        f"PR #{number}: late peer #{peer} moved to base {short(peer_base_now)} while its reviews "
+                        "were read, so they may cover a different diff and are not pooled into the re-judgement"
+                    )
+                    continue
+                peers_reviews += peer_reviews
             state, description, reason = decide(
                 pr, own_reviews + peers_reviews, fresh_runs, (), pending_minutes=pending_minutes
             )
