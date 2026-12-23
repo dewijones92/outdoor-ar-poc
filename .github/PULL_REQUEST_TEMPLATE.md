@@ -27,9 +27,16 @@
 - [ ] Type-level invariants, single-brain state machine, and DRY single source of truth preserved (no scattered mode booleans, bare-float unit leaks, or duplicated landmark/config constants)
 - [ ] Unit tests added or updated for math, coordinate transforms, and state transitions
 
-## Visual / Device Evidence
+## 📸 Evidence
 
-<!-- For UI, rendering, or outdoor AR changes: describe Pixel 7 / emulator checks, attach screenshots, or link field-test notes. State "N/A" for non-UI/docs PRs. -->
+<!-- What is true now, one line each, for CI to prove. The cheapest proof that would catch the mistake is enough. Or one line: No evidence needed: the reason.
+- no-snap (test "part of a test's name"): what should be true
+- 04-scene-with-cube (screenshot): what should be on the screen. The id is the name of the picture: page.screenshot({ path: `${SHOTS}/04-scene-with-cube.png` }) in web/tests/e2e.
+-->
+
+## Checked on a Device
+
+<!-- What CI cannot show: Pixel 7 checks or field-test notes for UI, rendering, or outdoor AR changes. State "N/A" for non-UI/docs PRs. -->
 
 ## Risks and Rollback
 

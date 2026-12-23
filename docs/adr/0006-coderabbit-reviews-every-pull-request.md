@@ -17,6 +17,9 @@ three repositories, each with its own fixes.
 - `review-pr <number>` starts a separate agent that reads the change and posts a typed review. The required `AI review` status
   passes when the latest commit has one and nothing that blocks is open.
 - CodeRabbit may still review. Nothing waits for it.
+- `.github/evidence.json` switches on the evidence check: a pull request claims what is true now, `android-ci` and `web-ci`
+  keep the test results and pictures that show it, and the reviewer judges each claim. A claim that is not proven blocks. A
+  small change says `No evidence needed: <reason>`.
 - Emojis are welcome everywhere, as in the owner's other repositories.
 
 ## Consequences

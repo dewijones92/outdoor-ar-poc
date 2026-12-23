@@ -6,7 +6,11 @@ export default defineConfig({
   timeout: 60_000,
   fullyParallel: false,
   workers: 1,
-  reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]],
+  reporter: [
+    ['list'],
+    ['html', { open: 'never', outputFolder: 'playwright-report' }],
+    ['junit', { outputFile: 'test-results/smoke/junit.xml' }],
+  ],
   use: {
     baseURL: 'http://localhost:4173',
     trace: 'retain-on-failure',
