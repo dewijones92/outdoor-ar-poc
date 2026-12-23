@@ -64,7 +64,7 @@ jobs:
         run: npm run typecheck
 
       - name: Unit tests (capability detection and pop-up logic)
-        run: npm run test:unit -- --reporter=default --reporter=junit --outputFile.junit=test-results/unit/junit.xml
+        run: npm run test:unit -- --reporter=default --reporter=github-actions --reporter=junit --outputFile.junit=test-results/unit/junit.xml
 
       - name: Build the site for the smoke test
         run: npm run build

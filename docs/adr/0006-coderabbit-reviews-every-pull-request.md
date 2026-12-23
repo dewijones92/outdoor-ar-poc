@@ -13,7 +13,8 @@ three repositories, each with its own fixes.
 
 - The review, the gate and the `pr-quality` checks come from
   [semel-scriptum-ubique-valet](https://github.com/dewijones92/semel-scriptum-ubique-valet). Its README is the one description
-  of them. This repository holds only the two workflow files that call it.
+  of them. This repository holds only what calls it: the two workflow files, the evidence step in `android-ci` and `web-ci`,
+  and the switch `.github/evidence.json`.
 - `review-pr <number>` starts a separate agent that reads the change and posts a typed review. The required `AI review` status
   passes when the latest commit has one and nothing that blocks is open.
 - CodeRabbit may still review. Nothing waits for it.
