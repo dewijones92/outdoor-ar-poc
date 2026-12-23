@@ -110,3 +110,22 @@ jobs:
             shared/build/reports/ktlint/
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Collect the replay chart
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: |
+          mkdir -p app/build/evidence
+          chart=app/build/reports/ar-replay/jitter_report.png
+          if [ -f "$chart" ]; then
+            cp "$chart" app/build/evidence/jitter-report.png
+            echo "dewidebug kept $chart as evidence"
+          else
+            echo "dewidebug no $chart, so there is no picture to keep"
+          fi
+
+      - name: Keep the tests and pictures as evidence for the pull request
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: dewijones92/semel-scriptum-ubique-valet/evidence@main
+        with:
+          reports: '**/build/test-results'
+          folder: app/build/evidence

@@ -64,7 +64,7 @@ jobs:
         run: npm run typecheck
 
       - name: Unit tests (capability detection and pop-up logic)
-        run: npm run test:unit
+        run: npm run test:unit -- --reporter=default --reporter=github-actions --reporter=junit --outputFile.junit=test-results/unit/junit.xml
 
       - name: Build the site for the smoke test
         run: npm run build
@@ -97,6 +97,13 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: web/dist
+
+      - name: Keep the tests and pictures as evidence for the pull request
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: dewijones92/semel-scriptum-ubique-valet/evidence@main
+        with:
+          reports: web/test-results
+          folder: web/test-results/screenshots
 
   deploy-pages:
     name: deploy-pages
