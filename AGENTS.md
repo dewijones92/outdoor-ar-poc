@@ -1,6 +1,9 @@
-# AGENTS.md
+# outdoor-ar-poc 🏛️
 
-Engineering instructions and invariants for AI coding agents working in `dewijones92/outdoor-ar-poc`.
+**First read [how we work](https://github.com/dewijones92/semel-scriptum-ubique-valet/blob/main/working-rules.md)**, the rules all
+of Dewi's repositories share: building, testing, pull requests, reviews and batches. To print it:
+`gh api -H 'Accept: application/vnd.github.raw' repos/dewijones92/semel-scriptum-ubique-valet/contents/working-rules.md`.
+This file holds only what is different or easy to get wrong here.
 
 ## Repository Purpose
 
@@ -11,65 +14,6 @@ Native Android (Kotlin + Jetpack Compose) outdoor AR proof-of-concept targeting 
 This runtime is the direct foundation for an outdoor heritage AR app for the Roman forts at Dinefwr Park, Llandeilo, Carmarthenshire.
 
 The pure brain (math, geo, scene models and meshes, state reducers) lives in the Kotlin Multiplatform `shared` module so that the Android app and the PWA in `web/` use the same code (see [docs/adr/0007-kotlin-multiplatform-shared-brain.md](docs/adr/0007-kotlin-multiplatform-shared-brain.md)). Screens are not shared. The PWA is a thin TypeScript shell over the brain's JavaScript build, with look-around (3DoF) mode only for now (see [docs/adr/0008-pwa-web-shell-and-capability-notices.md](docs/adr/0008-pwa-web-shell-and-capability-notices.md)).
-
-## Repository Layout
-
-```text
-.github/
-  ISSUE_TEMPLATE/         Structured issue forms (bug, feature, outdoor AR field test)
-  workflows/
-    pr-quality.yml        PR title/body, secret/size guard, YAML and markdown link checks
-    android-ci.yml        JDK 21 + Gradle ktlint, detekt, app and shared unit tests, lint, debug APK
-    web-ci.yml            Shared JS library, PWA typecheck, Vitest, Playwright smoke test, GitHub Pages deploy
-    ai-review.yml         Posts the `AI review` commit status: has CodeRabbit reviewed the PR's head?
-  PULL_REQUEST_TEMPLATE.md
-.coderabbit.yaml          CodeRabbit review configuration and path instructions
-docs/
-  architecture.md         Hardware realities, dual-layer pipeline, Dinefwr bridge
-  adr/                    Architecture Decision Records
-shared/                   Kotlin Multiplatform brain: jvm() for Android, js(IR) for the PWA
-  src/commonMain/kotlin/com/dewijones/outdoorar/
-    ar/math/              Units, quaternion, rotation, Mat4, camera lens, device-orientation angles,
-                          triangulation, sky-dome math, pose filter, trace codec
-    ar/geo/               GPS fix choice, north averaging, survey session, and scene anchoring
-    ar/scene/             Scene models, geo offsets, scene JSON codec, transforms
-    ar/scene/mesh/        Procedural meshes, shaders, draw plan, ray picking, object dragging, render snapshot
-    ar/state/             Single-brain actions, state, reducers, viewport gestures, status text and log lines
-    ar/capability/        DeviceCapability: the one list of what the app needs, used by Android and the PWA
-    ar/capture/           TelemetrySummary (used by the reducer)
-    ar/text/              FixedDecimal: common replacement for String.format("%.Nf")
-  src/jsMain/kotlin/com/dewijones/outdoorar/web/
-                          @JsExport facade for the PWA: WebEngine and WebCatalog
-  src/commonTest/         kotlin.test tests, run on the JVM and on Node.js
-  src/jsTest/             Tests of the @JsExport facade, run on Node.js
-  src/jvmTest/            JVM-only tests (FixedDecimal parity with String.format)
-  src/testFixtures/       Test fixtures compiled into both shared and app tests
-app/
-  src/main/
-    assets/               Bundled transparent 360 equirectangular test PNG
-    java/com/dewijones/outdoorar/
-      ar/capture/         Field capture recording, bundle packing, sharing and upload
-      ar/math/            GZIP stream reader for sensor traces
-      ar/scene/           File-backed SceneRepository and Android location provider
-      ar/scene/mesh/      OpenGL ES scene object renderer
-      ar/sensor/          Magnetometer-free TYPE_GAME_ROTATION_VECTOR tracker, one-off scene surveyor
-      ar/sphere/          Translucent OpenGL ES 3.0 inverted-sphere renderer
-      ar/arcore/          ARCore session wrapper, IMU fallback, anti-jump pose guard
-      ui/                 Jetpack Compose camera + sphere overlay + controls + HUD
-  src/test/               JUnit tests for Android-side code, trace replay and sphere assets
-web/                      PWA shell: TypeScript + Vite + vite-plugin-pwa over the shared brain's JS build
-  index.html              Start page and the camera view
-  capabilities.html       Info page, one section per DeviceCapability
-  src/brain.ts            The only import of the Kotlin library (@shared/brain)
-  src/capabilities/       Support checks, the notice queue and its view, the info page
-  src/sensors/            Orientation feed and the one-off GPS + compass survey
-  src/render/             WebGL2 renderer using the shared shaders and meshes
-  tests/unit/             Vitest unit tests
-  tests/e2e/              Playwright smoke test (headless Chromium, fake camera)
-tools/ci/                 AI review gate script and its tests
-config/detekt/            Detekt static analysis ruleset
-gradle/                   Version catalog (libs.versions.toml) and Gradle wrapper
-```
 
 ## Build, Lint, and Test Commands
 
@@ -94,15 +38,15 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-## Mandatory Workflow Rules
+## Rules of This Repository
 
-- **PR-only policy:** Never commit or push directly to `main`. Always work on a topic branch (`feat/`, `fix/`, `chore/`, `docs/`, `refactor/`, `test/`) and open a Pull Request.
-- **Parallel work isolation:** When working alongside other branches or agents, use a separate `git worktree` rather than sharing a working directory.
-- **AI review gate:** Every PR needs a CodeRabbit review of its head commit before it can merge (the `AI review` commit status, [docs/adr/0006-coderabbit-reviews-every-pull-request.md](docs/adr/0006-coderabbit-reviews-every-pull-request.md)). Comment `@coderabbitai review` on the PR after opening it and after every push, and answer or resolve its threads. If the status is stuck, re-run the gate with `gh workflow run ai-review.yml -f pr=<number>`. Never remove the check from the ruleset yourself: that is the owner's call.
-- **Conventional Commits:** Every commit message and PR title must follow Conventional Commits (`<type>(<scope>): <summary>`).
-- **No emojis:** Never include emojis in commits, PR titles, PR descriptions, docs, or source code.
-- **No trivial comments:** Keep Kotlin code clean and self-explanatory. Put rationale in commit messages, PR descriptions, and ADRs. Reserve inline comments for non-obvious math, OpenGL/EGL subtleties, or hardware quirks.
-- **No secrets or large files:** Never commit keystores, `local.properties`, credentials, or files larger than 5 MB.
+- **Tests for the pure brain** use `kotlin.test` in `shared/src/commonTest` and must pass on both the JVM and JS. Tests for
+  Android-side code use JUnit in `app/src/test`. Maths, coordinate transforms and tracking states need edge cases with a known
+  answer.
+- **Commit messages are Conventional Commits** too, not only pull request titles.
+- **A comment is welcome for one thing only:** maths, OpenGL or EGL order, or a hardware quirk that the code cannot show.
+- **A decision about tracking, rendering, a dependency or how this repository runs** gets a record in `docs/adr/`, in the same
+  pull request.
 
 ## AR Domain Invariants
 

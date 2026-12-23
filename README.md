@@ -76,9 +76,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## Development Workflow
 
-All changes land via Pull Requests targeting `main`. Direct pushes, force pushes, and branch deletion on `main` are blocked by repository rulesets, and `pr-quality` + `android-ci` checks must pass before merge. The `AI review` commit status also has to be green: CodeRabbit must have reviewed the PR's head commit (comment `@coderabbitai review` on the PR; see [ADR 0006](docs/adr/0006-coderabbit-reviews-every-pull-request.md)).
+Every change is a pull request, by the [rules all of Dewi's repositories share](https://github.com/dewijones92/semel-scriptum-ubique-valet). It merges when `pr-quality`, `android-ci` and `AI review` are green.
 
-- [CONTRIBUTING.md](CONTRIBUTING.md) -- Branching, Conventional Commits, PR bar, local commands, and ADR workflow.
 - [AGENTS.md](AGENTS.md) -- Repository rules and domain invariants for AI coding agents.
 - [docs/architecture.md](docs/architecture.md) -- Pixel 7 sensor constraints, dual-layer pipeline, anti-jump rules, and Dinefwr Park roadmap.
 - [docs/scene-editor.md](docs/scene-editor.md) -- Creating, placing, dragging, adjusting, aligning, and reopening 3D scenes, with current limits.
@@ -88,7 +87,7 @@ All changes land via Pull Requests targeting `main`. Direct pushes, force pushes
 - [docs/adr/0003-pr-only-quality-gates.md](docs/adr/0003-pr-only-quality-gates.md) -- PR-only workflow and automated quality gates.
 - [docs/adr/0004-single-brain-and-type-invariants.md](docs/adr/0004-single-brain-and-type-invariants.md) -- Single-brain state machine, type-level units/frames, and DRY single source of truth.
 - [docs/adr/0005-compass-once-for-north-never-for-tracking.md](docs/adr/0005-compass-once-for-north-never-for-tracking.md) -- Why saved scenes use the compass once to find north and tracking never does.
-- [docs/adr/0006-coderabbit-reviews-every-pull-request.md](docs/adr/0006-coderabbit-reviews-every-pull-request.md) -- CodeRabbit reviews every PR and the `AI review` commit status gates the merge.
+- [docs/adr/0006-coderabbit-reviews-every-pull-request.md](docs/adr/0006-coderabbit-reviews-every-pull-request.md) -- An agent reviews every pull request, by shared rules.
 - [docs/adr/0007-kotlin-multiplatform-shared-brain.md](docs/adr/0007-kotlin-multiplatform-shared-brain.md) -- One Kotlin Multiplatform brain for the Android app and the PWA.
 - [docs/adr/0008-pwa-web-shell-and-capability-notices.md](docs/adr/0008-pwa-web-shell-and-capability-notices.md) -- The PWA web shell, capability notices, and GitHub Pages hosting.
 - [SECURITY.md](SECURITY.md) -- Privacy stance (on-device processing) and vulnerability reporting.
