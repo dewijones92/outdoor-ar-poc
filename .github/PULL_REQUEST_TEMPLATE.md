@@ -21,9 +21,7 @@
 
 ## AR Stability and Quality Checklist
 
-- [ ] PR title and commits follow Conventional Commits with no emojis
-- [ ] No trivial/narrating code comments; rationale captured in commit/PR/ADR
-- [ ] No secrets, keystores, `local.properties`, or files > 5 MB committed
+- [ ] `review-pr` reviewed the latest commit, and every finding was fixed or answered
 - [ ] Lifecycle hygiene verified (camera, ARCore session, OpenGL surface, and `SensorManager` listeners pause/unregister cleanly)
 - [ ] Tracking stability invariants preserved (no `InstantPlacement` auto-refinement snaps; transparent EGL + CameraX `COMPATIBLE` Z-ordering intact)
 - [ ] Type-level invariants, single-brain state machine, and DRY single source of truth preserved (no scattered mode booleans, bare-float unit leaks, or duplicated landmark/config constants)
