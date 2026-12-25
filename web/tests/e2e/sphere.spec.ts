@@ -301,7 +301,7 @@ test('without storage the picture still shows, and the app says it was not kept'
   await expect(page.locator('#sphere-dialog')).toBeHidden();
 });
 
-test('the built-in picture works without internet', async ({ page, context }) => {
+test('the app opens and shows the built-in picture without internet', async ({ page, context }) => {
   await page.goto('./');
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
@@ -312,13 +312,8 @@ test('the built-in picture works without internet', async ({ page, context }) =>
     const caught = await Promise.all((await caches.keys()).map(async (name) => (await caches.open(name)).keys()));
     return caught.flat().map((request) => request.url);
   });
-  expect(kept.filter((url) => url.includes('sample_garden_sphere')), 'the sample is kept for offline use').toHaveLength(1);
-  page.on('response', (response) =>
-    console.log(`[offline] ${response.status()} fromServiceWorker=${response.fromServiceWorker()} ${response.url()}`),
-  );
-  page.on('requestfailed', (request) =>
-    console.log(`[offline] failed ${request.failure()?.errorText} ${request.url()}`),
-  );
+  const samples = kept.filter((url) => url.includes('sample_garden_sphere'));
+  expect(samples, 'the sample is kept for offline use').toHaveLength(1);
   await context.setOffline(true);
   await page.reload();
   await startAr(page);

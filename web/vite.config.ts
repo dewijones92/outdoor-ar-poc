@@ -51,7 +51,7 @@ export default defineConfig({
         scope: '.',
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,jpg,webp,ico,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,jpg,webp,ico}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
     }),

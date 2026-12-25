@@ -65,4 +65,5 @@ A problem recording may note that a picture is on, whether it is built in or cho
 - The sphere's shape, the built-in list and its files are each kept in one place for both apps. Android still offers only the garden sample until its own screen gets a list.
 - A saved scene does not remember a 360 picture or its direction. Tying a picture to a scene's north would need its own decision.
 - A browser can clear its storage when space is short. The app asks it not to, but it may still do so.
+- Until this change the web app never worked without internet. The offline list held `manifest.webmanifest` twice, with two versions, and the service worker stops at such a list. The plugin adds that file itself, so `globPatterns` in `web/vite.config.ts` must not name it. A test now opens the whole app offline.
 - The tests check known pixel values in Chromium and in WebKit on a computer. **Still to check on a real iPhone and a Pixel 7:** memory with a big picture, how smooth it is, the look over a real camera, choosing from the photo library (iPhone photos may arrive as HEIC or be converted), and coming back from the background.
