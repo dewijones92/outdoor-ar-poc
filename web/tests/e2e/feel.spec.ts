@@ -1,8 +1,10 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import {
   createScene,
   holdPhoneUpright,
   logBrowser,
+  loseAndRestoreGraphics,
+  paintedPixels,
   placeCube,
   shot,
   startAr,
@@ -19,30 +21,6 @@ test.beforeEach(({ page }) => {
   });
 });
 
-async function paintedPixels(page: Page): Promise<number> {
-  return page.evaluate(
-    () =>
-      new Promise<number>((resolve) => {
-        requestAnimationFrame(() => {
-          const scene = document.querySelector<HTMLCanvasElement>('#scene');
-          const copy = document.createElement('canvas');
-          copy.width = scene?.width ?? 1;
-          copy.height = scene?.height ?? 1;
-          const flat = copy.getContext('2d');
-          if (!scene || !flat) {
-            resolve(0);
-            return;
-          }
-          flat.drawImage(scene, 0, 0);
-          const pixels = flat.getImageData(0, 0, copy.width, copy.height).data;
-          let painted = 0;
-          for (let index = 3; index < pixels.length; index += 4) if (pixels[index] > 0) painted++;
-          resolve(painted);
-        });
-      }),
-  );
-}
-
 test('objects are drawn again after the phone takes the graphics away', async ({ page }) => {
   await page.goto('./');
   await holdPhoneUpright(page);
@@ -51,18 +29,7 @@ test('objects are drawn again after the phone takes the graphics away', async ({
   await placeCube(page);
   await expect.poll(() => paintedPixels(page)).toBeGreaterThan(500);
 
-  const lost = page.waitForEvent('console', (message) => message.text().includes('graphics context was lost'));
-  const extension = await page.evaluateHandle(() => {
-    const gl = document.querySelector<HTMLCanvasElement>('#scene')?.getContext('webgl2');
-    const found = gl?.getExtension('WEBGL_lose_context');
-    if (!found) throw new Error('No WEBGL_lose_context');
-    found.loseContext();
-    return found;
-  });
-  await lost;
-  const back = page.waitForEvent('console', (message) => message.text().includes('graphics context is back'));
-  await extension.evaluate((found) => found.restoreContext());
-  await back;
+  await loseAndRestoreGraphics(page);
 
   await expect.poll(() => paintedPixels(page)).toBeGreaterThan(500);
 });
