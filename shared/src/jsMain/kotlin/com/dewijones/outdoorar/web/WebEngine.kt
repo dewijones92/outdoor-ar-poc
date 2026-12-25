@@ -2,6 +2,7 @@
 
 package com.dewijones.outdoorar.web
 
+import com.dewijones.outdoorar.ar.capture.DiagnosticsFrame
 import com.dewijones.outdoorar.ar.geo.CompassPairing
 import com.dewijones.outdoorar.ar.geo.CompassTrust
 import com.dewijones.outdoorar.ar.geo.GeoFix
@@ -16,8 +17,6 @@ import com.dewijones.outdoorar.ar.math.DeviceOrientationMath
 import com.dewijones.outdoorar.ar.math.DisplayAlignedRotation
 import com.dewijones.outdoorar.ar.math.DisplayRotation
 import com.dewijones.outdoorar.ar.math.Mat4
-import com.dewijones.outdoorar.ar.math.Meters
-import com.dewijones.outdoorar.ar.math.PositiveMeters
 import com.dewijones.outdoorar.ar.math.PreciseDegrees
 import com.dewijones.outdoorar.ar.math.RotationMath
 import com.dewijones.outdoorar.ar.math.SensorWorldRotation
@@ -28,9 +27,6 @@ import com.dewijones.outdoorar.ar.math.ViewportPoint
 import com.dewijones.outdoorar.ar.math.ViewportRays
 import com.dewijones.outdoorar.ar.scene.ArScene
 import com.dewijones.outdoorar.ar.scene.AssetId
-import com.dewijones.outdoorar.ar.scene.GeoOrigin
-import com.dewijones.outdoorar.ar.scene.Latitude
-import com.dewijones.outdoorar.ar.scene.Longitude
 import com.dewijones.outdoorar.ar.scene.PlacedObjectId
 import com.dewijones.outdoorar.ar.scene.SceneJsonCodec
 import com.dewijones.outdoorar.ar.scene.mesh.SceneDrawPlan
@@ -115,6 +111,7 @@ class WebEngine {
     private val pendingLog = mutableListOf<String>()
 
     private var trackedOrientation: DisplayAlignedRotation? = null
+    private var trackedDisplay = DisplayRotation.ROTATION_0
     private var trackedAtNanos = 0L
     private var yawNudge = Degrees.ZERO
 
@@ -390,17 +387,10 @@ class WebEngine {
     ): Boolean {
         val session = sessionFor(surveyId) ?: return false
         if (trackedOrientation == null) return session.isComplete
-        val lat = Latitude.ofOrNull(latitude) ?: return session.isComplete
-        val lon = Longitude.ofOrNull(longitude) ?: return session.isComplete
+        val place = geoOriginOrNull(latitude, longitude, altitude, accuracy) ?: return session.isComplete
         session.addFix(
             GeoFix(
-                position =
-                    GeoOrigin(
-                        latitude = lat,
-                        longitude = lon,
-                        altitudeMeters = if (altitude.isFinite()) Meters(altitude.toFloat()) else null,
-                        accuracyMeters = PositiveMeters.ofOrNull(accuracy.toFloat()),
-                    ),
+                position = place,
                 cameraPosition = Vec3.ZERO,
                 measuredAtMillis = measuredAtMs.toLong(),
                 ageMillis = (nowMs - measuredAtMs).toLong().coerceAtLeast(0L),
@@ -437,6 +427,23 @@ class WebEngine {
             }
         finishWith(surveyId, SurveyOutcome.Failed(reason), nowMs)
     }
+
+    internal fun diagnosticsFrame(
+        nowMs: Double,
+        frameDeltaMs: Double,
+    ): DiagnosticsFrame =
+        DiagnosticsFrame(
+            atMs = nowMs,
+            sensorMs = trackedAtNanos / NANOS_PER_MILLI,
+            hasMotion = trackedOrientation != null,
+            live = trackedOrientation ?: uprightFacingNorth,
+            drawn = viewOrientation(),
+            displayRotation = trackedDisplay,
+            yawNudge = yawNudge,
+            frameDeltaMs = frameDeltaMs.toFloat(),
+        )
+
+    internal fun activeScene(): ArScene? = state.sceneEditor.activeScene
 
     private fun isCurrentSurvey(
         surveyId: Int,
@@ -496,15 +503,16 @@ class WebEngine {
         screenAngle: Int,
         timestampMs: Double,
     ) {
-        trackedOrientation = RotationMath.toDisplayAligned(rotation, DisplayRotation.fromDegrees(screenAngle))
+        trackedDisplay = DisplayRotation.fromDegrees(screenAngle)
+        trackedOrientation = RotationMath.toDisplayAligned(rotation, trackedDisplay)
         trackedAtNanos = toNanos(timestampMs)
         state.sceneEditor.survey?.let { request -> sessionFor(request.id)?.poseSeen() }
     }
 
-    private fun viewMatrix(): FloatArray =
-        RotationMath.toOpenGlViewMatrix(
-            RotationMath.applyYawNudge(trackedOrientation ?: uprightFacingNorth, yawNudge),
-        )
+    private fun viewOrientation(): DisplayAlignedRotation =
+        RotationMath.applyYawNudge(trackedOrientation ?: uprightFacingNorth, yawNudge)
+
+    private fun viewMatrix(): FloatArray = RotationMath.toOpenGlViewMatrix(viewOrientation())
 
     private fun camera(): ViewportCamera {
         val view = viewMatrix()
