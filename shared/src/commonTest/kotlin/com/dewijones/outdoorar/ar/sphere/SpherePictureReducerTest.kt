@@ -45,7 +45,7 @@ class SpherePictureReducerTest {
         val showing = SpherePictureState().openGarden()
 
         val opening = showing.then(SpherePictureAction.OpenFile(SMALL_FILE))
-        assertEquals(showing.phase, opening.phase.resting)
+        assertEquals(showing.phase.resting, opening.phase.resting)
         val wrongShape = opening.then(measured(2, PixelSize(4_032, 3_024)))
         val tooBig = showing.then(SpherePictureAction.OpenFile(500_000_000.0))
         val unreadable = opening.then(failed(2))
@@ -161,6 +161,44 @@ class SpherePictureReducerTest {
         assertEquals(removed, late)
         val gone = late.then(SpherePictureAction.ForgetFinished(true))
         assertIs<SpherePictureKeeping.NothingKept>(gone.keeping)
+    }
+
+    @Test
+    fun anOlderCopyThatCannotBeDeletedIsNotHiddenAfterARefusal() {
+        val older = SpherePictureState().then(SpherePictureAction.KeptFound(Opacity.DEFAULT))
+        val refused = older.openFile().then(SpherePictureAction.KeepFinished(1, false))
+
+        val removed = refused.then(SpherePictureAction.Remove)
+        val stillThere = removed.then(SpherePictureAction.ForgetFinished(false))
+
+        assertTrue(stillThere.offersKept)
+        assertIs<SpherePictureProblem.NotDeleted>(stillThere.problem)
+        assertIs<SpherePictureKeeping.NothingKept>(removed.then(SpherePictureAction.ForgetFinished(true)).keeping)
+    }
+
+    @Test
+    fun removingAPictureThatWasNeverStoredSaysNothing() {
+        val refused = SpherePictureState().openFile().then(SpherePictureAction.KeepFinished(1, false))
+
+        val removed = refused.then(SpherePictureAction.Remove).then(SpherePictureAction.ForgetFinished(false))
+
+        assertNull(removed.problem)
+        assertFalse(removed.offersKept)
+    }
+
+    @Test
+    fun aPictureThatVanishesIsNotClaimedToBeOnScreen() {
+        val kept = SpherePictureState().openFile().then(SpherePictureAction.KeepFinished(1, true))
+
+        val vanished = kept.then(SpherePictureAction.Vanished)
+        assertIs<SpherePicturePhase.Off>(vanished.phase)
+        assertIs<SpherePictureProblem.CannotShow>(vanished.problem)
+        assertTrue(vanished.offersKept)
+
+        val openingAnother = kept.then(SpherePictureAction.OpenFile(SMALL_FILE)).then(SpherePictureAction.Vanished)
+        assertNull(openingAnother.phase.resting)
+        assertNull(openingAnother.problem)
+        assertIs<SpherePicturePhase.Showing>(openingAnother.finishOpening(2).phase)
     }
 
     @Test

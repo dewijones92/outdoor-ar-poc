@@ -85,18 +85,35 @@ sealed interface SpherePicturePhase {
 }
 
 sealed interface SpherePictureKeeping {
-    data object NothingKept : SpherePictureKeeping
+    val mayBeStored: Kept?
+
+    data object NothingKept : SpherePictureKeeping {
+        override val mayBeStored: Kept? = null
+    }
 
     data class Keeping(
         val request: Int,
         val opacity: Opacity,
-    ) : SpherePictureKeeping
+        val olderCopy: Kept? = null,
+    ) : SpherePictureKeeping {
+        override val mayBeStored: Kept
+            get() = Kept(opacity)
+    }
 
-    data class Kept(val opacity: Opacity) : SpherePictureKeeping
+    data class Kept(val opacity: Opacity) : SpherePictureKeeping {
+        override val mayBeStored: Kept
+            get() = this
+    }
 
-    data class Forgetting(val opacity: Opacity) : SpherePictureKeeping
+    data class Forgetting(val remaining: Kept) : SpherePictureKeeping {
+        override val mayBeStored: Kept
+            get() = remaining
+    }
 
-    data object RefusedByBrowser : SpherePictureKeeping
+    data class RefusedByBrowser(val olderCopy: Kept?) : SpherePictureKeeping {
+        override val mayBeStored: Kept?
+            get() = olderCopy
+    }
 }
 
 data class SpherePictureState(

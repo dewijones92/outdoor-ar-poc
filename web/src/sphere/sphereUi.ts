@@ -101,11 +101,16 @@ export class SphereUi {
     let drawn: DrawnPicture | null = null;
     try {
       drawn = await drawPicture(picture, (width, height) => sphereTextureSize(width, height, renderer.maxTextureSide));
-      if (!drawn || this.picture !== picture) return;
+      if (this.picture !== picture) return;
+      if (!drawn) throw new Error('The picture has no size');
       renderer.showSphere(drawn.canvas);
       console.info('dewidebug [sphere] the picture is back after the graphics context was lost');
     } catch (error) {
       console.warn(`dewidebug [sphere] could not bring the picture back reason=${errorName(error)}`);
+      if (this.picture !== picture) return;
+      this.takeDown();
+      this.change(() => this.sphere.vanished());
+      this.openSheetToExplain();
     } finally {
       if (drawn) release(drawn.canvas);
     }
@@ -179,7 +184,7 @@ export class SphereUi {
     } finally {
       if (drawn) release(drawn.canvas);
       this.changed();
-      if (request === this.lastRequest && this.sphere.view().message) openSheet(this.dialog);
+      if (request === this.lastRequest) this.openSheetToExplain();
     }
   }
 
@@ -216,7 +221,11 @@ export class SphereUi {
     const worked = await this.store.forget();
     console.info(`dewidebug [sphere] picture deleted from this phone=${worked}`);
     this.change(() => this.sphere.forgetFinished(worked));
-    if (!worked) openSheet(this.dialog);
+    if (!worked) this.openSheetToExplain();
+  }
+
+  private openSheetToExplain(): void {
+    if (this.sphere.view().message) openSheet(this.dialog);
   }
 
   private renderSheet(): void {

@@ -39,6 +39,8 @@ sealed interface SpherePictureAction {
         val problem: SpherePictureProblem,
     ) : Viewing
 
+    data object Vanished : Viewing
+
     data object Remove : Viewing
 
     data object ProblemSeen : Viewing
@@ -89,6 +91,7 @@ object SpherePictureReducer {
             is SpherePictureAction.Measured -> measured(action)
             is SpherePictureAction.Opened -> opened(action)
             is SpherePictureAction.Failed -> failed(action)
+            is SpherePictureAction.Vanished -> vanished()
             is SpherePictureAction.Remove -> removed()
             is SpherePictureAction.ProblemSeen -> copy(problem = null)
         }
@@ -141,7 +144,7 @@ object SpherePictureReducer {
             phase = showing,
             keeping =
                 if (opening.source is SpherePictureSource.JustPicked) {
-                    SpherePictureKeeping.Keeping(opening.request, opening.opacity)
+                    SpherePictureKeeping.Keeping(opening.request, opening.opacity, olderCopy = keeping.mayBeStored)
                 } else {
                     keeping
                 },
@@ -161,6 +164,14 @@ object SpherePictureReducer {
             -> stoppedBy(action.problem)
         }
     }
+
+    private fun SpherePictureState.vanished(): SpherePictureState =
+        when (phase) {
+            is SpherePicturePhase.Opening -> copy(phase = phase.copy(before = null))
+            is SpherePicturePhase.Showing ->
+                copy(phase = SpherePicturePhase.Off, problem = SpherePictureProblem.CannotShow)
+            is SpherePicturePhase.Off -> this
+        }
 
     private fun SpherePictureState.removed(): SpherePictureState =
         copy(
@@ -225,20 +236,13 @@ object SpherePictureReducer {
                 if (action.worked) {
                     SpherePictureKeeping.Kept(waiting.opacity)
                 } else {
-                    SpherePictureKeeping.RefusedByBrowser
+                    SpherePictureKeeping.RefusedByBrowser(waiting.olderCopy)
                 },
         )
     }
 
     private fun SpherePictureState.forgetting(): SpherePictureKeeping =
-        when (keeping) {
-            is SpherePictureKeeping.Keeping -> SpherePictureKeeping.Forgetting(keeping.opacity)
-            is SpherePictureKeeping.Kept -> SpherePictureKeeping.Forgetting(keeping.opacity)
-            is SpherePictureKeeping.Forgetting -> keeping
-            is SpherePictureKeeping.NothingKept,
-            is SpherePictureKeeping.RefusedByBrowser,
-            -> SpherePictureKeeping.NothingKept
-        }
+        keeping.mayBeStored?.let(SpherePictureKeeping::Forgetting) ?: SpherePictureKeeping.NothingKept
 
     private fun SpherePictureState.forgetFinished(worked: Boolean): SpherePictureState {
         val forgetting = keeping as? SpherePictureKeeping.Forgetting ?: return this
@@ -246,7 +250,7 @@ object SpherePictureReducer {
             copy(keeping = SpherePictureKeeping.NothingKept)
         } else {
             copy(
-                keeping = SpherePictureKeeping.Kept(forgetting.opacity),
+                keeping = forgetting.remaining,
                 problem = SpherePictureProblem.NotDeleted,
             )
         }

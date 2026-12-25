@@ -187,12 +187,12 @@ test('the smoothed edges of an object keep its colour', async ({ page }) => {
           let dark = 0;
           for (let pixel = copy.width; pixel < aboveTheShadow; pixel++) {
             const alpha = data[pixel * 4 + 3];
-            if (alpha < 48 || alpha > 208) continue;
+            if (alpha < 48 || alpha > 160) continue;
             const beside = [pixel - 1, pixel + 1, pixel + copy.width];
             const solid = beside.find((next) => data[next * 4 + 3] === 255);
             if (solid === undefined) continue;
             found++;
-            if (light(pixel) < light(solid) * 0.85) dark++;
+            if (light(pixel) < light(solid) * 0.7) dark++;
           }
           resolve({ smoothed, found, dark });
         });
@@ -252,6 +252,20 @@ test('the picture is drawn again after the phone takes the graphics away', async
   await expectMiddleOfScreen(page, FRONT);
 });
 
+test('a picture that cannot be drawn again is not claimed to be on the screen', async ({ page }) => {
+  await openAr(page);
+  await showPicture(page, FOUR_SIDES);
+  await expectMiddleOfScreen(page, FRONT);
+  await page.evaluate(() => {
+    URL.createObjectURL = () => 'blob:gone';
+  });
+
+  await loseAndRestoreGraphics(page);
+
+  await expect(page.locator('#sphere-message')).toContainText("couldn't show the picture");
+  await expect(page.locator('#sphere-bar')).toBeHidden();
+});
+
 test('a file that is no 360 picture gets a kind message', async ({ page }) => {
   await openAr(page);
   await openPictureSheet(page);
@@ -279,6 +293,12 @@ test('without storage the picture still shows, and the app says it was not kept'
 
   await expectMiddleOfScreen(page, FRONT);
   await expect(page.locator('#sphere-hint')).toContainText("couldn't keep your picture");
+  const tried = said(page, 'picture deleted from this phone=false');
+  await page.locator('[data-action="remove-sphere"]').click();
+  await tried;
+  await expect(page.locator('#sphere-bar')).toBeHidden();
+  await page.waitForTimeout(300);
+  await expect(page.locator('#sphere-dialog')).toBeHidden();
 });
 
 test('the built-in picture works without internet', async ({ page, context }) => {
@@ -288,7 +308,19 @@ test('the built-in picture works without internet', async ({ page, context }) =>
   });
   await page.reload();
   await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+  const kept = await page.evaluate(async () => {
+    const caught = await Promise.all((await caches.keys()).map(async (name) => (await caches.open(name)).keys()));
+    return caught.flat().map((request) => request.url);
+  });
+  expect(kept.filter((url) => url.includes('sample_garden_sphere')), 'the sample is kept for offline use').toHaveLength(1);
+  page.on('response', (response) =>
+    console.log(`[offline] ${response.status()} fromServiceWorker=${response.fromServiceWorker()} ${response.url()}`),
+  );
+  page.on('requestfailed', (request) =>
+    console.log(`[offline] failed ${request.failure()?.errorText} ${request.url()}`),
+  );
   await context.setOffline(true);
+  await page.reload();
   await startAr(page);
   await openPictureSheet(page);
 

@@ -144,6 +144,8 @@ class WebSphere(private val engine: WebEngine) {
         dispatch(SpherePictureAction.Failed(request, reason))
     }
 
+    fun vanished() = dispatch(SpherePictureAction.Vanished)
+
     fun problemSeen() = dispatch(SpherePictureAction.ProblemSeen)
 
     fun setOpacityPercent(percent: Int) = dispatch(SpherePictureAction.SetOpacity(opacityOf(percent)))
