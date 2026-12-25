@@ -1,5 +1,5 @@
 import { combineBannerText } from './bannerText';
-import { WebEngine, WebShellTexts, assetCatalog, type WebSceneFile, type WebSceneSummary } from './brain';
+import { WebEngine, WebShellTexts, WebSphere, assetCatalog, type WebSceneFile, type WebSceneSummary } from './brain';
 import { followPicture, startRearCamera, stopCamera } from './camera';
 import {
   COMPASS_TYPES,
@@ -22,6 +22,7 @@ import { SCENE_KEY_PREFIX, SceneStore } from './sceneStore';
 import { openSheet } from './sheets';
 import { requestMotionPermission, startOrientation, type OrientationFeed } from './sensors/orientation';
 import { SurveyRun } from './sensors/survey';
+import { SphereUi } from './sphere/sphereUi';
 import { ScreenAwake } from './wakeLock';
 
 const MOTION_PROBE_MS = 2_500;
@@ -49,6 +50,7 @@ export class App {
   private readonly canvas = element<HTMLCanvasElement>('scene');
   private readonly awake = new ScreenAwake(navigator.wakeLock);
   private readonly lens: LensUi;
+  private readonly sphere: SphereUi;
   private readonly assetImages = new Map<string, HTMLImageElement>();
   private assetPicturesAsked = false;
   private keepStorageAsked = false;
@@ -79,6 +81,12 @@ export class App {
   ) {
     this.store = new SceneStore(window.localStorage);
     this.lens = new LensUi(this.engine, this.texts, diagnostics.fact, () => this.renderHud());
+    this.sphere = new SphereUi(new WebSphere(this.engine), {
+      renderer: () => this.renderer,
+      diagnostics,
+      onChanged: () => this.renderHud(),
+      onKept: () => this.askOnceToKeepStorage(),
+    });
   }
 
   async start(): Promise<void> {
@@ -90,7 +98,7 @@ export class App {
     element('ar').hidden = false;
     document.documentElement.classList.add('in-ar');
 
-    this.renderer = SceneRenderer.create(this.canvas);
+    this.renderer = SceneRenderer.create(this.canvas, () => void this.sphere.redraw());
     if (!this.renderer) this.notices.report(CapabilityIds.webgl2);
 
     this.watchMotion(motionAllowed);
@@ -110,6 +118,7 @@ export class App {
     this.resize();
     window.addEventListener('resize', () => this.resize());
     requestAnimationFrame(this.frame);
+    void this.sphere.findKept();
   }
 
   stop(): void {
@@ -190,6 +199,7 @@ export class App {
     console.info(`[app] resume reason=${reason}`);
     this.engine.resume();
     this.startSensors();
+    this.sphere.directionLost();
   }
 
   private watchMotion(allowed: boolean): void {
@@ -224,7 +234,8 @@ export class App {
       this.persistActiveScene();
       this.renderHud();
     }
-    this.renderer?.draw(this.engine.draws(performance.now()));
+    const draws = this.engine.draws(performance.now());
+    this.renderer?.draw(draws, this.sphere.draw());
     this.diagnostics.frame(this.engine, this.survey !== null);
   };
 
@@ -305,10 +316,7 @@ export class App {
       const queued = this.pendingRemovals.get(file.id);
       if (queued && file.json === queued.draftJson) queued.baseline = file.json;
       this.clearSettledStorageMessage();
-      if (!this.keepStorageAsked) {
-        this.keepStorageAsked = true;
-        void askToKeepStorage(navigator.storage);
-      }
+      this.askOnceToKeepStorage();
       return 'saved';
     }
     if (result.kind === 'conflict') {
@@ -321,6 +329,12 @@ export class App {
     this.storageMessage = this.texts.notSaved;
     console.warn(`[scenes] kept for retry id=${file.id} pendingWrites=${this.pendingWrites.size}`);
     return 'failed';
+  }
+
+  private askOnceToKeepStorage(): void {
+    if (this.keepStorageAsked) return;
+    this.keepStorageAsked = true;
+    void askToKeepStorage(navigator.storage);
   }
 
   private noteWriteAgainstQueuedRemoval(file: WebSceneFile): void {
@@ -486,8 +500,9 @@ export class App {
     const open = view.sceneName != null;
     const aligning = view.tool === 'align';
     const lensHasTheBar = this.lens.render();
-    element('toolbar-stack').hidden = lensHasTheBar;
-    element('toolbar-closed').hidden = open || lensHasTheBar;
+    const barIsTaken = this.sphere.render(!lensHasTheBar) || lensHasTheBar;
+    element('toolbar-stack').hidden = barIsTaken;
+    element('toolbar-closed').hidden = open || barIsTaken;
     element('toolbar-open').hidden = !open;
     element('toolbar-align').hidden = !open || !aligning;
     element('toolbar-selected').hidden = !open || aligning || view.selectedObjectName == null;
@@ -522,6 +537,7 @@ export class App {
       'start-lens': () => this.lens.start(),
       'cancel-lens': () => this.engine.cancelLensSetup(),
       'reset-lens': () => this.lens.reset(),
+      ...this.sphere.actions,
     };
     document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((control) => {
       const action = control.dataset.action ?? '';
@@ -548,6 +564,7 @@ export class App {
       element<HTMLDialogElement>('scenes-dialog').close();
     });
     this.renderAssetPicker();
+    this.sphere.bind();
   }
 
   private showScenes(focusName = false): void {

@@ -1,23 +1,33 @@
-import type { WebDraw } from '../brain';
+import type { WebDraw, WebSphereDraw } from '../brain';
 import { MeshPainter } from './meshPainter';
+import { SpherePainter } from './spherePainter';
+
+const SMALLEST_WEBGL2_LIMIT = 2_048;
 
 export class SceneRenderer {
-  static create(canvas: HTMLCanvasElement): SceneRenderer | null {
-    const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: false });
+  // With antialiasing the browser averages the colours at an edge, and that average is only right for premultiplied
+  // colour: otherwise the edge of an object over nothing, or over a half see-through picture, comes out dark.
+  static create(canvas: HTMLCanvasElement, onRebuilt: () => void = () => {}): SceneRenderer | null {
+    const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true });
     if (!gl) return null;
     try {
-      return new SceneRenderer(canvas, gl, new MeshPainter(gl));
+      return new SceneRenderer(canvas, gl, new MeshPainter(gl), onRebuilt);
     } catch (error) {
       console.error('[render] could not set up WebGL2', error);
       return null;
     }
   }
 
+  readonly maxTextureSide: number;
+  private spherePainter: SpherePainter | null = null;
+
   private constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly gl: WebGL2RenderingContext,
     private painter: MeshPainter | null,
+    private readonly onRebuilt: () => void,
   ) {
+    this.maxTextureSide = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || SMALLEST_WEBGL2_LIMIT;
     canvas.addEventListener('webglcontextlost', this.onLost);
     canvas.addEventListener('webglcontextrestored', this.onRestored);
   }
@@ -30,10 +40,24 @@ export class SceneRenderer {
     this.gl.viewport(0, 0, widthPx, heightPx);
   }
 
-  draw(draws: readonly WebDraw[]): void {
+  showSphere(picture: HTMLCanvasElement): void {
+    if (!this.painter || this.gl.isContextLost()) {
+      console.info('dewidebug [render] the picture waits until the graphics context is back');
+      return;
+    }
+    this.spherePainter ??= new SpherePainter(this.gl);
+    this.spherePainter.show(picture);
+  }
+
+  hideSphere(): void {
+    this.spherePainter?.hide();
+  }
+
+  draw(draws: readonly WebDraw[], sphere: WebSphereDraw | null = null): void {
     if (!this.painter) return;
     this.gl.clearColor(0, 0, 0, 0);
     this.gl.clear(this.gl.COLOR_BUFFER_BIT | this.gl.DEPTH_BUFFER_BIT);
+    if (sphere) this.spherePainter?.draw(sphere);
     this.painter.draw(draws);
   }
 
@@ -41,6 +65,7 @@ export class SceneRenderer {
     this.canvas.removeEventListener('webglcontextlost', this.onLost);
     this.canvas.removeEventListener('webglcontextrestored', this.onRestored);
     this.painter = null;
+    this.spherePainter = null;
     this.gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
 
@@ -48,6 +73,7 @@ export class SceneRenderer {
   private readonly onLost = (event: Event): void => {
     event.preventDefault();
     this.painter = null;
+    this.spherePainter = null;
     console.warn('dewidebug [render] the graphics context was lost');
   };
 
@@ -58,6 +84,8 @@ export class SceneRenderer {
       console.info('dewidebug [render] the graphics context is back and everything was built again');
     } catch (error) {
       console.error('dewidebug [render] could not build everything again', error);
+      return;
     }
+    this.onRebuilt();
   };
 }

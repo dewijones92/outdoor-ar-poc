@@ -6,13 +6,19 @@ export {
   WebRecordingPart,
   WebShaders,
   WebShellTexts,
+  WebSphere,
+  WebSphereMesh,
+  WebSphereShaders,
   WebZip,
   assetCatalog,
   assetPicture,
+  builtInSpheres,
   capabilityTexts,
   installAdvice,
   meshFor,
   restoreCapture,
+  sphereLabels,
+  sphereTextureSize,
   startModeText,
 } from '@shared/brain';
 
@@ -25,4 +31,6 @@ export type {
   WebMesh,
   WebSceneFile,
   WebSceneSummary,
+  WebSphereDraw,
+  WebSphereSize,
 } from '@shared/brain';

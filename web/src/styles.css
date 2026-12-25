@@ -88,6 +88,12 @@ input.wide {
   width: 100%;
 }
 
+input[type='range'] {
+  padding: 0;
+  border: none;
+  accent-color: var(--accent);
+}
+
 textarea {
   font: inherit;
   width: 100%;
@@ -288,6 +294,51 @@ button.danger {
   max-width: 34rem;
 }
 
+.sphere-bar {
+  flex-flow: column nowrap;
+}
+
+.sphere-hint {
+  margin: 0;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.sphere-hint:empty {
+  display: none;
+}
+
+.sphere-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.sphere-row label {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-width: 4rem;
+  font-size: 0.9rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-height: 30rem) {
+  .sphere-bar {
+    flex-flow: row wrap;
+  }
+
+  .sphere-hint {
+    flex: 1 0 100%;
+  }
+
+  .sphere-row {
+    flex: 1 1 18rem;
+  }
+}
+
 @media (max-width: 30rem) {
   .toolbar {
     flex-wrap: nowrap;
@@ -308,9 +359,30 @@ button.danger {
     padding: 0.35rem 0.8rem;
   }
 
+  .sphere-row {
+    gap: 0.35rem;
+    align-items: stretch;
+  }
+
+  .sphere-opacity-row {
+    align-items: center;
+  }
+
+  .sphere-opacity-row button {
+    flex: none;
+    padding: 0.35rem 0.6rem;
+  }
+
   #selected-name {
     flex: 1 1 0;
     line-height: 1.2;
+  }
+}
+
+@media (max-width: 24rem) {
+  #toolbar-open button {
+    padding: 0.35rem 0.1rem;
+    font-size: 0.8rem;
   }
 }
 
