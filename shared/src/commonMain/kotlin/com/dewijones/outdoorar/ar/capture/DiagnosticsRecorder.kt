@@ -74,8 +74,7 @@ class DiagnosticsRecorder(private val limits: DiagnosticsLimits = DiagnosticsLim
 
     fun isAtTimeLimit(nowMs: Double): Boolean = elapsedMs(nowMs) >= limits.maxRecordingMs
 
-    fun lastMinute(nowMs: Double): DiagnosticsSnapshot =
-        between((nowMs - limits.rollingMs).coerceAtLeast(0.0), nowMs)
+    fun lastMinute(nowMs: Double): DiagnosticsSnapshot = between((nowMs - limits.rollingMs).coerceAtLeast(0.0), nowMs)
 
     fun nextPart(nowMs: Double): DiagnosticsSnapshot? {
         val open = recording ?: return null
