@@ -1,6 +1,6 @@
 # ADR 0008: PWA Web Shell, Capability Notices and GitHub Pages Hosting
 
-- **Status:** Accepted
+- **Status:** Accepted, extended by [ADR 0009](0009-web-diagnostics-recordings.md) (problem recordings) and [ADR 0010](0010-web-picture-lens-delay-and-solid-shell.md) (lens, picture delay, graphics loss, new versions, Safari's engine in CI)
 - **Date:** 2026-12-18
 
 ## Context
@@ -34,11 +34,11 @@ Android draws with OpenGL ES 3.0 and the browser with WebGL2. Both use GLSL ES 3
 ### 3. Orientation and north
 
 - Orientation comes from `RelativeOrientationSensor` where the browser has it (Chrome on Android; the same gyro and accelerometer fusion as `TYPE_GAME_ROTATION_VECTOR`), otherwise from `deviceorientation` events (iPhone Safari and others). The Euler angles in those events are turned into the brain's `SensorWorldRotation` by `DeviceOrientationMath` in shared code, and the screen angle goes through the same `DisplayRotation` as on Android.
-- The compass is used only for the one-off north measurement when a scene's spot is saved or found again, as in ADR 0005: `deviceorientationabsolute` on Android Chrome and `webkitCompassHeading` on iPhone Safari. Its listeners are removed as soon as the survey ends. It never reaches the camera orientation.
+- The compass is used only for the one-off north measurement when a scene's spot is saved or found again, as in ADR 0005: `deviceorientationabsolute` on Android Chrome and `webkitCompassHeading` on iPhone Safari. Its listeners are removed as soon as the survey ends, unless a problem recording is running (ADR 0009). It never reaches the camera orientation.
 - `deviceorientation` readings marked `absolute` are compass-referenced, so the camera feed ignores them; if a browser offers nothing else, the app says motion sensors are missing. If `RelativeOrientationSensor` fails after it has started, the app goes back to `deviceorientation` readings.
 - Every survey callback carries the id of the survey it was started for. The facade ignores a sample, finish or failure whose id is no longer the current request, and the browser survey stops itself when its id is stale, so a late timeout from one scene cannot finish another scene's survey.
 - On iPhone, Safari only gives motion readings after `DeviceOrientationEvent.requestPermission()` is called from a tap, so the app starts with a Start button.
-- **Needs an iPhone check:** `DeviceOrientationMath.fromCompassHeading` assumes `webkitCompassHeading` is `360 - alpha` at every tilt. Sources disagree on what Safari reports once the phone tilts past upright (`beta` above 90 degrees); if it reports the heading of the top edge instead, north from such a pose would be 180 degrees out. Until it is checked against a known heading on an iPhone at about `beta = 120`, the maths stays as it is (no correction without evidence), and the survey logs a `[survey]` warning the first time it uses a reading past upright, with the count in its finish line.
+- **Needs an iPhone check** (a problem recording holds the readings for it, ADR 0009): `DeviceOrientationMath.fromCompassHeading` assumes `webkitCompassHeading` is `360 - alpha` at every tilt. Sources disagree on what Safari reports once the phone tilts past upright (`beta` above 90 degrees); if it reports the heading of the top edge instead, north from such a pose would be 180 degrees out. Until it is checked against a known heading on an iPhone at about `beta = 120`, the maths stays as it is (no correction without evidence), and the survey logs a `[survey]` warning the first time it uses a reading past upright, with the count in its finish line.
 - Magnetic declination comes from the shared brain's WMM2025 implementation (`MagneticDeclination`), the model Android's `GeomagneticField` implements, so the browser and the app survey against the same true north and a scene saved on one is found upright on the other.
 
 ### 4. Capability notices, one list for both platforms
@@ -73,5 +73,5 @@ Android draws with OpenGL ES 3.0 and the browser with WebGL2. Both use GLSL ES 3
 - `web/` needs the Kotlin/JS library built before it can be typechecked, tested or built, so the web CI job runs Gradle as well as npm.
 - WebXR-capable browsers still get look-around mode until walk-around AR is built for the web.
 - The browser's compass trust is not known on Android Chrome (`deviceorientationabsolute` gives no accuracy), so a reading is trusted unless the north averaging itself finds it unsteady.
-- The field of view is the Pixel 7's on every device, which is only roughly right for other phones' cameras.
-- Playwright runs Chromium only; iPhone Safari is not covered by CI and needs testing by hand.
+- The field of view starts as the Pixel 7's on every device, which is only roughly right for other phones' cameras until it is matched on that phone (ADR 0010).
+- CI runs Safari's engine only for what works without a camera or sensors (ADR 0010). A real iPhone still needs testing by hand.
