@@ -47,7 +47,7 @@ jobs:
 
       - name: Run ktlint, detekt, app and shared JVM/JS unit tests, Android Lint, and debug APK build
         if: steps.check_gradle.outputs.has_gradle == 'true'
-        run: ./gradlew ktlintCheck detekt testDebugUnitTest :shared:allTests lintDebug assembleDebug --stacktrace
+        run: ./gradlew ktlintCheck detekt testDebugUnitTest :shared:allTests lintDebug assembleDebug --continue --stacktrace
 
       - name: Set up Python for visual AR replay verification
         if: steps.check_gradle.outputs.has_gradle == 'true' && success()
