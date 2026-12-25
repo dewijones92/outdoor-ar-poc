@@ -3,7 +3,10 @@
 package com.dewijones.outdoorar.web
 
 import com.dewijones.outdoorar.ar.capability.DeviceCapability
+import com.dewijones.outdoorar.ar.capability.InstallAdvice
+import com.dewijones.outdoorar.ar.math.LensSetup
 import com.dewijones.outdoorar.ar.scene.AssetId
+import com.dewijones.outdoorar.ar.scene.mesh.AssetPicture
 import com.dewijones.outdoorar.ar.scene.mesh.MeshData
 import com.dewijones.outdoorar.ar.scene.mesh.ProceduralMeshCatalog
 import com.dewijones.outdoorar.ar.scene.mesh.SceneMeshKey
@@ -48,11 +51,19 @@ class WebShaders {
 }
 
 @JsExport
+class WebInstallAdvice(
+    val id: String,
+    val text: String,
+)
+
+@JsExport
 class WebShellTexts {
     val notSaved: String = SceneStorageText.NOT_SAVED
     val changedElsewhere: String = SceneStorageText.CHANGED_ELSEWHERE
     val deletedElsewhere: String = SceneStorageText.DELETED_ELSEWHERE
     val startFailed: String = SceneStorageText.START_FAILED
+    val lensMeasured: String = LensSetup.MEASURED
+    val lensReset: String = LensSetup.RESET
 }
 
 @JsExport
@@ -88,6 +99,29 @@ fun meshFor(key: String): WebMesh? {
             AssetId.entries.firstOrNull { it.name == key }?.let(ProceduralMeshCatalog::meshFor)
         }
     return mesh?.toWebMesh()
+}
+
+@JsExport
+fun assetPicture(assetId: String): WebDraw? {
+    val asset = AssetId.entries.firstOrNull { it.name == assetId } ?: return null
+    val picture = AssetPicture.of(ProceduralMeshCatalog.meshFor(asset))
+    return WebDraw(
+        meshKey = asset.name,
+        mvpMatrix = picture.mvpMatrix,
+        modelMatrix = picture.modelMatrix,
+        highlight = 0f,
+    )
+}
+
+@JsExport
+fun installAdvice(
+    canOffer: Boolean,
+    isInstalled: Boolean,
+    isApplePhone: Boolean,
+    wasDismissed: Boolean,
+): WebInstallAdvice {
+    val advice = InstallAdvice.forBrowser(canOffer, isInstalled, isApplePhone, wasDismissed)
+    return WebInstallAdvice(id = advice.id, text = advice.text)
 }
 
 private fun MeshData.toWebMesh(): WebMesh =

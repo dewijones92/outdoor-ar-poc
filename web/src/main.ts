@@ -1,10 +1,23 @@
 import './styles.css';
-import { App, element } from './app';
+import { App } from './app';
+import { switchToWaitingVersion } from './appVersion';
 import { WebShellTexts, capabilityTexts, startModeText } from './brain';
 import { CapabilityIds, browserEnvironment, missingAtStartup } from './capabilities/detect';
 import { CapabilityNotices } from './capabilities/noticeView';
+import { Diagnostics } from './diagnostics/diagnostics';
+import { RecordingUi } from './diagnostics/recordingUi';
+import { element } from './dom';
+import { InstallCard } from './install';
+import { bindSheets } from './sheets';
 
-const notices = new CapabilityNotices(element('notices'), capabilityTexts(), import.meta.env.BASE_URL);
+const diagnostics = new Diagnostics();
+diagnostics.listen();
+capabilityTexts().forEach((text) => diagnostics.fact('capabilities', text.id, 'no problem seen'));
+
+const notices = new CapabilityNotices(element('notices'), capabilityTexts(), import.meta.env.BASE_URL, (id) =>
+  diagnostics.fact('capabilities', id, 'missing'),
+);
+const recordingUi = new RecordingUi(diagnostics);
 const shellTexts = new WebShellTexts();
 
 async function checkCapabilities(): Promise<void> {
@@ -21,12 +34,13 @@ async function startApp(): Promise<void> {
   startError.hidden = true;
   let app: App | null = null;
   try {
-    app = new App(notices);
+    app = new App(notices, diagnostics);
     await app.start();
     console.info('[app] started');
   } catch (error) {
     console.error('[app] start failed', error);
     app?.stop();
+    document.documentElement.classList.remove('in-ar');
     element('ar').hidden = true;
     element('start').hidden = false;
     startError.textContent = shellTexts.startFailed;
@@ -40,4 +54,13 @@ startButton.addEventListener('click', () => {
   void startApp();
 });
 
+function isIdle(): boolean {
+  return !startButton.disabled && !diagnostics.isRecording && document.querySelector('dialog[open]') === null;
+}
+
+bindSheets();
+new InstallCard().bind();
+void switchToWaitingVersion(isIdle);
+recordingUi.bind();
+void recordingUi.offerUnfinished();
 void checkCapabilities();

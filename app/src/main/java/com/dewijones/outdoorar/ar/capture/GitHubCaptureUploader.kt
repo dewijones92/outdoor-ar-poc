@@ -1,5 +1,6 @@
 package com.dewijones.outdoorar.ar.capture
 
+import com.dewijones.outdoorar.ar.text.JsonText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
@@ -65,16 +66,13 @@ object GitHubCaptureUploader {
         metadata: CaptureMetadata,
     ): String {
         val build = metadata.buildInfo
-        val device = metadata.deviceInfo
         val summary = metadata.telemetrySummary
         val bodyText =
             buildString {
                 append("Field capture uploaded from Outdoor AR PoC.\n\n")
                 append("- App version: v").append(build.appVersionName)
                     .append(" (").append(build.gitSha).append(")\n")
-                append("- Device: ").append(device.deviceManufacturer).append(' ')
-                    .append(device.deviceModel).append(" (Android ").append(device.androidRelease)
-                    .append(", API ").append(device.androidSdkInt).append(")\n")
+                append("- Device: ").append(metadata.deviceInfo.description).append('\n')
                 append("- Mode: ").append(metadata.mode).append('\n')
                 append("- Includes ARCore MP4: ").append(metadata.includesArCoreMp4).append('\n')
                 append("- Frames: ").append(summary.frameCount)
@@ -94,9 +92,9 @@ object GitHubCaptureUploader {
             }
         return buildString {
             append('{')
-            append("\"tag_name\":\"").append(escapeJson(tagName)).append("\",")
-            append("\"name\":\"").append(escapeJson("Field Capture $tagName")).append("\",")
-            append("\"body\":\"").append(escapeJson(bodyText)).append("\",")
+            append("\"tag_name\":\"").append(JsonText.escape(tagName)).append("\",")
+            append("\"name\":\"").append(JsonText.escape("Field Capture $tagName")).append("\",")
+            append("\"body\":\"").append(JsonText.escape(bodyText)).append("\",")
             append("\"draft\":false,")
             append("\"prerelease\":false")
             append('}')
@@ -251,10 +249,4 @@ object GitHubCaptureUploader {
         SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
             .apply { timeZone = TimeZone.getTimeZone("UTC") }
             .format(Date())
-
-    private fun escapeJson(raw: String): String =
-        raw.replace("\\", "\\\\")
-            .replace("\"", "\\\"")
-            .replace("\n", "\\n")
-            .replace("\r", "")
 }

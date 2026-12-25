@@ -43,12 +43,19 @@ export ANDROID_HOME=/path/to/android-sdk
 ./gradlew ktlintCheck detekt testDebugUnitTest :shared:allTests lintDebug assembleDebug
 ```
 
-## 1c. Evidence for a Pull Request
+## 1c. The Web App in CI
+
+`web-ci` runs the Vitest unit tests and Playwright in two browsers:
+
+- **Chromium with a made-up camera, location and motion:** scenes, sheets, object pictures, losing and getting back the graphics context, matching the lens, a 360-pixel phone, and a recording that is saved, opened and searched for coordinates.
+- **WebKit, Safari's engine, with an iPhone's screen size:** the start page, starting without a camera, recording, stopping and saving. It is not a real iPhone: it has no motion sensors, iOS permission questions, share sheet or camera, so those need a person with a phone ([field capture guide](field-capture-and-releases.md#5-recording-a-problem-in-the-web-app)).
+
+## 1d. Evidence for a Pull Request
 
 A claim under "📸 Evidence" in a pull request points at something CI made, and the reviewer judges it ([ADR 0006](adr/0006-coderabbit-reviews-every-pull-request.md)):
 
 - **A test**, by a part of its name. `android-ci` keeps the results of the app and shared tests, and `web-ci` those of the Vitest and Playwright tests.
-- **A picture of the web app**, by its id: the screenshots in `web/tests/e2e/smoke.spec.ts`, such as `04-scene-with-cube`. For a new one, add `` page.screenshot({ path: `${SHOTS}/<id>.png` }) `` to a test that already has the screen open. The id is small letters, digits and dashes.
+- **A picture of the web app**, by its id: the screenshots in `web/tests/e2e/`, such as `04-scene-with-cube`. For a new one, add `` page.screenshot({ path: `${SHOTS}/<id>.png` }) `` to a test that already has the screen open. The id is small letters, digits and dashes.
 - **The replay chart**, as `jitter-report`: raw ARCore, IMU and Kotlin-filtered poses over the 63.5 s capture.
 
 The frames of the replay video are left out, because they show a real garden. No job runs an emulator, so a claim about an Android screen needs a unit test, or a check on a Pixel 7 described in the pull request.

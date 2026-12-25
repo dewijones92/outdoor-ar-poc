@@ -1,6 +1,6 @@
 # Field Capture and GitHub Releases Guide
 
-This guide covers installing signed debug APKs directly on a Pixel 7 from GitHub Releases and capturing outdoor field telemetry (and ARCore datasets) for offline debugging and CI regression testing.
+This guide covers installing signed debug APKs directly on a Pixel 7 from GitHub Releases and capturing outdoor field telemetry (and ARCore datasets) for offline debugging and CI regression testing. Section 5 covers recording a problem in the web app.
 
 ## 1. Installing APKs on Pixel 7 from GitHub Releases
 
@@ -73,3 +73,33 @@ To turn a real garden capture into a deterministic JVM regression test:
 1. Extract `sensor_trace.json` from any captured `.zip` archive.
 2. Parse it with `SensorTraceCodec.parseJson(jsonText)` and step each `SensorTraceFrame.toTrackingInput()` through `AntiJumpPoseFilter` (the same pipeline used by `SensorTraceReplayTest`).
 3. If `arcore_dataset.mp4` was captured, copy it to the Pixel 7 and load it via **ARCore Hybrid -> Replay MP4** to verify visual rendering deterministically offline.
+
+## 5. Recording a Problem in the Web App
+
+The web app makes the same kind of file on any phone, including an iPhone ([ADR 0009](adr/0009-web-diagnostics-recordings.md)). It never contains coordinates or scene names.
+
+### What to ask an iPhone user to do
+
+Send them this:
+
+> 1. Open the link in Safari and tap **Record a problem**, then **Start recording**.
+> 2. Tap **Start**, and say yes to motion and the camera.
+> 3. Tap **New scene**, give it a name, and place three objects.
+> 4. Stand still. Turn slowly left, then right, a few times. Then do it faster.
+> 5. Tap **Stop** at the top. Write what you saw, for example "the tent slid to the left".
+> 6. Tap **Share** and send the file to me. If there is no share sheet, it is in the Files app, under Downloads.
+
+If it has already gone wrong, they tap **Record**, then **Report a problem just now**, which keeps the last minute.
+
+To judge whether objects keep up with the picture, ask them to tick **Also record the camera's picture** first, and to point the phone away from people.
+
+To answer the compass question in ADR 0008, ask for a recording with the phone tilted back past upright, towards something whose direction you know.
+
+### Reading and replaying it
+
+- `sensor_trace.json` has the Android format, so section 4 works for it as it is. It holds the pose each frame was drawn with.
+- `motion.csv` has the browser's own readings, with `event_ms` and `arrival_ms` on the page's clock. A steady gap between the two is the sensor's delay. `compass_heading_deg` next to `beta_deg` answers the question about readings past upright.
+- `events.jsonl` has one JSON object per line. Look for `frame-rate`, which also says `picture_delay_ms` and whether it was `measured` or `estimated`; for `tap`, with what it did; and for `log-warn` and `error`.
+- `capture_metadata.json` says which commit it was, so check that one out first.
+
+These files belong in the private `dewijones92/outdoor-ar-captures` repository, never in this one.

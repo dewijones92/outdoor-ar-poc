@@ -1,4 +1,5 @@
 import type { WebEngine } from '../brain';
+import type { MotionTap } from '../diagnostics/diagnostics';
 import { screenAngle } from './screenAngle';
 
 interface OrientationSensorLike extends EventTarget {
@@ -41,10 +42,10 @@ export async function requestMotionPermission(): Promise<boolean> {
   }
 }
 
-export function startOrientation(engine: WebEngine, onReading: () => void): OrientationFeed {
+export function startOrientation(engine: WebEngine, tap: MotionTap, onReading: () => void): OrientationFeed {
   const sensorType = (window as Window & { RelativeOrientationSensor?: OrientationSensorConstructor })
     .RelativeOrientationSensor;
-  let euler: OrientationFeed | null = startEulerFeed(engine, onReading);
+  let euler: OrientationFeed | null = startEulerFeed(engine, tap, onReading);
   let sensor: OrientationSensorLike | null = null;
   let usingSensor = false;
   let stopped = false;
@@ -54,7 +55,7 @@ export function startOrientation(engine: WebEngine, onReading: () => void): Orie
     sensor = null;
     const wasUsingSensor = usingSensor;
     usingSensor = false;
-    if (!euler && !stopped) euler = startEulerFeed(engine, onReading);
+    if (!euler && !stopped) euler = startEulerFeed(engine, tap, onReading);
     console.warn(
       `[orientation] RelativeOrientationSensor ${why}; using deviceorientation restored=${wasUsingSensor}`,
       detail,
@@ -75,7 +76,9 @@ export function startOrientation(engine: WebEngine, onReading: () => void): Orie
           euler = null;
           console.info('[orientation] using RelativeOrientationSensor');
         }
-        engine.updateOrientationQuaternion(q[0], q[1], q[2], q[3], screenAngle(), created.timestamp ?? performance.now());
+        const readAtMs = created.timestamp ?? performance.now();
+        engine.updateOrientationQuaternion(q[0], q[1], q[2], q[3], screenAngle(), readAtMs);
+        tap.quaternion(q, readAtMs);
         onReading();
       });
       created.addEventListener('error', (event) => {
@@ -102,9 +105,10 @@ export function startOrientation(engine: WebEngine, onReading: () => void): Orie
   };
 }
 
-function startEulerFeed(engine: WebEngine, onReading: () => void): OrientationFeed {
+function startEulerFeed(engine: WebEngine, tap: MotionTap, onReading: () => void): OrientationFeed {
   let absoluteIgnored = 0;
   const listener = (event: DeviceOrientationEvent) => {
+    tap.euler(event);
     if (event.absolute === true) {
       absoluteIgnored++;
       if (absoluteIgnored === 1) {

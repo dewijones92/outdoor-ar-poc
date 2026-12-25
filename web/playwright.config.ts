@@ -15,14 +15,15 @@ export default defineConfig({
     baseURL: 'http://localhost:4173',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
-    permissions: ['camera', 'geolocation'],
-    geolocation: { latitude: 52.0, longitude: -4.0, accuracy: 4 },
   },
   projects: [
     {
       name: 'chromium',
+      testIgnore: '**/webkit.spec.ts',
       use: {
         ...devices['Desktop Chrome'],
+        permissions: ['camera', 'geolocation'],
+        geolocation: { latitude: 52.0, longitude: -4.0, accuracy: 4 },
         launchOptions: {
           args: [
             '--use-fake-ui-for-media-stream',
@@ -32,6 +33,11 @@ export default defineConfig({
           ],
         },
       },
+    },
+    {
+      name: 'webkit',
+      testMatch: '**/webkit.spec.ts',
+      use: { ...devices['iPhone 11 Pro Max'] },
     },
   ],
   webServer: {

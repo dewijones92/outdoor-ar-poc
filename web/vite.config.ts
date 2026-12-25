@@ -7,6 +7,11 @@ const sharedBrain = fileURLToPath(
 );
 
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? 'dev'),
+    __APP_COMMIT__: JSON.stringify(process.env.GITHUB_SHA?.slice(0, 7) ?? 'dev'),
+    __APP_BUILT_AT__: JSON.stringify(new Date().toISOString()),
+  },
   base: process.env.WEB_BASE ?? '/',
   resolve: {
     alias: {
@@ -29,7 +34,7 @@ export default defineConfig({
   },
   plugins: [
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       injectRegister: 'script',
       pwaAssets: {
         config: true,

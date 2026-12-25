@@ -1,6 +1,7 @@
 package com.dewijones.outdoorar.ar.math
 
 import com.dewijones.outdoorar.ar.text.FixedDecimal
+import com.dewijones.outdoorar.ar.text.JsonText
 
 data class SensorTraceFrame(
     val frame: Int,
@@ -57,7 +58,7 @@ object SensorTraceCodec {
     fun toJson(document: SensorTraceDocument): String {
         val sb = StringBuilder(document.frames.size * 240 + 256)
         sb.append("{\n")
-        sb.append("  \"description\": \"").append(escapeJson(document.description)).append("\",\n")
+        sb.append("  \"description\": \"").append(JsonText.escape(document.description)).append("\",\n")
         sb.append("  \"fps\": ").append(document.fps).append(",\n")
         sb.append("  \"frameCount\": ").append(document.frames.size).append(",\n")
         sb.append("  \"frames\": [\n")
@@ -69,8 +70,8 @@ object SensorTraceCodec {
             sb.append("      \"timeSec\": ").append(fmt(f.timeSec)).append(",\n")
             sb.append("      \"timestampNs\": ").append(f.timestampNs).append(",\n")
             sb.append("      \"dtSeconds\": ").append(fmt(f.dtSeconds)).append(",\n")
-            sb.append("      \"phase\": \"").append(escapeJson(f.phase)).append("\",\n")
-            sb.append("      \"trackingState\": \"").append(escapeJson(f.trackingState)).append("\",\n")
+            sb.append("      \"phase\": \"").append(JsonText.escape(f.phase)).append("\",\n")
+            sb.append("      \"trackingState\": \"").append(JsonText.escape(f.trackingState)).append("\",\n")
             sb.append("      \"imuYawDeg\": ").append(fmt(f.imuYaw.value)).append(",\n")
             sb.append("      \"imuPitchDeg\": ").append(fmt(f.imuPitch.value)).append(",\n")
             sb.append("      \"arYawDeg\": ").append(fmt(f.arYaw.value)).append(",\n")
@@ -214,7 +215,4 @@ object SensorTraceCodec {
     }
 
     private fun fmt(value: Float): String = FixedDecimal.format(value, 5)
-
-    private fun escapeJson(raw: String): String =
-        raw.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "")
 }

@@ -1,15 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-
-const SHOTS = 'test-results/screenshots';
+import { SHOTS, logBrowser } from './phone';
 
 function walkAroundNotice(page: Page) {
   return page.locator('[data-capability="walk-around-ar"]');
 }
 
-test.beforeEach(async ({ page }) => {
-  page.on('console', (message) => console.log(`[browser ${message.type()}] ${message.text()}`));
-  page.on('pageerror', (error) => console.log(`[browser pageerror] ${error.message}`));
-});
+test.beforeEach(({ page }) => logBrowser(page));
 
 test('the start page loads and says walk-around AR is missing', async ({ page }) => {
   await page.goto('./');

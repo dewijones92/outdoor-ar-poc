@@ -13,6 +13,7 @@ export class CapabilityNotices {
     private readonly host: HTMLElement,
     texts: readonly WebCapabilityText[],
     private readonly baseUrl: string,
+    private readonly onMissing: (id: string) => void = () => {},
   ) {
     this.texts = new Map(texts.map((text) => [text.id, text]));
     this.queue = new NoticeQueue({
@@ -33,6 +34,7 @@ export class CapabilityNotices {
       return;
     }
     console.info(`[capabilities] missing: id=${id}`);
+    this.onMissing(id);
     this.queue.add(id);
   }
 

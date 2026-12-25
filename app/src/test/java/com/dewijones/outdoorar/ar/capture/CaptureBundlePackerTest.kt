@@ -26,7 +26,7 @@ class CaptureBundlePackerTest {
     fun packsTelemetryOnlyBundleWithReplayableSensorTraceAndZeroSecrets() {
         val outputDir = tempFolder.newFolder("captures")
         val samples = buildSampleSequence()
-        val metadata = buildTestMetadata(TelemetryRecorder.computeSummary(samples), note = "Bright garden sky test")
+        val metadata = buildTestMetadata(CaptureTelemetry.computeSummary(samples), note = "Bright garden sky test")
 
         val result =
             CaptureBundlePacker.packBundle(
@@ -42,13 +42,13 @@ class CaptureBundlePackerTest {
         assertTrue(result.fileSizeBytes > 0L)
 
         ZipFile(result.zipFile).use { zip ->
-            val metadataEntry = zip.getEntry(CaptureBundlePacker.METADATA_ENTRY)
-            val csvEntry = zip.getEntry(CaptureBundlePacker.TELEMETRY_CSV_ENTRY)
-            val traceEntry = zip.getEntry(CaptureBundlePacker.SENSOR_TRACE_ENTRY)
+            val metadataEntry = zip.getEntry(CaptureBundleFormat.METADATA_ENTRY)
+            val csvEntry = zip.getEntry(CaptureBundleFormat.TELEMETRY_CSV_ENTRY)
+            val traceEntry = zip.getEntry(CaptureBundleFormat.SENSOR_TRACE_ENTRY)
             assertNotNull(metadataEntry)
             assertNotNull(csvEntry)
             assertNotNull(traceEntry)
-            assertEquals(null, zip.getEntry(CaptureBundlePacker.ARCORE_MP4_ENTRY))
+            assertEquals(null, zip.getEntry(CaptureBundleFormat.ARCORE_MP4_ENTRY))
 
             val metadataText = zip.getInputStream(metadataEntry).bufferedReader().use { it.readText() }
             assertTrue(metadataText.contains("\"gitSha\": \"f3451ad\""))
@@ -77,7 +77,7 @@ class CaptureBundlePackerTest {
         fakeMp4.writeBytes(mp4Payload)
 
         val samples = buildSampleSequence()
-        val metadata = buildTestMetadata(TelemetryRecorder.computeSummary(samples))
+        val metadata = buildTestMetadata(CaptureTelemetry.computeSummary(samples))
 
         val result =
             CaptureBundlePacker.packBundle(
@@ -90,12 +90,12 @@ class CaptureBundlePackerTest {
 
         assertTrue(result.includesArCoreMp4)
         ZipFile(result.zipFile).use { zip ->
-            val mp4Entry = zip.getEntry(CaptureBundlePacker.ARCORE_MP4_ENTRY)
+            val mp4Entry = zip.getEntry(CaptureBundleFormat.ARCORE_MP4_ENTRY)
             assertNotNull(mp4Entry)
             val extracted = zip.getInputStream(mp4Entry).use { it.readBytes() }
             assertArrayEquals(mp4Payload, extracted)
 
-            val metaEntry = zip.getEntry(CaptureBundlePacker.METADATA_ENTRY)
+            val metaEntry = zip.getEntry(CaptureBundleFormat.METADATA_ENTRY)
             val metaText = zip.getInputStream(metaEntry).bufferedReader().use { it.readText() }
             assertTrue(metaText.contains("\"includesArCoreMp4\": true"))
         }
