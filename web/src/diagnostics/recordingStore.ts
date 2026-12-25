@@ -1,4 +1,5 @@
 import { WebRecordingPart, restoreCapture, type WebCapture } from '../brain';
+import { LocalDatabase, answer, finished } from '../localDatabase';
 import type { RecordedVideo } from './cameraVideo';
 
 const DATABASE = 'outdoor-ar-diagnostics';
@@ -35,27 +36,15 @@ export function isLeftBehind(header: RecordingHeader, thisTabsId: string | null,
   return header.id === thisTabsId || nowMs - header.savedAtMs > STILL_RUNNING_MS;
 }
 
-function answer<T>(request: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
-function finished(transaction: IDBTransaction): Promise<void> {
-  return new Promise((resolve, reject) => {
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error);
-    transaction.onabort = () => reject(transaction.error);
-  });
-}
-
 function partsOf(id: string): IDBKeyRange {
   return IDBKeyRange.bound([id], [id, []]);
 }
 
 export class RecordingStore {
-  private database: Promise<IDBDatabase> | null = null;
+  private readonly database = new LocalDatabase(DATABASE, (created) => {
+    created.createObjectStore(HEADERS, { keyPath: 'id' });
+    created.createObjectStore(PARTS);
+  });
   private queue: Promise<unknown> = Promise.resolve();
   private failures = 0;
   private current: { id: string; parts: number } | null = null;
@@ -100,7 +89,7 @@ export class RecordingStore {
     const header = await this.run('find', async () => (await this.leftBehind())[0] ?? null);
     if (!header) return null;
     const stored = await this.run('read', async () => {
-      const database = await this.open();
+      const database = await this.database.open();
       const request = database.transaction(PARTS).objectStore(PARTS).getAll(partsOf(header.id));
       return answer(request as IDBRequest<StoredPart[]>);
     });
@@ -157,7 +146,7 @@ export class RecordingStore {
   }
 
   private async writePart(id: string, index: number, part: StoredPart, facts: readonly string[]): Promise<void> {
-    const database = await this.open();
+    const database = await this.database.open();
     const transaction = database.transaction([HEADERS, PARTS], 'readwrite');
     const done = finished(transaction);
     transaction.objectStore(PARTS).put(part, [id, index]);
@@ -166,7 +155,7 @@ export class RecordingStore {
   }
 
   private async putHeader(header: RecordingHeader): Promise<void> {
-    const database = await this.open();
+    const database = await this.database.open();
     const transaction = database.transaction(HEADERS, 'readwrite');
     const done = finished(transaction);
     transaction.objectStore(HEADERS).put(header);
@@ -174,7 +163,7 @@ export class RecordingStore {
   }
 
   private async leftBehind(): Promise<RecordingHeader[]> {
-    const database = await this.open();
+    const database = await this.database.open();
     const request = database.transaction(HEADERS).objectStore(HEADERS).getAll();
     const headers = await answer(request as IDBRequest<RecordingHeader[]>);
     const thisTabsId = window.sessionStorage.getItem(TAB_KEY);
@@ -188,25 +177,12 @@ export class RecordingStore {
   }
 
   private async delete(id: string): Promise<void> {
-    const database = await this.open();
+    const database = await this.database.open();
     const transaction = database.transaction([HEADERS, PARTS], 'readwrite');
     const done = finished(transaction);
     transaction.objectStore(HEADERS).delete(id);
     transaction.objectStore(PARTS).delete(partsOf(id));
     await done;
-  }
-
-  private open(): Promise<IDBDatabase> {
-    this.database ??= new Promise<IDBDatabase>((resolve, reject) => {
-      const request = window.indexedDB.open(DATABASE, 1);
-      request.onupgradeneeded = () => {
-        request.result.createObjectStore(HEADERS, { keyPath: 'id' });
-        request.result.createObjectStore(PARTS);
-      };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    return this.database;
   }
 
   private write(what: string, work: () => Promise<void>): void {
@@ -218,7 +194,7 @@ export class RecordingStore {
   private run<T>(what: string, work: () => Promise<T>): Promise<T | null> {
     const result = this.queue.then(work).catch((error: unknown) => {
       this.failures++;
-      this.database = null;
+      this.database.forget();
       console.warn(
         `dewidebug [diagnostics] storage ${what} failed; the recording goes on in memory failures=${this.failures}`,
         error,

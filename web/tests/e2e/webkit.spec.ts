@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { downloadedBytes, logBrowser, shot, startAr, unzip } from './phone';
+import { downloadedBytes, logBrowser, shot, startAr, unzip, waitForNoticesToGo } from './phone';
+import { FOUR_SIDES, FRONT, expectMiddleOfScreen, openPictureSheet, showPicture } from './pictures';
 
 test.beforeEach(({ page }) => logBrowser(page));
 
@@ -37,4 +38,23 @@ test('Safari engine: without a camera the app starts, records, stops and saves',
   const files = unzip(await downloadedBytes(download));
   expect([...files.keys()]).toContain('events.jsonl');
   expect(files.get('events.jsonl')).toContain('record-stop');
+});
+
+test('Safari engine: a chosen 360 picture shows, is offered after a reload and can be removed', async ({ page }) => {
+  await page.goto('./');
+  await startAr(page);
+  const kept = page.waitForEvent('console', (message) => message.text().includes('picture kept on this phone=true'));
+  await showPicture(page, FOUR_SIDES);
+  await kept;
+  await expectMiddleOfScreen(page, FRONT);
+  await waitForNoticesToGo(page);
+  await shot(page, '23-safari-engine-picture');
+
+  await page.reload();
+  await startAr(page);
+  await openPictureSheet(page);
+  await page.locator('[data-action="show-kept-sphere"]').click();
+  await expectMiddleOfScreen(page, FRONT);
+  await page.locator('[data-action="remove-sphere"]').click();
+  await expectMiddleOfScreen(page, [0, 0, 0, 0]);
 });

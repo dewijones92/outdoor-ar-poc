@@ -1,6 +1,6 @@
 # ADR 0008: PWA Web Shell, Capability Notices and GitHub Pages Hosting
 
-- **Status:** Accepted, extended by [ADR 0009](0009-web-diagnostics-recordings.md) (problem recordings) and [ADR 0010](0010-web-picture-lens-delay-and-solid-shell.md) (lens, picture delay, graphics loss, new versions, Safari's engine in CI)
+- **Status:** Accepted, extended by [ADR 0009](0009-web-diagnostics-recordings.md) (problem recordings), [ADR 0010](0010-web-picture-lens-delay-and-solid-shell.md) (lens, picture delay, graphics loss, new versions, Safari's engine in CI) and [ADR 0011](0011-web-360-picture.md) (360 picture)
 - **Date:** 2026-12-18
 
 ## Context

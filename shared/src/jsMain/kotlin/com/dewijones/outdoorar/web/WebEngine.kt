@@ -527,6 +527,11 @@ class WebEngine {
 
     internal fun activeScene(): ArScene? = state.sceneEditor.activeScene
 
+    internal fun groundFacing(): Degrees = camera().groundFacing()
+
+    internal fun skyMvp(modelMatrix: FloatArray): FloatArray =
+        Mat4.multiply(projection, Mat4.multiply(viewMatrix(), modelMatrix))
+
     private fun isCurrentSurvey(
         surveyId: Int,
         what: String,

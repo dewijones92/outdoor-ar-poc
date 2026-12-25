@@ -56,8 +56,28 @@
         <button type="button" data-action="cancel-lens" id="lens-cancel">Cancel</button>
       </div>
 
+      <div class="toolbar sphere-bar" id="sphere-bar" hidden>
+        <p id="sphere-hint" class="sphere-hint" role="status"></p>
+        <div class="sphere-row sphere-opacity-row">
+          <label for="sphere-opacity">
+            <span data-sphere-text="opacity"></span>
+            <span id="sphere-opacity-text"></span>
+          </label>
+          <input type="range" id="sphere-opacity" min="0" max="100" step="1" />
+          <button type="button" data-action="change-sphere" data-sphere-text="change"></button>
+          <button type="button" data-action="close-sphere-controls" data-sphere-text="done"></button>
+        </div>
+        <div class="sphere-row">
+          <button type="button" data-action="turn-sphere-left" data-sphere-text="turn-left"></button>
+          <button type="button" data-action="put-sphere-middle" data-sphere-text="put-middle"></button>
+          <button type="button" data-action="turn-sphere-right" data-sphere-text="turn-right"></button>
+          <button type="button" data-action="remove-sphere" data-sphere-text="remove" class="danger"></button>
+        </div>
+      </div>
+
       <nav class="toolbar" id="toolbar-closed">
         <button type="button" data-action="show-scenes">Scenes</button>
+        <button type="button" data-action="show-sphere" data-sphere-text="title"></button>
         <button type="button" data-action="new-scene" class="primary">New scene</button>
       </nav>
 
@@ -78,6 +98,7 @@
 
         <nav class="toolbar" id="toolbar-open" hidden>
           <button type="button" data-action="show-assets" class="primary">+ Object</button>
+          <button type="button" data-action="show-sphere" data-sphere-text="title"></button>
           <button type="button" data-action="toggle-align" id="align-button">Align</button>
           <button type="button" data-action="save-spot" id="save-spot-button">Save spot</button>
           <button type="button" data-action="locate-again" id="locate-button">Find again</button>
@@ -126,6 +147,26 @@
       <h2 id="assets-title">Add an object</h2>
       <div id="asset-groups"></div>
       <button type="button" data-close>Close</button>
+    </dialog>
+
+    <dialog id="sphere-dialog" class="panel" aria-labelledby="sphere-title">
+      <h2 id="sphere-title" data-sphere-text="title"></h2>
+      <p data-sphere-text="intro"></p>
+      <p id="sphere-message" class="message" role="status" hidden></p>
+      <div id="sphere-kept" class="stack" hidden>
+        <button type="button" data-action="show-kept-sphere" data-sphere-text="show-kept" class="primary"></button>
+        <button type="button" data-action="forget-kept-sphere" data-sphere-text="forget-kept" class="danger"></button>
+      </div>
+      <div class="stack">
+        <button type="button" data-action="choose-sphere-file" data-sphere-text="choose"></button>
+        <input type="file" id="sphere-file" accept="image/*" hidden />
+        <p class="muted" data-sphere-text="choose-help"></p>
+      </div>
+      <p class="list-title" data-sphere-text="built-in"></p>
+      <div id="sphere-built-in" class="stack"></div>
+      <div class="stack">
+        <button type="button" data-close data-sphere-text="close"></button>
+      </div>
     </dialog>
 
     <dialog id="lens-dialog" class="panel" aria-labelledby="lens-title">

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.dewijones.outdoorar.ar.sphere.BuiltInSpherePicture
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -14,25 +15,25 @@ data class LoadedSphereTexture(
 )
 
 object SphereTextureLoader {
-    const val SAMPLE_ASSET_NAME = "sample_garden_sphere.png"
     private const val MAX_TEXTURE_DIMENSION = 4096
 
     suspend fun loadBundledSample(context: Context): Result<LoadedSphereTexture> =
         withContext(Dispatchers.IO) {
             runCatching {
+                val sample = BuiltInSpherePicture.GARDEN_SAMPLE
                 val options =
                     BitmapFactory.Options().apply {
                         inPreferredConfig = Bitmap.Config.ARGB_8888
                         inPremultiplied = false
                     }
                 val bitmap =
-                    context.assets.open(SAMPLE_ASSET_NAME).use { stream ->
+                    context.assets.open(sample.fileName).use { stream ->
                         BitmapFactory.decodeStream(stream, null, options)
-                    } ?: error("Failed to decode bundled sample texture $SAMPLE_ASSET_NAME")
+                    } ?: error("Failed to decode bundled sample texture ${sample.fileName}")
 
                 LoadedSphereTexture(
                     bitmap = ensureArgb8888(bitmap),
-                    displayName = "Garden Sample 360",
+                    displayName = sample.displayName,
                 )
             }
         }

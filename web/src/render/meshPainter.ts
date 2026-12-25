@@ -1,4 +1,5 @@
 import { WebShaders, meshFor, type WebDraw } from '../brain';
+import { buildProgram } from './glProgram';
 
 interface MeshBuffers {
   readonly vao: WebGLVertexArrayObject;
@@ -15,7 +16,7 @@ export class MeshPainter {
 
   constructor(private readonly gl: WebGL2RenderingContext) {
     const shaders = new WebShaders();
-    this.program = link(gl, compile(gl, gl.VERTEX_SHADER, shaders.vertex), compile(gl, gl.FRAGMENT_SHADER, shaders.fragment));
+    this.program = buildProgram(gl, shaders.vertex, shaders.fragment);
     this.mvpLocation = gl.getUniformLocation(this.program, shaders.mvpUniform);
     this.modelLocation = gl.getUniformLocation(this.program, shaders.modelUniform);
     this.highlightLocation = gl.getUniformLocation(this.program, shaders.highlightUniform);
@@ -80,27 +81,4 @@ function attribute(gl: WebGL2RenderingContext, location: number, data: Float32Ar
   gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
   gl.enableVertexAttribArray(location);
   gl.vertexAttribPointer(location, 3, gl.FLOAT, false, 0, 0);
-}
-
-function compile(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
-  const shader = gl.createShader(type);
-  if (!shader) throw new Error('createShader returned null');
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-    throw new Error(`Shader did not compile: ${gl.getShaderInfoLog(shader) ?? 'no log'}`);
-  }
-  return shader;
-}
-
-function link(gl: WebGL2RenderingContext, vertex: WebGLShader, fragment: WebGLShader): WebGLProgram {
-  const program = gl.createProgram();
-  if (!program) throw new Error('createProgram returned null');
-  gl.attachShader(program, vertex);
-  gl.attachShader(program, fragment);
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    throw new Error(`Shader program did not link: ${gl.getProgramInfoLog(program) ?? 'no log'}`);
-  }
-  return program;
 }
