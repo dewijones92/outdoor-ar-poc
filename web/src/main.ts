@@ -1,10 +1,21 @@
 import './styles.css';
-import { App, element } from './app';
+import { App } from './app';
 import { WebShellTexts, capabilityTexts, startModeText } from './brain';
 import { CapabilityIds, browserEnvironment, missingAtStartup } from './capabilities/detect';
 import { CapabilityNotices } from './capabilities/noticeView';
+import { Diagnostics } from './diagnostics/diagnostics';
+import { RecordingUi } from './diagnostics/recordingUi';
+import { element } from './dom';
+import { bindSheets } from './sheets';
 
-const notices = new CapabilityNotices(element('notices'), capabilityTexts(), import.meta.env.BASE_URL);
+const diagnostics = new Diagnostics();
+diagnostics.listen();
+capabilityTexts().forEach((text) => diagnostics.fact('capabilities', text.id, 'no problem seen'));
+
+const notices = new CapabilityNotices(element('notices'), capabilityTexts(), import.meta.env.BASE_URL, (id) =>
+  diagnostics.fact('capabilities', id, 'missing'),
+);
+const recordingUi = new RecordingUi(diagnostics);
 const shellTexts = new WebShellTexts();
 
 async function checkCapabilities(): Promise<void> {
@@ -21,7 +32,7 @@ async function startApp(): Promise<void> {
   startError.hidden = true;
   let app: App | null = null;
   try {
-    app = new App(notices);
+    app = new App(notices, diagnostics);
     await app.start();
     console.info('[app] started');
   } catch (error) {
@@ -40,4 +51,7 @@ startButton.addEventListener('click', () => {
   void startApp();
 });
 
+bindSheets();
+recordingUi.bind();
+void recordingUi.offerUnfinished();
 void checkCapabilities();

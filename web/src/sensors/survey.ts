@@ -12,6 +12,7 @@ type CompassEvent = DeviceOrientationEvent & {
 export interface SurveyCallbacks {
   readonly onChanged: () => void;
   readonly onLocationDenied: () => void;
+  readonly onFix: (coords: GeolocationCoordinates, ageMs: number) => void;
 }
 
 export class SurveyRun {
@@ -114,6 +115,7 @@ export class SurveyRun {
   private readonly onPosition = (position: GeolocationPosition) => {
     if (!this.isCurrent()) return;
     this.fixes++;
+    this.callbacks.onFix(position.coords, Date.now() - position.timestamp);
     const { latitude, longitude, altitude, accuracy } = position.coords;
     console.info(
       `[survey] fix #${this.fixes} accuracyMeters=${accuracy.toFixed(1)} ageMs=${(Date.now() - position.timestamp).toFixed(0)}`,

@@ -10,8 +10,11 @@ import {
   waitForEvent,
 } from './capabilities/detect';
 import type { CapabilityNotices } from './capabilities/noticeView';
+import type { Diagnostics } from './diagnostics/diagnostics';
+import { button, element } from './dom';
 import { SceneRenderer } from './render/sceneRenderer';
 import { SCENE_KEY_PREFIX, SceneStore } from './sceneStore';
+import { openSheet } from './sheets';
 import { requestMotionPermission, startOrientation, type OrientationFeed } from './sensors/orientation';
 import { SurveyRun } from './sensors/survey';
 
@@ -25,12 +28,6 @@ type WriteOutcome = 'saved' | 'unchanged' | 'conflict' | 'failed';
 interface QueuedRemoval {
   baseline: string | null;
   draftJson: string | null;
-}
-
-export function element<T extends HTMLElement>(id: string): T {
-  const found = document.getElementById(id);
-  if (!found) throw new Error(`Missing element #${id}`);
-  return found as T;
 }
 
 const browserTimers = {
@@ -64,7 +61,10 @@ export class App {
   // so it can be shown alongside the warning instead of replacing it.
   private noticeMessage: string | null = null;
 
-  constructor(private readonly notices: CapabilityNotices) {
+  constructor(
+    private readonly notices: CapabilityNotices,
+    private readonly diagnostics: Diagnostics,
+  ) {
     this.store = new SceneStore(window.localStorage);
   }
 
@@ -122,14 +122,16 @@ export class App {
     // A hide/show during the motion-permission wait can already have started a
     // feed; never leave a replaced feed running.
     this.orientation?.stop();
-    this.orientation = startOrientation(this.engine, () => this.orientationReadings++);
+    this.orientation = startOrientation(this.engine, this.diagnostics.motion, () => this.orientationReadings++);
     const generation = ++this.cameraGeneration;
-    void startRearCamera(this.video, () => !this.suspended && generation === this.cameraGeneration).then(
-      (result) => {
-        console.info(`[camera] start result=${result} generation=${generation}`);
-        if (result === 'failed') this.notices.report(CapabilityIds.camera);
-      },
-    );
+    void startRearCamera(
+      this.video,
+      () => !this.suspended && generation === this.cameraGeneration,
+      (stream) => this.diagnostics.cameraStarted(stream),
+    ).then((result) => {
+      console.info(`[camera] start result=${result} generation=${generation}`);
+      if (result === 'failed') this.notices.report(CapabilityIds.camera);
+    });
   }
 
   private stopSensors(): void {
@@ -137,6 +139,8 @@ export class App {
     this.orientation = null;
     this.cameraGeneration++;
     stopCamera(this.video);
+    this.diagnostics.cameraStopped();
+    this.diagnostics.framesPaused();
     if (this.survey) {
       console.info(`[survey] paused id=${this.survey.surveyId}`);
       this.survey.stop();
@@ -194,6 +198,7 @@ export class App {
       this.renderHud();
     }
     this.renderer?.draw(this.engine.draws());
+    this.diagnostics.frame(this.engine, this.survey !== null);
   };
 
   private resize(): void {
@@ -217,6 +222,7 @@ export class App {
           this.renderHud();
         },
         onLocationDenied: () => this.notices.report(CapabilityIds.location),
+        onFix: (coords, ageMs) => this.diagnostics.location(coords, ageMs),
       });
       this.survey.start();
     }
@@ -474,14 +480,19 @@ export class App {
       'delete-object': () => this.engine.deleteSelected(Date.now()),
       'clear-selection': () => this.engine.clearSelection(),
     };
-    document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((button) => {
-      button.addEventListener('click', () => actions[button.dataset.action ?? '']?.());
+    document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((control) => {
+      const action = control.dataset.action ?? '';
+      control.addEventListener('click', () => {
+        this.diagnostics.event('button', action);
+        actions[action]?.();
+      });
     });
-    document.querySelectorAll<HTMLButtonElement>('[data-move]').forEach((button) => {
-      button.addEventListener('click', () => this.engine.moveScene(button.dataset.move ?? ''));
-    });
-    document.querySelectorAll<HTMLButtonElement>('dialog [data-close]').forEach((button) => {
-      button.addEventListener('click', () => button.closest('dialog')?.close());
+    document.querySelectorAll<HTMLButtonElement>('[data-move]').forEach((control) => {
+      const move = control.dataset.move ?? '';
+      control.addEventListener('click', () => {
+        this.diagnostics.event('button', `move ${move}`);
+        this.engine.moveScene(move);
+      });
     });
     element<HTMLFormElement>('new-scene-form').addEventListener('submit', (event) => {
       event.preventDefault();
@@ -498,8 +509,7 @@ export class App {
 
   private showScenes(focusName = false): void {
     this.renderSceneList();
-    const dialog = element<HTMLDialogElement>('scenes-dialog');
-    dialog.showModal();
+    openSheet(element<HTMLDialogElement>('scenes-dialog'));
     if (focusName) element<HTMLInputElement>('new-scene-name').focus();
   }
 
@@ -514,25 +524,25 @@ export class App {
       label.textContent = `${scene.name} (${scene.summary})`;
       item.append(
         label,
-        this.button('Open', () => {
+        button('Open', () => {
           this.beforeSceneSwitch();
           this.engine.openScene(scene.id);
           element<HTMLDialogElement>('scenes-dialog').close();
         }),
-        this.button('Rename', () => {
+        button('Rename', () => {
           const name = window.prompt('New name', scene.name);
           const renamed = name ? this.engine.renamedSceneFile(scene.id, name, Date.now()) : null;
           if (renamed) this.writeAndRefresh(renamed, 'renamed');
           this.renderSceneList();
           this.renderHud();
         }),
-        this.button('Duplicate', () => {
+        button('Duplicate', () => {
           const copy = this.engine.duplicatedSceneFile(scene.id, Date.now());
           if (copy) this.writeAndRefresh(copy, 'duplicated');
           this.renderSceneList();
           this.renderHud();
         }),
-        this.button('Delete', () => {
+        button('Delete', () => {
           if (!window.confirm(`Delete ${scene.name}?`)) return;
           this.deleteScene(scene.id);
           this.renderSceneList();
@@ -544,7 +554,7 @@ export class App {
   }
 
   private showAssets(): void {
-    element<HTMLDialogElement>('assets-dialog').showModal();
+    openSheet(element<HTMLDialogElement>('assets-dialog'));
   }
 
   private renderAssetPicker(): void {
@@ -563,20 +573,13 @@ export class App {
         groups.set(asset.category, group);
       }
       group.append(
-        this.button(asset.name, () => {
+        button(asset.name, () => {
+          this.diagnostics.event('button', `place ${asset.id}`);
           this.engine.startPlacing(asset.id);
           element<HTMLDialogElement>('assets-dialog').close();
         }),
       );
     }
-  }
-
-  private button(label: string, onClick: () => void): HTMLButtonElement {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = label;
-    button.addEventListener('click', onClick);
-    return button;
   }
 
   private bindGestures(): void {

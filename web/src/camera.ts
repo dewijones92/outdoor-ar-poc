@@ -13,7 +13,11 @@ export function stopCamera(video: HTMLVideoElement): void {
   }
 }
 
-export async function startRearCamera(video: HTMLVideoElement, stillWanted: () => boolean): Promise<CameraStart> {
+export async function startRearCamera(
+  video: HTMLVideoElement,
+  stillWanted: () => boolean,
+  onStarted: (stream: MediaStream) => void,
+): Promise<CameraStart> {
   if (typeof navigator.mediaDevices?.getUserMedia !== 'function') return 'failed';
   let stream: MediaStream;
   try {
@@ -47,5 +51,6 @@ export async function startRearCamera(video: HTMLVideoElement, stillWanted: () =
   console.info(
     `[camera] started facingMode=${settings?.facingMode ?? 'unknown'} size=${settings?.width}x${settings?.height}`,
   );
+  onStarted(stream);
   return 'started';
 }
