@@ -26,7 +26,8 @@ object DiagnosticsText {
         listOfNotNull(
             "Which way the phone pointed, its motion and compass readings, and how smoothly the picture ran.",
             "What you tapped, what the app wrote in its log, and any errors.",
-            "The browser, the screen size, the camera's settings and which permissions were given.",
+            "The browser, the screen size, the camera's settings, which permissions were given, and whether a 360 " +
+                "picture was on, but never that picture or its name.",
             "How accurate your location was and how many metres it moved, but never where you are.",
             "The camera's picture, without sound. It may show people or your home.".takeIf { withCameraVideo },
         )
