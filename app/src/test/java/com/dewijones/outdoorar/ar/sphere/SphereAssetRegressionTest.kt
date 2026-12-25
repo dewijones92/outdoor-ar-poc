@@ -31,7 +31,7 @@ class SphereAssetRegressionTest {
         val manifest = LandmarkManifest.parseJson(locateAsset(LandmarkManifest.ASSET_PATH).readText())
         assertEquals(4, manifest.landmarks.size)
 
-        val image = decodeRgbaPng(locateAsset("sample_garden_sphere.png"))
+        val image = decodeRgbaPng(locateAsset(BuiltInSpherePicture.GARDEN_SAMPLE.fileName))
         assertEquals(manifest.sphereWidth, image.width)
         assertEquals(manifest.sphereHeight, image.height)
 
@@ -50,13 +50,13 @@ class SphereAssetRegressionTest {
             transparentRatio > 0.85,
         )
 
-        val mesh = SphereMesh(latitudeBands = 32, longitudeBands = 64, radius = 1f)
+        val geometry = SphereGeometry(latitudeBands = 32, longitudeBands = 64, radius = 1f)
         for (landmark in manifest.landmarks) {
             val rayDir = SkyDomeMath.azimuthElevationToUnitSphere(landmark.azimuth, landmark.elevation)
             val uv = SkyDomeMath.azimuthElevationToEquirectangularUv(landmark.azimuth, landmark.elevation)
-            val meshUv = nearestMeshVertexUv(mesh, rayDir)
+            val meshUv = nearestVertexUv(geometry, rayDir)
             assertTrue(
-                "SphereMesh UV disagrees with SkyDomeMath for ${landmark.label}",
+                "SphereGeometry UV disagrees with SkyDomeMath for ${landmark.label}",
                 abs(meshUv.first - uv.u) < 0.03f && abs(meshUv.second - uv.v) < 0.04f,
             )
 
@@ -72,11 +72,19 @@ class SphereAssetRegressionTest {
         assertEquals("Open sky (az=180, el=+45) must stay fully transparent", 0, openSkyAlpha)
     }
 
-    private fun nearestMeshVertexUv(
-        mesh: SphereMesh,
+    @Test
+    fun everyBuiltInPictureIsBundledAndTwiceAsWideAsHigh() {
+        for (picture in BuiltInSpherePicture.entries) {
+            val image = decodeRgbaPng(locateAsset(picture.fileName))
+            assertEquals("${picture.fileName} is not a 360 picture", image.height * 2, image.width)
+        }
+    }
+
+    private fun nearestVertexUv(
+        geometry: SphereGeometry,
         rayDirection: UnitVec3,
     ): Pair<Float, Float> {
-        val vertices = mesh.vertexArray
+        val vertices = geometry.vertices
         var bestDot = -2f
         var bestU = 0f
         var bestV = 0f
@@ -89,7 +97,7 @@ class SphereAssetRegressionTest {
                 bestU = vertices[offset + 3]
                 bestV = vertices[offset + 4]
             }
-            offset += SphereMesh.FLOATS_PER_VERTEX
+            offset += SphereGeometry.FLOATS_PER_VERTEX
         }
         return bestU to bestV
     }

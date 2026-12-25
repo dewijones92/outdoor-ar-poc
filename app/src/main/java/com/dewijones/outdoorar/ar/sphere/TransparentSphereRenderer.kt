@@ -99,12 +99,12 @@ class TransparentSphereRenderer(
         GLES30.glCullFace(GLES30.GL_BACK)
 
         sphereMesh = SphereMesh()
-        programId = GlShaderUtils.createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
-        positionHandle = GLES30.glGetAttribLocation(programId, "aPosition")
-        texCoordHandle = GLES30.glGetAttribLocation(programId, "aTexCoord")
-        mvpMatrixHandle = GLES30.glGetUniformLocation(programId, "uMvpMatrix")
-        opacityHandle = GLES30.glGetUniformLocation(programId, "uOpacity")
-        textureHandle = GLES30.glGetUniformLocation(programId, "uTexture")
+        programId = GlShaderUtils.createProgram(SphereShaders.VERTEX, SphereShaders.FRAGMENT)
+        positionHandle = GLES30.glGetAttribLocation(programId, SphereShaders.POSITION_ATTRIBUTE)
+        texCoordHandle = GLES30.glGetAttribLocation(programId, SphereShaders.TEX_COORD_ATTRIBUTE)
+        mvpMatrixHandle = GLES30.glGetUniformLocation(programId, SphereShaders.MVP_UNIFORM)
+        opacityHandle = GLES30.glGetUniformLocation(programId, SphereShaders.OPACITY_UNIFORM)
+        textureHandle = GLES30.glGetUniformLocation(programId, SphereShaders.TEXTURE_UNIFORM)
 
         val textures = IntArray(1)
         GLES30.glGenTextures(1, textures, 0)
@@ -210,18 +210,18 @@ class TransparentSphereRenderer(
             3,
             GLES30.GL_FLOAT,
             false,
-            SphereMesh.STRIDE_BYTES,
+            SphereGeometry.STRIDE_BYTES,
             mesh.vertexBuffer,
         )
 
-        mesh.vertexBuffer.position(3)
+        mesh.vertexBuffer.position(SphereGeometry.TEX_COORD_OFFSET_FLOATS)
         GLES30.glEnableVertexAttribArray(texCoordHandle)
         GLES30.glVertexAttribPointer(
             texCoordHandle,
             2,
             GLES30.GL_FLOAT,
             false,
-            SphereMesh.STRIDE_BYTES,
+            SphereGeometry.STRIDE_BYTES,
             mesh.vertexBuffer,
         )
 
@@ -283,33 +283,6 @@ class TransparentSphereRenderer(
             glSurfaceView.setRenderer(renderer)
             glSurfaceView.renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
         }
-
-        private const val VERTEX_SHADER = """#version 300 es
-            uniform mat4 uMvpMatrix;
-            in vec3 aPosition;
-            in vec2 aTexCoord;
-            out vec2 vTexCoord;
-            void main() {
-                gl_Position = uMvpMatrix * vec4(aPosition, 1.0);
-                vTexCoord = aTexCoord;
-            }
-        """
-
-        private const val FRAGMENT_SHADER = """#version 300 es
-            precision mediump float;
-            uniform sampler2D uTexture;
-            uniform float uOpacity;
-            in vec2 vTexCoord;
-            out vec4 fragColor;
-            void main() {
-                vec4 texel = texture(uTexture, vTexCoord);
-                float alpha = texel.a * uOpacity;
-                if (alpha <= 0.002) {
-                    discard;
-                }
-                fragColor = vec4(texel.rgb, alpha);
-            }
-        """
     }
 }
 
