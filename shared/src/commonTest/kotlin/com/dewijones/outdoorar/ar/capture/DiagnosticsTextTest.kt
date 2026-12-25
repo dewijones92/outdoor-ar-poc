@@ -23,6 +23,18 @@ class DiagnosticsTextTest {
     }
 
     @Test
+    fun theAppSaysItKeepsItsCopyOnlyUntilTheRecordingHasBeenShared() {
+        assertEquals(
+            "Not shared. The app keeps its copy until you delete it or record again.",
+            DiagnosticsText.withCopyNote(DiagnosticsText.SHARE_CANCELLED, hasBeenShared = false),
+        )
+        assertEquals(
+            "Shared. The app keeps no copy once you close this.",
+            DiagnosticsText.withCopyNote(DiagnosticsText.SHARED, hasBeenShared = true),
+        )
+    }
+
+    @Test
     fun theFrameMeterReportsOnceASecondWithTheLongestFrame() {
         val meter = FrameRateMeter()
         assertNull(meter.add(0.0))

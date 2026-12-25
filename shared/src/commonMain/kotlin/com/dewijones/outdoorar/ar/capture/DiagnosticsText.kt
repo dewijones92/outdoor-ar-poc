@@ -5,18 +5,18 @@ import kotlin.math.floor
 
 object DiagnosticsText {
     const val TIME_LIMIT = "The recording stopped by itself after five minutes, so the file stays small enough to send."
-    const val SHARED = "Shared. This phone keeps no copy once you close this."
-    const val SHARE_CANCELLED = "Not shared. The recording is still here."
-    private const val COPY_STAYS = "The app keeps its copy until you delete it or record again."
-    const val SAVED =
-        "Look in this phone's Downloads or Files, then attach the file to a message to send it. $COPY_STAYS"
+    const val SHARED = "Shared."
+    const val SHARE_CANCELLED = "Not shared."
+    const val SAVED = "Look in this phone's Downloads or Files, then attach the file to a message to send it."
     const val SAVED_INSTEAD =
         "This browser can't share this kind of file, so it was saved to this phone instead. Look in Downloads or " +
-            "Files, then attach it to a message. $COPY_STAYS"
+            "Files, then attach it to a message."
     const val PACKING_FAILED = "The file couldn't be made. Try again, or record it again."
     const val VIDEO_UNSUPPORTED = "This browser can't record the camera's picture, so the recording goes on without it."
     const val UNFINISHED = "A recording from last time was not sent. Do you want to keep it?"
 
+    private const val COPY_STAYS = "The app keeps its copy until you delete it or record again."
+    private const val COPY_GOES = "The app keeps no copy once you close this."
     private const val MILLIS_PER_SECOND = 1_000.0
     private const val SECONDS_PER_MINUTE = 60
     private const val BYTES_PER_KILOBYTE = 1_000.0
@@ -30,6 +30,11 @@ object DiagnosticsText {
             "How accurate your location was and how many metres it moved, but never where you are.",
             "The camera's picture, without sound. It may show people or your home.".takeIf { withCameraVideo },
         )
+
+    fun withCopyNote(
+        message: String,
+        hasBeenShared: Boolean,
+    ): String = "$message ${if (hasBeenShared) COPY_GOES else COPY_STAYS}"
 
     fun clock(elapsedMs: Double): String {
         val totalSeconds = floor(elapsedMs.coerceAtLeast(0.0) / MILLIS_PER_SECOND).toInt()

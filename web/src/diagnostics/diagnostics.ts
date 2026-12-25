@@ -138,7 +138,10 @@ export class Diagnostics {
 
   async lastMinute(): Promise<PreparedCapture> {
     this.noteSurroundings();
-    return this.prepare(this.core.lastMinute(performance.now()), []);
+    const capture = this.core.lastMinute(performance.now());
+    this.store.begin(this.core.factList());
+    this.store.addData(capture.wholePart(), this.core.factList());
+    return this.prepare(capture, []);
   }
 
   async unfinished(): Promise<PreparedCapture | null> {

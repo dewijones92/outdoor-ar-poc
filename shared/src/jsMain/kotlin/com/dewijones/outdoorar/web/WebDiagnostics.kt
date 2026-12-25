@@ -57,6 +57,11 @@ class WebDiagnosticsTexts {
     fun contents(withCameraVideo: Boolean): Array<String> = DiagnosticsText.contents(withCameraVideo).toTypedArray()
 
     fun size(bytes: Double): String = DiagnosticsText.size(bytes)
+
+    fun withCopyNote(
+        message: String,
+        hasBeenShared: Boolean,
+    ): String = DiagnosticsText.withCopyNote(message, hasBeenShared)
 }
 
 @JsExport
@@ -83,6 +88,8 @@ class WebCapture internal constructor(
     fun dataFiles(): Array<WebTextFile> =
         DiagnosticsBundle.dataFiles(snapshot, facts.buildInfo()).map { it.toWeb() }.toTypedArray()
 
+    fun wholePart(): WebRecordingPart = snapshot.toWebPart()
+
     fun fileName(nowMs: Double): String {
         val now = Date(nowMs)
         val day = digits(now.getUTCFullYear(), now.getUTCMonth() + 1, now.getUTCDate())
@@ -98,6 +105,16 @@ class WebCapture internal constructor(
 }
 
 private fun CaptureTextFile.toWeb(): WebTextFile = WebTextFile(name = name, text = text)
+
+private fun DiagnosticsSnapshot.toWebPart(): WebRecordingPart =
+    WebRecordingPart(
+        startMs = startMs,
+        endMs = endMs,
+        frames = DiagnosticsPartCodec.framesToNumbers(frames),
+        readings = DiagnosticsPartCodec.readingsToNumbers(readings),
+        eventTimes = events.map { it.atMs }.toDoubleArray(),
+        eventTexts = events.flatMap { listOf(it.kind, it.detail) }.toTypedArray(),
+    )
 
 @JsExport
 class WebZip(nowMs: Double) {
@@ -231,17 +248,7 @@ class WebDiagnostics(
 
     fun elapsedText(nowMs: Double): String = DiagnosticsText.clock(recorder.elapsedMs(nowMs))
 
-    fun nextPart(nowMs: Double): WebRecordingPart? {
-        val part = recorder.nextPart(nowMs) ?: return null
-        return WebRecordingPart(
-            startMs = part.startMs,
-            endMs = part.endMs,
-            frames = DiagnosticsPartCodec.framesToNumbers(part.frames),
-            readings = DiagnosticsPartCodec.readingsToNumbers(part.readings),
-            eventTimes = part.events.map { it.atMs }.toDoubleArray(),
-            eventTexts = part.events.flatMap { listOf(it.kind, it.detail) }.toTypedArray(),
-        )
-    }
+    fun nextPart(nowMs: Double): WebRecordingPart? = recorder.nextPart(nowMs)?.toWebPart()
 
     private fun captureOf(snapshot: DiagnosticsSnapshot): WebCapture {
         if (recorder.droppedCount > 0) fact("recording", "itemsDropped", recorder.droppedCount.toString())

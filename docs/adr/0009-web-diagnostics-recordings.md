@@ -45,7 +45,7 @@ The `deviceorientationabsolute` listener runs only during a survey or a recordin
 
 - Notes go into fixed-size buffers. Nothing is formatted or written while frames are drawn, except a small part saved every three seconds. A failure inside the recorder is caught there and never reaches the frame loop.
 - A recording stops by itself after five minutes. The video stops at about 60 MB in all.
-- A recording in progress is saved in parts to IndexedDB (`outdoor-ar-diagnostics`), so a crash or a reload does not lose it. The next start asks whether to keep or delete it. It is deleted once shared or deleted, or when a new recording starts. **Save to phone** does not delete it, because a browser does not say whether a download worked. If the browser refuses to store it, the recording goes on in memory.
+- A recording in progress is saved in parts to IndexedDB (`outdoor-ar-diagnostics`), and a report of the last minute is saved there when it is made, so a crash or a reload does not lose them. The next start asks whether to keep or delete it. It is deleted once shared or deleted, or when a new recording starts. **Save to phone** does not delete it, because a browser does not say whether a download worked. If the browser refuses to store it, the recording goes on in memory.
 - The zip is written by a small store-only writer in shared code, checked against known bytes, so no package was added.
 
 ## Consequences

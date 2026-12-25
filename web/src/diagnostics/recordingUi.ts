@@ -120,7 +120,6 @@ export class RecordingUi {
   private async reportLastMinute(): Promise<void> {
     this.menu.close();
     if (this.isOccupied) return;
-    this.diagnostics.forgetStored();
     await this.pack(() => this.diagnostics.lastMinute(), null);
   }
 
@@ -192,10 +191,11 @@ export class RecordingUi {
       saved: this.texts.saved,
       'saved-instead': this.texts.savedInstead,
     };
-    this.say(messages[outcome]);
-    if (outcome !== 'shared') return;
-    this.shared = true;
-    this.diagnostics.forgetStored();
+    if (outcome === 'shared') {
+      this.shared = true;
+      this.diagnostics.forgetStored();
+    }
+    this.say(this.texts.withCopyNote(messages[outcome], this.shared));
   }
 
   private discard(): void {

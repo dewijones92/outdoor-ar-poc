@@ -103,6 +103,32 @@ test('the last minute can be reported after something went wrong', async ({ page
 
   await expect(page.locator('#capture-dialog')).toBeVisible();
   await expect(page.locator('#capture-size')).toContainText('KB');
+  await Promise.all([page.waitForEvent('download'), page.locator('[data-record="capture-save"]').click()]);
+  await expect(page.locator('#capture-status')).toContainText('The app keeps its copy');
+  await page.locator('#capture-dialog [data-close]').click();
+  await page.waitForTimeout(1_000);
+
+  await page.reload();
+  await page.locator('[data-record="unfinished-keep"]').click();
+  await expect(page.locator('#capture-size')).toContainText('KB');
+});
+
+test('saving after sharing does not promise a copy that closing removes', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'canShare', { value: () => true });
+    Object.defineProperty(navigator, 'share', { value: () => Promise.resolve() });
+  });
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Record a problem' }).click();
+  await page.locator('[data-record="record-last-minute"]').click();
+  await page.locator('[data-record="capture-share"]').click();
+  await expect(page.locator('#capture-status')).toHaveText('Shared. The app keeps no copy once you close this.');
+  await Promise.all([page.waitForEvent('download'), page.locator('[data-record="capture-save"]').click()]);
+  await expect(page.locator('#capture-status')).toContainText('The app keeps no copy once you close this.');
+
+  await page.locator('#capture-dialog [data-close]').click();
+  await page.getByRole('button', { name: 'Record a problem' }).click();
+  await expect(page.locator('#record-unsent')).toBeHidden();
 });
 
 function videoStarted(page: Page, name: string): Promise<unknown> {
