@@ -1,9 +1,10 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import {
   createScene,
   downloadedBytes,
   holdPhoneUpright,
   logBrowser,
+  setHidden,
   shot,
   startAr,
   unzip,
@@ -102,4 +103,82 @@ test('the last minute can be reported after something went wrong', async ({ page
 
   await expect(page.locator('#capture-dialog')).toBeVisible();
   await expect(page.locator('#capture-size')).toContainText('KB');
+});
+
+function videoStarted(page: Page, name: string): Promise<unknown> {
+  return page.waitForEvent('console', (message) => message.text().includes(`camera video started name=${name} `));
+}
+
+test('the camera picture is recorded only when ticked and goes on after the app was hidden', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('./');
+  await holdPhoneUpright(page);
+  await page.getByRole('button', { name: 'Record a problem' }).click();
+  await page.locator('#record-video').check();
+  await expect(page.locator('#record-contents li')).toHaveCount(5);
+  await page.locator('[data-record="record-start"]').click();
+
+  await Promise.all([videoStarted(page, 'camera.webm'), startAr(page)]);
+  await page.waitForTimeout(4_000);
+  await setHidden(page, true);
+  await page.waitForTimeout(500);
+  await Promise.all([videoStarted(page, 'camera-2.webm'), setHidden(page, false)]);
+  await page.waitForTimeout(4_000);
+  await page.locator('[data-record="record-stop"]').click();
+  await expect(page.locator('#capture-contents li')).toHaveCount(5);
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('[data-record="capture-save"]').click(),
+  ]);
+
+  const files = unzip(await downloadedBytes(download));
+  const webmStart = '\u001aE';
+  for (const name of ['camera.webm', 'camera-2.webm']) {
+    expect(files.get(name)?.startsWith(webmStart), `${name} is a video`).toBe(true);
+    expect(files.get(name)?.length, `${name} has pictures in it`).toBeGreaterThan(2_000);
+  }
+  expect(JSON.parse(files.get('capture_metadata.json') ?? '').cameraVideo).toBe('camera.webm, camera-2.webm');
+
+  await page.locator('#capture-dialog [data-close]').click();
+  await page.locator('.hud [data-record="record-menu"]').click();
+  await expect(page.locator('#record-video')).not.toBeChecked();
+  await expect(page.locator('#record-contents li')).toHaveCount(4);
+});
+
+test('a saved recording stays in the app until it is deleted', async ({ page }) => {
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Record a problem' }).click();
+  await page.locator('[data-record="record-start"]').click();
+  await page.waitForTimeout(1_500);
+  await page.locator('[data-record="record-stop"]').click();
+  await Promise.all([page.waitForEvent('download'), page.locator('[data-record="capture-save"]').click()]);
+  await page.locator('#capture-dialog [data-close]').click();
+  await expect(page.locator('#capture-dialog')).toBeHidden();
+
+  await page.getByRole('button', { name: 'Record a problem' }).click();
+  await page.locator('#record-unsent').click();
+  await expect(page.locator('#capture-size')).toContainText('.zip');
+
+  await page.reload();
+  await page.locator('[data-record="unfinished-keep"]').click();
+  await expect(page.locator('#capture-size')).toContainText('.zip');
+  await page.locator('[data-record="capture-delete"]').click();
+  await page.waitForTimeout(1_000);
+  await page.reload();
+  await page.waitForTimeout(1_500);
+  await expect(page.locator('#unfinished-dialog')).toBeHidden();
+});
+
+test('a running recording cannot be replaced by another one', async ({ page }) => {
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Record a problem' }).click();
+  await page.locator('[data-record="record-start"]').click();
+  await expect(page.getByRole('button', { name: 'Record a problem' })).toBeDisabled();
+  await startAr(page);
+  const openMenu = page.locator('.hud [data-record="record-menu"]');
+  await expect(openMenu).toBeDisabled();
+
+  await page.locator('[data-record="record-stop"]').click();
+  await page.locator('#capture-dialog [data-close]').click();
+  await expect(openMenu).toBeEnabled();
 });

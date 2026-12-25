@@ -4,7 +4,7 @@
 
 `outdoor-ar-poc` processes all sensor and media data strictly on-device:
 
-- **Camera frames** (CameraX and ARCore) are used solely for live preview and local visual-inertial tracking. Frames are never uploaded to external servers. The web app records the camera's picture only when you tick it for one problem recording, and keeps that on the phone until you share, save or delete it.
+- **Camera frames** (CameraX and ARCore) are used solely for live preview and local visual-inertial tracking. Frames are never uploaded to external servers. The web app records the camera's picture only when you tick it for one problem recording, and keeps that on the phone until you share it, delete it or start another recording.
 - **IMU sensor streams** (`TYPE_GAME_ROTATION_VECTOR`) remain in memory for real-time orientation tracking and are not transmitted or logged remotely.
 - **Location and compass** are read for up to 15 seconds when you create, open, locate or save the spot of a scene, and again if tracking restarts while that scene is open. The coordinates are stored only in that scene's file in the app's private storage. They are never written to logs, telemetry or capture bundles. Android's own backup can include the app's files if you have it turned on.
 - **Problem recordings in the web app** start and stop with your tap. The app lists what the file holds, and nothing is sent unless you share or save it yourself. It never holds coordinates: a location is noted only as its accuracy, its age and how far it moved. The app also keeps the last 60 seconds of the same notes in memory, never the picture, and forgets them when it is closed. See [ADR 0009](docs/adr/0009-web-diagnostics-recordings.md).

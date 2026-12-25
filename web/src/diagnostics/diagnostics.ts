@@ -1,7 +1,7 @@
 import { WebCompassReading, WebDiagnostics, type WebCapture, type WebEngine } from '../brain';
 import { buildInfo } from '../buildInfo';
 import { screenAngle } from '../sensors/screenAngle';
-import { CameraVideo, supportedVideoType, videoFileName, type RecordedVideo } from './cameraVideo';
+import { CameraVideo, supportedVideoType, type RecordedVideo } from './cameraVideo';
 import { describe, tapConsole } from './consoleTap';
 import { noteBrowser, noteCamera, notePermissions } from './facts';
 import { PreparedCapture } from './preparedCapture';
@@ -32,9 +32,7 @@ export class Diagnostics {
   private motionSource = '';
   private compassListening = false;
   private stream: MediaStream | null = null;
-  private wantsVideo = false;
   private video: CameraVideo | null = null;
-  private videoName: string | null = null;
   private saveTimer: number | null = null;
 
   listen(): void {
@@ -93,12 +91,13 @@ export class Diagnostics {
     this.stream = stream;
     this.guard(() => {
       noteCamera(this.fact, stream);
-      this.startVideo();
+      if (this.isRecording) this.video?.cameraStarted(stream);
     });
   }
 
   cameraStopped(): void {
     this.stream = null;
+    this.guard(() => this.video?.cameraStopped());
   }
 
   get isRecording(): boolean {
@@ -116,14 +115,12 @@ export class Diagnostics {
   startRecording(withVideo: boolean): void {
     if (this.isRecording) return;
     this.noteSurroundings();
-    this.wantsVideo = withVideo;
     this.video = null;
-    this.videoName = null;
     this.core.start(performance.now());
     console.info(`dewidebug [diagnostics] recording started cameraVideo=${withVideo}`);
     this.store.begin(this.core.factList());
     this.saveTimer = window.setInterval(() => this.savePart(), SAVE_EVERY_MS);
-    this.startVideo();
+    if (withVideo) this.startVideo();
   }
 
   async stopRecording(): Promise<PreparedCapture | null> {
@@ -134,31 +131,30 @@ export class Diagnostics {
     if (this.saveTimer !== null) window.clearInterval(this.saveTimer);
     this.saveTimer = null;
     const capture = this.core.stop(performance.now());
-    const video = (await this.video?.finish()) ?? null;
+    const videos = (await this.video?.finish()) ?? [];
     this.video = null;
-    this.wantsVideo = false;
-    return capture ? this.prepare(capture, video) : null;
+    return capture ? this.prepare(capture, videos) : null;
   }
 
   async lastMinute(): Promise<PreparedCapture> {
     this.noteSurroundings();
-    return this.prepare(this.core.lastMinute(performance.now()), null);
+    return this.prepare(this.core.lastMinute(performance.now()), []);
   }
 
   async unfinished(): Promise<PreparedCapture | null> {
     const found = await this.store.findLeftBehind();
-    return found ? this.prepare(found.capture, found.video) : null;
+    return found ? this.prepare(found.capture, found.videos) : null;
   }
 
   forgetStored(): void {
     this.store.forget();
   }
 
-  private prepare(capture: WebCapture, video: RecordedVideo | null): PreparedCapture {
+  private prepare(capture: WebCapture, videos: readonly RecordedVideo[]): PreparedCapture {
     const startedAt = performance.now();
-    const prepared = new PreparedCapture(capture, video);
+    const prepared = new PreparedCapture(capture, videos);
     console.info(
-      `dewidebug [diagnostics] prepared the file video=${prepared.hasVideo} tookMs=${(performance.now() - startedAt).toFixed(0)}`,
+      `dewidebug [diagnostics] prepared the file videos=${videos.length} tookMs=${(performance.now() - startedAt).toFixed(0)}`,
     );
     return prepared;
   }
@@ -169,24 +165,19 @@ export class Diagnostics {
   }
 
   private startVideo(): void {
-    if (!this.wantsVideo || this.video || !this.stream || !this.isRecording) return;
     const type = supportedVideoType();
     if (!type) {
       console.info('dewidebug [diagnostics] this browser has no video recorder; going on without the camera');
-      this.wantsVideo = false;
       return;
     }
-    this.video = CameraVideo.start(this.stream, type, (chunk) => {
-      this.store.addVideo(chunk, this.core.factList(), videoFileName(type));
-    });
-    this.videoName = this.video ? videoFileName(type) : null;
-    this.wantsVideo = this.video !== null;
+    this.video = new CameraVideo(type, (chunk, name) => this.store.addVideo(chunk, name, this.core.factList()));
+    if (this.stream) this.video.cameraStarted(this.stream);
   }
 
   private savePart(): void {
     this.guard(() => {
       const part = this.core.nextPart(performance.now());
-      if (part) this.store.addData(part, this.core.factList(), this.videoName);
+      if (part) this.store.addData(part, this.core.factList());
     });
   }
 

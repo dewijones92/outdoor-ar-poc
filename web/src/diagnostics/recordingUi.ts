@@ -18,11 +18,12 @@ export class RecordingUi {
   private readonly result = element<HTMLDialogElement>('capture-dialog');
   private readonly leftOver = element<HTMLDialogElement>('unfinished-dialog');
   private readonly bar = element('recording-bar');
+  private readonly openers = document.querySelectorAll<HTMLButtonElement>('[data-record="record-menu"]');
   private readonly videoTick = element<HTMLInputElement>('record-video');
   private readonly note = element<HTMLTextAreaElement>('capture-note');
   private readonly status = element('capture-status');
   private prepared: PreparedCapture | null = null;
-  private sent = false;
+  private shared = false;
   private busy = false;
   private clock: number | null = null;
 
@@ -56,7 +57,7 @@ export class RecordingUi {
     });
     this.videoTick.addEventListener('change', () => this.renderMenu());
     this.result.addEventListener('close', () => {
-      if (this.sent) this.discard();
+      if (this.shared) this.discard();
     });
   }
 
@@ -68,7 +69,12 @@ export class RecordingUi {
     openSheet(this.leftOver);
   }
 
+  private get isOccupied(): boolean {
+    return this.busy || this.diagnostics.isRecording;
+  }
+
   private openMenu(): void {
+    if (this.isOccupied) return;
     this.videoTick.checked = false;
     this.renderMenu();
     openSheet(this.menu);
@@ -85,6 +91,7 @@ export class RecordingUi {
 
   private start(): void {
     this.menu.close();
+    if (this.isOccupied) return;
     this.prepared = null;
     this.diagnostics.startRecording(this.videoTick.checked);
     this.videoTick.checked = false;
@@ -99,6 +106,7 @@ export class RecordingUi {
     const recording = this.diagnostics.isRecording;
     this.bar.hidden = !recording;
     document.body.classList.toggle('is-recording', recording);
+    this.openers.forEach((opener) => (opener.disabled = recording));
     if (recording) element('recording-time').textContent = this.diagnostics.elapsedText;
   }
 
@@ -111,7 +119,7 @@ export class RecordingUi {
 
   private async reportLastMinute(): Promise<void> {
     this.menu.close();
-    if (this.busy) return;
+    if (this.isOccupied) return;
     this.diagnostics.forgetStored();
     await this.pack(() => this.diagnostics.lastMinute(), null);
   }
@@ -139,7 +147,7 @@ export class RecordingUi {
 
   private keep(made: PreparedCapture): void {
     this.prepared = made;
-    this.sent = false;
+    this.shared = false;
     this.note.value = '';
   }
 
@@ -185,15 +193,15 @@ export class RecordingUi {
       'saved-instead': this.texts.savedInstead,
     };
     this.say(messages[outcome]);
-    if (outcome === 'cancelled') return;
-    this.sent = true;
-    if (outcome === 'shared') this.diagnostics.forgetStored();
+    if (outcome !== 'shared') return;
+    this.shared = true;
+    this.diagnostics.forgetStored();
   }
 
   private discard(): void {
-    console.info(`dewidebug [diagnostics] recording removed from this phone sent=${this.sent}`);
+    console.info(`dewidebug [diagnostics] recording removed from this phone shared=${this.shared}`);
     this.prepared = null;
-    this.sent = false;
+    this.shared = false;
     this.diagnostics.forgetStored();
     if (this.result.open) this.result.close();
   }

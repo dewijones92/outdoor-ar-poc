@@ -7,10 +7,12 @@ object DiagnosticsText {
     const val TIME_LIMIT = "The recording stopped by itself after five minutes, so the file stays small enough to send."
     const val SHARED = "Shared. This phone keeps no copy once you close this."
     const val SHARE_CANCELLED = "Not shared. The recording is still here."
-    const val SAVED = "Saved. Look in this phone's Downloads or Files. Attach it to a message to send it."
+    private const val COPY_STAYS = "The app keeps its copy until you delete it or record again."
+    const val SAVED =
+        "Look in this phone's Downloads or Files, then attach the file to a message to send it. $COPY_STAYS"
     const val SAVED_INSTEAD =
         "This browser can't share this kind of file, so it was saved to this phone instead. Look in Downloads or " +
-            "Files, then attach it to a message."
+            "Files, then attach it to a message. $COPY_STAYS"
     const val PACKING_FAILED = "The file couldn't be made. Try again, or record it again."
     const val VIDEO_UNSUPPORTED = "This browser can't record the camera's picture, so the recording goes on without it."
     const val UNFINISHED = "A recording from last time was not sent. Do you want to keep it?"

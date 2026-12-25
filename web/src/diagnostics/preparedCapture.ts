@@ -16,15 +16,15 @@ export class PreparedCapture {
 
   constructor(
     private readonly capture: WebCapture,
-    private readonly video: RecordedVideo | null,
+    private readonly videos: readonly RecordedVideo[],
     private readonly now: () => number = Date.now,
   ) {
     this.data = capture.dataFiles().map((file) => ({ name: file.name, bytes: this.encoder.encode(file.text) }));
-    if (video) this.data.push({ name: video.name, bytes: video.bytes });
+    this.data.push(...videos);
   }
 
   get hasVideo(): boolean {
-    return this.video !== null;
+    return this.videos.length > 0;
   }
 
   get lengthText(): string {
@@ -33,7 +33,8 @@ export class PreparedCapture {
 
   file(note: string): File {
     const nowMs = this.now();
-    const metadata = this.capture.metadataFile(note, this.video?.name ?? null);
+    const videoNames = this.videos.map((video) => video.name).join(', ');
+    const metadata = this.capture.metadataFile(note, videoNames || null);
     const zip = new WebZip(nowMs);
     const pieces: BlobPart[] = [];
     for (const entry of [{ name: metadata.name, bytes: this.encoder.encode(metadata.text) }, ...this.data]) {

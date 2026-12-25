@@ -12,7 +12,6 @@ export interface RecordingHeader {
   readonly id: string;
   readonly savedAtMs: number;
   readonly facts: readonly string[];
-  readonly videoName: string | null;
 }
 
 type StoredPart =
@@ -25,11 +24,11 @@ type StoredPart =
       readonly eventTimes: Float64Array;
       readonly eventTexts: string[];
     }
-  | { readonly kind: 'video'; readonly bytes: ArrayBuffer };
+  | { readonly kind: 'video'; readonly name: string; readonly bytes: ArrayBuffer };
 
 export interface UnfinishedRecording {
   readonly capture: WebCapture;
-  readonly video: RecordedVideo | null;
+  readonly videos: readonly RecordedVideo[];
 }
 
 export function isLeftBehind(header: RecordingHeader, thisTabsId: string | null, nowMs: number): boolean {
@@ -65,13 +64,14 @@ export class RecordingStore {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     this.current = { id, parts: 0 };
     this.run('begin', async () => {
+      this.failures = 0;
       await this.deleteLeftBehind();
       window.sessionStorage.setItem(TAB_KEY, id);
-      await this.putHeader({ id, savedAtMs: Date.now(), facts, videoName: null });
+      await this.putHeader({ id, savedAtMs: Date.now(), facts });
     });
   }
 
-  addData(part: WebRecordingPart, facts: readonly string[], videoName: string | null): void {
+  addData(part: WebRecordingPart, facts: readonly string[]): void {
     this.addPart(
       {
         kind: 'data',
@@ -83,16 +83,15 @@ export class RecordingStore {
         eventTexts: [...part.eventTexts],
       },
       facts,
-      videoName,
     );
   }
 
-  addVideo(chunk: Blob, facts: readonly string[], videoName: string): void {
+  addVideo(chunk: Blob, name: string, facts: readonly string[]): void {
     const id = this.current?.id;
-    this.run('video', async () => {
+    this.write('video', async () => {
       const bytes = await chunk.arrayBuffer();
       if (id !== undefined && this.current?.id === id) {
-        await this.writePart(id, this.current.parts++, { kind: 'video', bytes }, facts, videoName);
+        await this.writePart(id, this.current.parts++, { kind: 'video', name, bytes }, facts);
       }
     });
   }
@@ -105,10 +104,11 @@ export class RecordingStore {
       const request = database.transaction(PARTS).objectStore(PARTS).getAll(partsOf(header.id));
       return answer(request as IDBRequest<StoredPart[]>);
     });
+    if (!stored) return null;
     const parts: WebRecordingPart[] = [];
-    const video: ArrayBuffer[] = [];
-    for (const part of stored ?? []) {
-      if (part.kind === 'video') video.push(part.bytes);
+    const videoChunks = new Map<string, ArrayBuffer[]>();
+    for (const part of stored) {
+      if (part.kind === 'video') videoChunks.set(part.name, [...(videoChunks.get(part.name) ?? []), part.bytes]);
       else {
         parts.push(
           new WebRecordingPart(
@@ -125,14 +125,19 @@ export class RecordingStore {
     const capture = restoreCapture(parts, [...header.facts]);
     console.info(
       `dewidebug [diagnostics] unfinished recording id=${header.id} parts=${parts.length} ` +
-        `videoChunks=${video.length} usable=${capture != null}`,
+        `videos=${videoChunks.size} usable=${capture != null}`,
     );
     if (!capture) {
       this.forget();
       return null;
     }
-    const bytes = video.length > 0 ? new Uint8Array(await new Blob(video).arrayBuffer()) : null;
-    return { capture, video: bytes && header.videoName ? { name: header.videoName, bytes } : null };
+    const videos = await Promise.all(
+      [...videoChunks].map(async ([name, chunks]) => ({
+        name,
+        bytes: new Uint8Array(await new Blob(chunks).arrayBuffer()),
+      })),
+    );
+    return { capture, videos };
   }
 
   forget(): void {
@@ -144,25 +149,19 @@ export class RecordingStore {
     });
   }
 
-  private addPart(part: StoredPart, facts: readonly string[], videoName: string | null): void {
+  private addPart(part: StoredPart, facts: readonly string[]): void {
     const current = this.current;
     if (!current) return;
     const index = current.parts++;
-    this.run('data', () => this.writePart(current.id, index, part, facts, videoName));
+    this.write('data', () => this.writePart(current.id, index, part, facts));
   }
 
-  private async writePart(
-    id: string,
-    index: number,
-    part: StoredPart,
-    facts: readonly string[],
-    videoName: string | null,
-  ): Promise<void> {
+  private async writePart(id: string, index: number, part: StoredPart, facts: readonly string[]): Promise<void> {
     const database = await this.open();
     const transaction = database.transaction([HEADERS, PARTS], 'readwrite');
     const done = finished(transaction);
     transaction.objectStore(PARTS).put(part, [id, index]);
-    transaction.objectStore(HEADERS).put({ id, savedAtMs: Date.now(), facts, videoName } satisfies RecordingHeader);
+    transaction.objectStore(HEADERS).put({ id, savedAtMs: Date.now(), facts } satisfies RecordingHeader);
     await done;
   }
 
@@ -210,10 +209,16 @@ export class RecordingStore {
     return this.database;
   }
 
+  private write(what: string, work: () => Promise<void>): void {
+    void this.run(what, async () => {
+      if (this.failures < GIVE_UP_AFTER) await work();
+    });
+  }
+
   private run<T>(what: string, work: () => Promise<T>): Promise<T | null> {
-    if (this.failures >= GIVE_UP_AFTER) return Promise.resolve(null);
     const result = this.queue.then(work).catch((error: unknown) => {
       this.failures++;
+      this.database = null;
       console.warn(
         `dewidebug [diagnostics] storage ${what} failed; the recording goes on in memory failures=${this.failures}`,
         error,

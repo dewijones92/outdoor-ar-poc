@@ -32,6 +32,14 @@ export async function turnPhoneTo(page: Page, alpha: number): Promise<void> {
   await page.waitForTimeout(700);
 }
 
+export async function setHidden(page: Page, hidden: boolean): Promise<void> {
+  await page.evaluate((isHidden) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: isHidden });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: isHidden ? 'hidden' : 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+}
+
 export async function startAr(page: Page): Promise<void> {
   await page.locator('#start-button').click();
   await expect(page.locator('#ar')).toBeVisible();
