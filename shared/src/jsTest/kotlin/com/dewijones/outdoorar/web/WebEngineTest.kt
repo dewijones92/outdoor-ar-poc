@@ -2,6 +2,9 @@ package com.dewijones.outdoorar.web
 
 import com.dewijones.outdoorar.ar.scene.ArScene
 import com.dewijones.outdoorar.ar.scene.SceneJsonCodec
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.tan
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -22,9 +25,11 @@ class WebEngineTest {
             assertEquals(mesh.vertexCount * 3, mesh.positions.size)
             assertEquals(mesh.vertexCount * 3, mesh.normals.size)
             assertEquals(mesh.vertexCount * 3, mesh.colors.size)
+            assertEquals(asset.id, assetPicture(asset.id)?.meshKey)
         }
         assertNotNull(meshFor("SELECTION_RING"))
         assertNull(meshFor("TELEPORTER"))
+        assertNull(assetPicture("TELEPORTER"))
         assertTrue(WebShaders().vertex.startsWith("#version 300 es"))
         assertTrue(WebShaders().fragment.startsWith("#version 300 es"))
     }
@@ -154,13 +159,13 @@ class WebEngineTest {
         engine.startPlacing("METER_CUBE")
         assertEquals("place", engine.view().tool)
 
-        engine.tap(540.0, 1800.0, NOW)
+        assertEquals("placed", engine.tap(540.0, 1800.0, NOW))
 
         val scene = SceneJsonCodec.parseJson(assertNotNull(engine.activeSceneFile()).json)
         val cube = scene.objects.single()
         assertTrue(cube.position.z < 0f, "The cube should be ahead, at ${cube.position}")
         assertEquals("Meter Cube", engine.view().selectedObjectName)
-        val draws = engine.draws()
+        val draws = engine.draws(0.0)
         assertEquals(listOf("METER_CUBE", "SELECTION_RING"), draws.map { it.meshKey })
         assertEquals(16, draws.first().mvpMatrix.size)
     }
@@ -175,6 +180,85 @@ class WebEngineTest {
         assertTrue(engine.openScene(engine.scenes().single().id))
         assertEquals("Fort", engine.view().sceneName)
     }
+
+    @Test
+    fun objectsAreDrawnAsThePhoneWasHeldWhenThePictureWasTaken() {
+        val engine = engineWithACube()
+        val whenTaken = engine.drawnCube(1_000.0)
+        engine.updateOrientationEuler(350.0, 90.0, 0.0, 0, 1_060.0)
+        val now = engine.drawnCube(1_060.0)
+        assertTrue(!sameMatrix(whenTaken, now), "Turning the phone should move the cube")
+
+        engine.pictureStarted(1080, 1920)
+        engine.pictureShown(1080, 1920, 1_000.0, 1_050.0)
+        assertTrue(sameMatrix(whenTaken, engine.drawnCube(1_060.0)), "The cube should wait for the picture")
+
+        engine.pictureStopped()
+        assertTrue(sameMatrix(now, engine.drawnCube(1_060.0)), "Without a picture there is nothing to wait for")
+    }
+
+    @Test
+    fun aTapUsesTheSamePoseAsTheDrawing() {
+        val engine = engineWithACube()
+        engine.clearSelection()
+        engine.pictureStarted(1080, 1920)
+        engine.pictureShown(1080, 1920, 1_000.0, 1_050.0)
+        engine.updateOrientationEuler(320.0, 90.0, 0.0, 0, 1_060.0)
+        engine.draws(1_060.0)
+
+        assertEquals("selected", engine.tap(540.0, 1_800.0, NOW))
+    }
+
+    @Test
+    fun theLensIsMeasuredWithTwoTapsAndCanBePutBack() {
+        val engine = engineWithACube()
+        val standard = engine.lensDegrees()
+        val focal = 1_200.0 / tan(31.0 * PI / 180.0)
+        val shift = focal * tan(14.0 * PI / 180.0)
+
+        engine.startLensSetup()
+        assertNotNull(engine.lensPrompt())
+        assertEquals(false, engine.grab(540.0, 1_800.0))
+        assertEquals("lens-point", engine.tap(540.0, 1_200.0, NOW))
+        engine.updateOrientationEuler(346.0, 90.0, 0.0, 0, 3_000.0)
+        engine.draws(3_000.0)
+        assertEquals("lens-measured", engine.tap(540.0 - shift, 1_200.0, NOW))
+
+        assertNull(engine.lensPrompt())
+        assertTrue(abs(engine.lensDegrees() - 62.0) < 0.3, "Measured ${engine.lensDegrees()}")
+        engine.resetLens()
+        assertEquals(standard, engine.lensDegrees())
+    }
+
+    @Test
+    fun aStoredLensIsOnlyUsedWhenItIsBelievable() {
+        val engine = WebEngine()
+        val standard = engine.lensDegrees()
+
+        assertEquals(false, engine.useLensDegrees(5.0))
+        assertEquals(false, engine.useLensDegrees(Double.NaN))
+        assertEquals(standard, engine.lensDegrees())
+        assertEquals(true, engine.useLensDegrees(70.0))
+        assertEquals(70.0, engine.lensDegrees())
+    }
+
+    private fun engineWithACube(): WebEngine {
+        val engine = WebEngine()
+        engine.resize(1080, 2400)
+        engine.updateOrientationEuler(0.0, 90.0, 0.0, 0, 1_000.0)
+        engine.createScene("Garden", NOW)
+        engine.startPlacing("METER_CUBE")
+        engine.tap(540.0, 1_800.0, NOW)
+        return engine
+    }
+
+    private fun WebEngine.drawnCube(nowMs: Double): FloatArray =
+        draws(nowMs).first { it.meshKey == "METER_CUBE" }.mvpMatrix
+
+    private fun sameMatrix(
+        first: FloatArray,
+        second: FloatArray,
+    ): Boolean = first.indices.all { abs(first[it] - second[it]) < 1e-3f }
 
     private companion object {
         const val NOW = 1_700_000_000_000.0

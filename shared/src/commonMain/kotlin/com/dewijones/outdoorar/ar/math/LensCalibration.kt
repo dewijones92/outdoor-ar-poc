@@ -130,5 +130,6 @@ sealed interface LensSetup {
         const val TURN_TOO_SMALL = "That was too small a turn."
         const val TAPS_DO_NOT_FIT = "Those two taps don't fit together, so nothing was changed. Try again."
         const val MEASURED = "Camera view matched. Objects should now keep their place better at the edges."
+        const val RESET = "Back to the standard camera view."
     }
 }

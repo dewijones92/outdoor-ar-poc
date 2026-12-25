@@ -1,11 +1,13 @@
 import './styles.css';
 import { App } from './app';
+import { switchToWaitingVersion } from './appVersion';
 import { WebShellTexts, capabilityTexts, startModeText } from './brain';
 import { CapabilityIds, browserEnvironment, missingAtStartup } from './capabilities/detect';
 import { CapabilityNotices } from './capabilities/noticeView';
 import { Diagnostics } from './diagnostics/diagnostics';
 import { RecordingUi } from './diagnostics/recordingUi';
 import { element } from './dom';
+import { InstallCard } from './install';
 import { bindSheets } from './sheets';
 
 const diagnostics = new Diagnostics();
@@ -38,6 +40,7 @@ async function startApp(): Promise<void> {
   } catch (error) {
     console.error('[app] start failed', error);
     app?.stop();
+    document.documentElement.classList.remove('in-ar');
     element('ar').hidden = true;
     element('start').hidden = false;
     startError.textContent = shellTexts.startFailed;
@@ -51,7 +54,13 @@ startButton.addEventListener('click', () => {
   void startApp();
 });
 
+function isIdle(): boolean {
+  return !startButton.disabled && !diagnostics.isRecording && document.querySelector('dialog[open]') === null;
+}
+
 bindSheets();
+new InstallCard().bind();
+void switchToWaitingVersion(isIdle);
 recordingUi.bind();
 void recordingUi.offerUnfinished();
 void checkCapabilities();

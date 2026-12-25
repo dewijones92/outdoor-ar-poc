@@ -102,8 +102,9 @@ export function browserEnvironment(win: Window): StartupEnvironment {
     hasGeolocationApi: 'geolocation' in nav,
     hasOrientationApi: 'DeviceOrientationEvent' in win || 'RelativeOrientationSensor' in win,
     supportsWebGl2: () => {
-      const canvas = win.document.createElement('canvas');
-      return canvas.getContext('webgl2') !== null;
+      const gl = win.document.createElement('canvas').getContext('webgl2');
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
+      return gl !== null;
     },
     supportsImmersiveAr: async () => (nav.xr ? nav.xr.isSessionSupported('immersive-ar') : false),
   };

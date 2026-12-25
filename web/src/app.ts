@@ -1,6 +1,6 @@
 import { combineBannerText } from './bannerText';
-import { WebEngine, WebShellTexts, assetCatalog, type WebSceneFile } from './brain';
-import { startRearCamera, stopCamera } from './camera';
+import { WebEngine, WebShellTexts, assetCatalog, type WebSceneFile, type WebSceneSummary } from './brain';
+import { followPicture, startRearCamera, stopCamera } from './camera';
 import {
   COMPASS_TYPES,
   CapabilityIds,
@@ -12,11 +12,17 @@ import {
 import type { CapabilityNotices } from './capabilities/noticeView';
 import type { Diagnostics } from './diagnostics/diagnostics';
 import { button, element } from './dom';
+import { buzz } from './haptics';
+import { askToKeepStorage } from './keepStorage';
+import { LensUi } from './lensUi';
+import { drawAssetPictures } from './render/assetPictures';
 import { SceneRenderer } from './render/sceneRenderer';
+import { askForNewName, askToDelete } from './sceneSheets';
 import { SCENE_KEY_PREFIX, SceneStore } from './sceneStore';
 import { openSheet } from './sheets';
 import { requestMotionPermission, startOrientation, type OrientationFeed } from './sensors/orientation';
 import { SurveyRun } from './sensors/survey';
+import { ScreenAwake } from './wakeLock';
 
 const MOTION_PROBE_MS = 2_500;
 const COMPASS_PROBE_MS = 4_000;
@@ -41,6 +47,12 @@ export class App {
   private readonly store: SceneStore;
   private readonly video = element<HTMLVideoElement>('camera');
   private readonly canvas = element<HTMLCanvasElement>('scene');
+  private readonly awake = new ScreenAwake(navigator.wakeLock);
+  private readonly lens: LensUi;
+  private readonly assetImages = new Map<string, HTMLImageElement>();
+  private assetPicturesAsked = false;
+  private keepStorageAsked = false;
+  private stopFollowingPicture: (() => void) | null = null;
   private renderer: SceneRenderer | null = null;
   private survey: SurveyRun | null = null;
   private orientation: OrientationFeed | null = null;
@@ -66,14 +78,17 @@ export class App {
     private readonly diagnostics: Diagnostics,
   ) {
     this.store = new SceneStore(window.localStorage);
+    this.lens = new LensUi(this.engine, this.texts, diagnostics.fact, () => this.renderHud());
   }
 
   async start(): Promise<void> {
     this.bindLifecycle();
     const motionAllowed = await requestMotionPermission();
     this.refreshFromStorage('start');
+    this.lens.restore();
     element('start').hidden = true;
     element('ar').hidden = false;
+    document.documentElement.classList.add('in-ar');
 
     this.renderer = SceneRenderer.create(this.canvas);
     if (!this.renderer) this.notices.report(CapabilityIds.webgl2);
@@ -123,11 +138,19 @@ export class App {
     // feed; never leave a replaced feed running.
     this.orientation?.stop();
     this.orientation = startOrientation(this.engine, this.diagnostics.motion, () => this.orientationReadings++);
+    void this.awake.keep();
     const generation = ++this.cameraGeneration;
     void startRearCamera(
       this.video,
       () => !this.suspended && generation === this.cameraGeneration,
-      (stream) => this.diagnostics.cameraStarted(stream),
+      (stream) => {
+        this.diagnostics.cameraStarted(stream);
+        this.stopFollowingPicture = followPicture(this.video, {
+          started: (width, height) => this.engine.pictureStarted(width, height),
+          shown: (width, height, capturedAtMs, shownAtMs) =>
+            this.engine.pictureShown(width, height, capturedAtMs, shownAtMs),
+        });
+      },
     ).then((result) => {
       console.info(`[camera] start result=${result} generation=${generation}`);
       if (result === 'failed') this.notices.report(CapabilityIds.camera);
@@ -138,6 +161,10 @@ export class App {
     this.orientation?.stop();
     this.orientation = null;
     this.cameraGeneration++;
+    void this.awake.letGo();
+    this.stopFollowingPicture?.();
+    this.stopFollowingPicture = null;
+    this.engine.pictureStopped();
     stopCamera(this.video);
     this.diagnostics.cameraStopped();
     this.diagnostics.framesPaused();
@@ -197,7 +224,7 @@ export class App {
       this.persistActiveScene();
       this.renderHud();
     }
-    this.renderer?.draw(this.engine.draws());
+    this.renderer?.draw(this.engine.draws(performance.now()));
     this.diagnostics.frame(this.engine, this.survey !== null);
   };
 
@@ -278,6 +305,10 @@ export class App {
       const queued = this.pendingRemovals.get(file.id);
       if (queued && file.json === queued.draftJson) queued.baseline = file.json;
       this.clearSettledStorageMessage();
+      if (!this.keepStorageAsked) {
+        this.keepStorageAsked = true;
+        void askToKeepStorage(navigator.storage);
+      }
       return 'saved';
     }
     if (result.kind === 'conflict') {
@@ -454,7 +485,9 @@ export class App {
 
     const open = view.sceneName != null;
     const aligning = view.tool === 'align';
-    element('toolbar-closed').hidden = open;
+    const lensHasTheBar = this.lens.render();
+    element('toolbar-stack').hidden = lensHasTheBar;
+    element('toolbar-closed').hidden = open || lensHasTheBar;
     element('toolbar-open').hidden = !open;
     element('toolbar-align').hidden = !open || !aligning;
     element('toolbar-selected').hidden = !open || aligning || view.selectedObjectName == null;
@@ -476,9 +509,19 @@ export class App {
         this.beforeSceneSwitch();
         this.engine.closeScene();
       },
-      'duplicate-object': () => this.engine.duplicateSelected(Date.now()),
-      'delete-object': () => this.engine.deleteSelected(Date.now()),
+      'duplicate-object': () => {
+        this.engine.duplicateSelected(Date.now());
+        buzz('placed');
+      },
+      'delete-object': () => {
+        this.engine.deleteSelected(Date.now());
+        buzz('deleted');
+      },
       'clear-selection': () => this.engine.clearSelection(),
+      'show-lens': () => this.lens.open(),
+      'start-lens': () => this.lens.start(),
+      'cancel-lens': () => this.engine.cancelLensSetup(),
+      'reset-lens': () => this.lens.reset(),
     };
     document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((control) => {
       const action = control.dataset.action ?? '';
@@ -529,32 +572,45 @@ export class App {
           this.engine.openScene(scene.id);
           element<HTMLDialogElement>('scenes-dialog').close();
         }),
-        button('Rename', () => {
-          const name = window.prompt('New name', scene.name);
-          const renamed = name ? this.engine.renamedSceneFile(scene.id, name, Date.now()) : null;
-          if (renamed) this.writeAndRefresh(renamed, 'renamed');
-          this.renderSceneList();
-          this.renderHud();
-        }),
+        button('Rename', () => void this.renameScene(scene)),
         button('Duplicate', () => {
           const copy = this.engine.duplicatedSceneFile(scene.id, Date.now());
           if (copy) this.writeAndRefresh(copy, 'duplicated');
           this.renderSceneList();
           this.renderHud();
         }),
-        button('Delete', () => {
-          if (!window.confirm(`Delete ${scene.name}?`)) return;
-          this.deleteScene(scene.id);
-          this.renderSceneList();
-          this.renderHud();
-        }),
+        button('Delete', () => void this.confirmAndDelete(scene)),
       );
       list.append(item);
     }
   }
 
+  private async renameScene(scene: WebSceneSummary): Promise<void> {
+    const name = await askForNewName(scene.name);
+    const renamed = name ? this.engine.renamedSceneFile(scene.id, name, Date.now()) : null;
+    if (!renamed) return;
+    this.writeAndRefresh(renamed, 'renamed');
+    this.showChangedSceneList();
+  }
+
+  private async confirmAndDelete(scene: WebSceneSummary): Promise<void> {
+    if (!(await askToDelete(scene.name))) return;
+    this.deleteScene(scene.id);
+    buzz('deleted');
+    this.showChangedSceneList();
+  }
+
+  private showChangedSceneList(): void {
+    this.renderSceneList();
+    this.renderHud();
+    element('scenes-title').focus();
+  }
+
   private showAssets(): void {
     openSheet(element<HTMLDialogElement>('assets-dialog'));
+    if (this.assetPicturesAsked) return;
+    this.assetPicturesAsked = true;
+    drawAssetPictures(this.assetImages);
   }
 
   private renderAssetPicker(): void {
@@ -572,13 +628,17 @@ export class App {
         host.append(section);
         groups.set(asset.category, group);
       }
-      group.append(
-        button(asset.name, () => {
-          this.diagnostics.event('button', `place ${asset.id}`);
-          this.engine.startPlacing(asset.id);
-          element<HTMLDialogElement>('assets-dialog').close();
-        }),
-      );
+      const choice = button(asset.name, () => {
+        this.diagnostics.event('button', `place ${asset.id}`);
+        this.engine.startPlacing(asset.id);
+        element<HTMLDialogElement>('assets-dialog').close();
+      });
+      const image = document.createElement('img');
+      image.alt = '';
+      image.hidden = true;
+      this.assetImages.set(asset.id, image);
+      choice.prepend(image);
+      group.append(choice);
     }
   }
 
@@ -595,6 +655,8 @@ export class App {
       return { x: (event.clientX - rect.left) * ratio(), y: (event.clientY - rect.top) * ratio() };
     };
 
+    const place = (event: PointerEvent) => `at=${event.clientX.toFixed(0)},${event.clientY.toFixed(0)}`;
+
     this.canvas.addEventListener('pointerdown', (event) => {
       if (pointerId !== null) return;
       pointerId = event.pointerId;
@@ -608,7 +670,10 @@ export class App {
     });
     this.canvas.addEventListener('pointermove', (event) => {
       if (event.pointerId !== pointerId) return;
-      if (Math.hypot(event.clientX - startX, event.clientY - startY) > TAP_SLOP_CSS_PX) movedFar = true;
+      if (!movedFar && Math.hypot(event.clientX - startX, event.clientY - startY) > TAP_SLOP_CSS_PX) {
+        movedFar = true;
+        this.diagnostics.event('drag-start', `${draggingObject ? 'object' : 'view'} ${place(event)}`);
+      }
       if (!movedFar) return;
       if (draggingObject) {
         const point = local(event);
@@ -622,9 +687,13 @@ export class App {
       if (event.pointerId !== pointerId) return;
       pointerId = null;
       this.engine.release();
+      if (movedFar) this.diagnostics.event('drag-end', `${place(event)} cancelled=${cancelled}`);
       if (!cancelled && !movedFar) {
         const point = local(event);
-        this.engine.tap(point.x, point.y, Date.now());
+        const outcome = this.engine.tap(point.x, point.y, Date.now());
+        this.diagnostics.event('tap', `${place(event)} outcome=${outcome}`);
+        buzz(outcome);
+        if (outcome === 'lens-measured') this.lens.measured();
       }
     };
     this.canvas.addEventListener('pointerup', (event) => end(event, false));

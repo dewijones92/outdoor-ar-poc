@@ -43,6 +43,8 @@ button {
   background: var(--bg);
   color: var(--text);
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 button.primary {
@@ -80,6 +82,10 @@ input {
   min-width: 0;
   min-height: 44px;
   flex: 1;
+}
+
+input.wide {
+  width: 100%;
 }
 
 textarea {
@@ -139,6 +145,21 @@ button.danger {
   font-size: 0.9rem;
 }
 
+.start-card {
+  margin-top: 1.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.start-card p {
+  margin-top: 0;
+}
+
+.start-card .row {
+  margin-bottom: 0;
+}
+
 .start-record {
   margin-top: 2rem;
   padding-top: 1rem;
@@ -150,11 +171,20 @@ button.danger {
   font-size: 1.05rem;
 }
 
+.in-ar,
+.in-ar body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 .ar {
   position: fixed;
   inset: 0;
   overflow: hidden;
   background: var(--surface);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .camera,
@@ -178,7 +208,8 @@ button.danger {
   top: 0;
   left: 0;
   right: 0;
-  padding: calc(env(safe-area-inset-top) + 0.5rem) 0.75rem 0.5rem;
+  padding: calc(env(safe-area-inset-top) + 0.5rem) max(0.75rem, env(safe-area-inset-right)) 0.5rem
+    max(0.75rem, env(safe-area-inset-left));
   background: rgba(255, 255, 255, 0.88);
   border-bottom: 1px solid var(--border);
 }
@@ -221,7 +252,8 @@ button.danger {
   flex-wrap: wrap;
   gap: 0.5rem;
   justify-content: center;
-  padding: 0.6rem 0.75rem calc(env(safe-area-inset-bottom) + 0.6rem);
+  padding: 0.6rem max(0.75rem, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 0.6rem)
+    max(0.75rem, env(safe-area-inset-left));
   background: rgba(255, 255, 255, 0.92);
   border-top: 1px solid var(--border);
 }
@@ -244,6 +276,42 @@ button.danger {
   background: rgba(255, 255, 255, 0.8);
   align-items: center;
   padding-bottom: 0.6rem;
+}
+
+#lens-bar {
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+.lens-words {
+  margin: 0;
+  max-width: 34rem;
+}
+
+@media (max-width: 30rem) {
+  .toolbar {
+    flex-wrap: nowrap;
+    gap: 0.35rem;
+    padding-left: max(0.5rem, env(safe-area-inset-left));
+    padding-right: max(0.5rem, env(safe-area-inset-right));
+  }
+
+  .toolbar button {
+    flex: 1 1 0;
+    padding: 0.35rem 0.2rem;
+    font-size: 0.9rem;
+    line-height: 1.2;
+  }
+
+  #lens-cancel {
+    flex: none;
+    padding: 0.35rem 0.8rem;
+  }
+
+  #selected-name {
+    flex: 1 1 0;
+    line-height: 1.2;
+  }
 }
 
 .panel {
@@ -287,12 +355,12 @@ button.danger {
   background: rgba(23, 33, 43, 0.3);
 }
 
-@media (max-width: 40rem) {
+@media (max-width: 40rem), (max-height: 30rem) {
   .panel {
     width: 100%;
-    max-width: none;
+    max-width: 40rem;
     max-height: calc(100dvh - env(safe-area-inset-top) - 2rem);
-    margin: auto 0 0;
+    margin: auto auto 0;
     border-width: 1px 0 0;
     border-radius: 14px 14px 0 0;
     padding: 1.1rem 1rem calc(env(safe-area-inset-bottom) + 1rem);
@@ -423,6 +491,21 @@ button.danger {
   grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
   gap: 0.4rem;
   margin-bottom: 0.75rem;
+}
+
+.asset-grid button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 64px;
+  padding: 0.3rem 0.5rem;
+  text-align: left;
+}
+
+.asset-grid img {
+  flex: none;
+  width: 56px;
+  height: 56px;
 }
 
 .notices {

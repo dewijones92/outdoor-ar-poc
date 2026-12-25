@@ -11,15 +11,21 @@ import com.dewijones.outdoorar.ar.geo.ScenePlacement
 import com.dewijones.outdoorar.ar.geo.SurveyOutcome
 import com.dewijones.outdoorar.ar.geo.SurveyProblem
 import com.dewijones.outdoorar.ar.geo.SurveySession
-import com.dewijones.outdoorar.ar.math.CameraLens
 import com.dewijones.outdoorar.ar.math.Degrees
 import com.dewijones.outdoorar.ar.math.DeviceOrientationMath
 import com.dewijones.outdoorar.ar.math.DisplayAlignedRotation
 import com.dewijones.outdoorar.ar.math.DisplayRotation
+import com.dewijones.outdoorar.ar.math.LensSetup
+import com.dewijones.outdoorar.ar.math.LongSideFov
 import com.dewijones.outdoorar.ar.math.Mat4
+import com.dewijones.outdoorar.ar.math.OrientationHistory
+import com.dewijones.outdoorar.ar.math.PictureLens
+import com.dewijones.outdoorar.ar.math.PictureTiming
+import com.dewijones.outdoorar.ar.math.PixelSize
 import com.dewijones.outdoorar.ar.math.PreciseDegrees
 import com.dewijones.outdoorar.ar.math.RotationMath
 import com.dewijones.outdoorar.ar.math.SensorWorldRotation
+import com.dewijones.outdoorar.ar.math.SightedPoint
 import com.dewijones.outdoorar.ar.math.UnitQuaternion
 import com.dewijones.outdoorar.ar.math.Vec3
 import com.dewijones.outdoorar.ar.math.ViewportCamera
@@ -34,6 +40,7 @@ import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectDrag
 import com.dewijones.outdoorar.ar.state.ArEngineAction
 import com.dewijones.outdoorar.ar.state.ArEngineReducer
 import com.dewijones.outdoorar.ar.state.ArEngineState
+import com.dewijones.outdoorar.ar.state.SceneEdit
 import com.dewijones.outdoorar.ar.state.SceneMoveDirection
 import com.dewijones.outdoorar.ar.state.ScenePlacementLog
 import com.dewijones.outdoorar.ar.state.ScenePlacementText
@@ -81,6 +88,8 @@ private const val TOOL_ALIGN = "align"
 private const val PROBLEM_PERMISSION = "PermissionMissing"
 private const val PROBLEM_LOCATION_OFF = "LocationOff"
 private const val PROBLEM_NO_COMPASS = "NoCompass"
+private const val TAP_LENS_POINT = "lens-point"
+private const val TAP_LENS_MEASURED = "lens-measured"
 private const val NANOS_PER_MILLI = 1_000_000.0
 private val UPRIGHT_BETA = PreciseDegrees(90.0)
 private val LEVEL = PreciseDegrees(0.0)
@@ -115,9 +124,15 @@ class WebEngine {
     private var trackedAtNanos = 0L
     private var yawNudge = Degrees.ZERO
 
-    private var widthPx = 1
-    private var heightPx = 1
-    private var projection = CameraLens.projection(1f)
+    private val orientations = OrientationHistory()
+    private val pictureTiming = PictureTiming()
+    private var drawnOrientation: DisplayAlignedRotation? = null
+
+    private var viewport = PixelSize(1, 1)
+    private var picture: PixelSize? = null
+    private var lens = LongSideFov.PIXEL_7
+    private var lensSetup: LensSetup = LensSetup.Off
+    private var projection = PictureLens.projection(lens, picture, viewport)
 
     private var grabbed: SceneObjectDrag? = null
     private var isDraggingObject = false
@@ -129,7 +144,12 @@ class WebEngine {
 
     fun resume() = dispatch(ArEngineAction.LifecycleResumed)
 
-    fun pause() = dispatch(ArEngineAction.LifecyclePaused)
+    fun pause() {
+        orientations.clear()
+        drawnOrientation = null
+        lensSetup = LensSetup.Off
+        dispatch(ArEngineAction.LifecyclePaused)
+    }
 
     fun hasOrientation(): Boolean = trackedOrientation != null
 
@@ -165,12 +185,67 @@ class WebEngine {
         width: Int,
         height: Int,
     ) {
-        widthPx = width.coerceAtLeast(1)
-        heightPx = height.coerceAtLeast(1)
-        projection = CameraLens.projection(widthPx.toFloat() / heightPx.toFloat())
+        viewport = PixelSize(width.coerceAtLeast(1), height.coerceAtLeast(1))
+        fitLens()
     }
 
-    fun draws(): Array<WebDraw> {
+    fun pictureStarted(
+        width: Int,
+        height: Int,
+    ) {
+        picture = PixelSize.ofOrNull(width, height)
+        pictureTiming.pictureStarted()
+        fitLens()
+    }
+
+    fun pictureShown(
+        width: Int,
+        height: Int,
+        capturedAtMs: Double,
+        shownAtMs: Double,
+    ) {
+        pictureTiming.frameShown(capturedAtMs.takeUnless { it.isNaN() }, shownAtMs)
+        val size = PixelSize.ofOrNull(width, height)
+        if (size == picture) return
+        picture = size
+        fitLens()
+    }
+
+    fun pictureStopped() {
+        picture = null
+        pictureTiming.pictureStopped()
+        fitLens()
+    }
+
+    fun lensDegrees(): Double = lens.angle.value.toDouble()
+
+    fun useLensDegrees(degrees: Double): Boolean {
+        lens = LongSideFov.ofOrNull(Degrees(degrees.toFloat())) ?: return false
+        fitLens()
+        return true
+    }
+
+    fun resetLens() {
+        lens = LongSideFov.PIXEL_7
+        fitLens()
+    }
+
+    fun startLensSetup() {
+        lensSetup = LensSetup.AwaitingFirstTap()
+        release()
+        changes++
+    }
+
+    fun cancelLensSetup() {
+        lensSetup = LensSetup.Off
+        changes++
+    }
+
+    fun lensPrompt(): String? = lensSetup.prompt
+
+    fun draws(nowMs: Double): Array<WebDraw> {
+        drawnOrientation =
+            pictureTiming.poseTimeMs(nowMs)?.let { orientations.at(toNanos(it)) } ?: trackedOrientation
         val view = viewMatrix()
         return SceneDrawPlan.draws(state.sceneEditor.toRenderSnapshot())
             .map { draw ->
@@ -187,15 +262,19 @@ class WebEngine {
         x: Double,
         y: Double,
         nowMs: Double,
-    ) {
-        val rays = raysAt(x, y) ?: return
-        SceneViewportInteractions.handleViewportTap(state.sceneEditor, rays, nowMs.toLong(), ::dispatch)
+    ): String {
+        if (lensSetup.isActive) return sightForLens(x, y)
+        val before = state.sceneEditor
+        val rays = raysAt(x, y) ?: return SceneEdit.NONE.name.lowercase()
+        SceneViewportInteractions.handleViewportTap(before, rays, nowMs.toLong(), ::dispatch)
+        return SceneEdit.between(before, state.sceneEditor).name.lowercase()
     }
 
     fun grab(
         x: Double,
         y: Double,
     ): Boolean {
+        if (lensSetup.isActive) return false
         grabbed = raysAt(x, y)?.let { SceneViewportInteractions.grabObject(state.sceneEditor, it) }
         isDraggingObject = false
         return grabbed != null
@@ -224,6 +303,7 @@ class WebEngine {
         devicePixels: Double,
         nowMs: Double,
     ) {
+        if (lensSetup.isActive) return
         SceneViewportInteractions.handleHorizontalDrag(
             dragAmountPx = devicePixels.toFloat(),
             degreesPerPixel = SceneViewportInteractions.YAW_NUDGE_DEGREES_PER_PIXEL,
@@ -443,6 +523,8 @@ class WebEngine {
             frameDeltaMs = frameDeltaMs.toFloat(),
         )
 
+    internal fun pictureSummary(nowMs: Double): String = pictureTiming.summary(nowMs)
+
     internal fun activeScene(): ArScene? = state.sceneEditor.activeScene
 
     private fun isCurrentSurvey(
@@ -506,11 +588,32 @@ class WebEngine {
         trackedDisplay = DisplayRotation.fromDegrees(screenAngle)
         trackedOrientation = RotationMath.toDisplayAligned(rotation, trackedDisplay)
         trackedAtNanos = toNanos(timestampMs)
+        trackedOrientation?.let { orientations.add(it, trackedDisplay, trackedAtNanos) }
         state.sceneEditor.survey?.let { request -> sessionFor(request.id)?.poseSeen() }
     }
 
+    private fun fitLens() {
+        projection = PictureLens.projection(lens, picture, viewport)
+    }
+
+    private fun sightForLens(
+        x: Double,
+        y: Double,
+    ): String {
+        val point = ViewportPoint(x.toFloat(), y.toFloat(), viewport.width, viewport.height)
+        val next = lensSetup.tapped(SightedPoint(viewOrientation(), point, picture))
+        lensSetup = next
+        changes++
+        pendingLog += "dewidebug lens tap next=${next::class.simpleName} lens_deg=${lensDegrees()}"
+        if (next !is LensSetup.Done) return TAP_LENS_POINT
+        lens = next.fov
+        fitLens()
+        pendingLog += "dewidebug lens measured lens_deg=${lensDegrees()} picture=$picture viewport=$viewport"
+        return TAP_LENS_MEASURED
+    }
+
     private fun viewOrientation(): DisplayAlignedRotation =
-        RotationMath.applyYawNudge(trackedOrientation ?: uprightFacingNorth, yawNudge)
+        RotationMath.applyYawNudge(drawnOrientation ?: trackedOrientation ?: uprightFacingNorth, yawNudge)
 
     private fun viewMatrix(): FloatArray = RotationMath.toOpenGlViewMatrix(viewOrientation())
 
@@ -522,7 +625,7 @@ class WebEngine {
     private fun raysAt(
         x: Double,
         y: Double,
-    ): ViewportRays? = camera().raysThrough(ViewportPoint(x.toFloat(), y.toFloat(), widthPx, heightPx))
+    ): ViewportRays? = camera().raysThrough(ViewportPoint(x.toFloat(), y.toFloat(), viewport.width, viewport.height))
 
     private fun savedScene(id: String): ArScene? = state.sceneEditor.savedScenes.firstOrNull { it.id.value == id }
 

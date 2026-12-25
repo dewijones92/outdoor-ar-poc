@@ -195,7 +195,7 @@ class WebDiagnostics(
     ) {
         val report = meter.add(nowMs)
         recorder.addFrame(engine.diagnosticsFrame(nowMs, meter.lastFrameMs))
-        report?.let { event(nowMs, "frame-rate", it.summary) }
+        report?.let { event(nowMs, "frame-rate", "${it.summary} ${engine.pictureSummary(nowMs)}") }
         noteScene(engine.activeScene())
     }
 
