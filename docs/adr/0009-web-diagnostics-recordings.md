@@ -23,7 +23,7 @@ One zip, `capture_<date>_<time>_<commit>.zip`, in the Android app's format plus 
 
 | File | Contents |
 | --- | --- |
-| `capture_metadata.json` | App version and commit, browser, screen, permissions, what the browser lacks, camera settings, lens, source of motion readings, scene id and number of objects, the person's note |
+| `capture_metadata.json` | App version and commit, browser, screen, permissions, what the browser lacks, camera settings, lens, source of motion readings, scene id and number of objects, whether a 360 picture was on ([ADR 0011](0011-web-360-picture.md)), the person's note |
 | `telemetry.csv`, `sensor_trace.json` | One line per frame: the pose the picture was drawn with, in the Android format, so the same replay code reads it |
 | `motion.csv` | Every motion and compass reading as the browser gave it, with the time of the event and the time it arrived |
 | `events.jsonl` | Taps, drags, buttons, log lines, errors, frame rate, picture delay, page and camera changes, survey results |
