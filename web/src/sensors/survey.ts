@@ -139,6 +139,10 @@ export class SurveyRun {
       this.callbacks.onLocationDenied();
       this.fail('PermissionMissing');
     } else if (error.code === error.POSITION_UNAVAILABLE) {
+      if (this.fixes > 0) {
+        console.info(`dewidebug [survey] location gap id=${this.surveyId} fixes=${this.fixes}; still measuring`);
+        return;
+      }
       this.fail('LocationOff');
     }
   };
