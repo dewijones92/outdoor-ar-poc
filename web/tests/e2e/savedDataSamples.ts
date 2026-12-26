@@ -53,6 +53,7 @@ const DECEMBER_2026: SavedData = {
 }
 `,
     'outdoor-ar.lens': '70.25',
+    'outdoor-ar.camera-match': 'v1 lens=64.25 clock=SHOWN delay=101.6',
     'outdoor-ar.install-dismissed': 'yes',
   },
   picture: {

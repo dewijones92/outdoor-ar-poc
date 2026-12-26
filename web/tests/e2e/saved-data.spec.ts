@@ -78,8 +78,10 @@ for (const saved of SAVED_DATA) {
     await expect(page.locator('#capture-dialog')).toBeHidden();
     await expect(page.locator('#install')).toBeHidden();
 
+    const measured = /camera-match\] remembered=v1 lens=64\.25 .*used=true/;
     await Promise.all([
-      page.waitForEvent('console', (message) => message.text().includes('[lens] degrees=70.25')),
+      page.waitForEvent('console', (message) => measured.test(message.text())),
+      page.waitForEvent('console', (message) => message.text().includes('[lens] degrees=70.25 matchedByHand=true')),
       startAr(page),
     ]);
     await waitForNoticesToGo(page);
