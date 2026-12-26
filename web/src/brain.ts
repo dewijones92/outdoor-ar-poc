@@ -4,6 +4,7 @@ export {
   WebDiagnostics,
   WebDiagnosticsTexts,
   WebEngine,
+  WebPhoneAccess,
   WebPose,
   WebRealDepthShaders,
   WebRealThings,

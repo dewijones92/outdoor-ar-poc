@@ -17,8 +17,8 @@
       <p class="start-help">
         Start asks for the camera and motion sensors. Location is only asked for when you create a scene, or save or
         find a scene's spot.
-        <a href="capabilities.html" target="_blank" rel="noopener">What this app needs</a>
       </p>
+      <a class="start-link" href="capabilities.html" target="_blank" rel="noopener">What this app needs</a>
       <section class="start-card" id="install" hidden>
         <p id="install-text"></p>
         <div class="row">
@@ -59,6 +59,17 @@
           <p class="walk-video" id="walk-video" hidden></p>
           <div class="hud-banner" id="banner" hidden></div>
         </header>
+
+        <p id="camera-opening" class="working working-camera" role="status" hidden></p>
+
+        <section id="access-card" class="access-card" role="alert" hidden>
+          <strong id="access-title"></strong>
+          <p id="access-words"></p>
+          <div class="row">
+            <button type="button" data-action="access-try-again" id="access-try-again" class="primary"></button>
+            <button type="button" data-action="access-carry-on" id="access-carry-on"></button>
+          </div>
+        </section>
 
         <p id="sphere-opening" class="working" role="status" data-sphere-text="opening" hidden></p>
 
