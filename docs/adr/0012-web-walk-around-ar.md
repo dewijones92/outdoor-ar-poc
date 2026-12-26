@@ -63,7 +63,7 @@ The web app could only look around (3DoF): objects turn with the phone but slide
 ## Consequences
 
 - One scene can be made while looking around and walked up to later, or the other way round.
-- Not built: WebXR anchors and matching the light.
+- Not built: WebXR anchors. Matching the light came later, with [ADR 0016](0016-light-shadows-surfaces-and-the-fort.md): the session also asks for `light-estimation` as an optional feature.
 - The end-to-end tests use a stand-in for WebXR that draws on the page's canvas. **Still to check on a real Pixel 7:**
   - whether motion and compass readings reach the page during a session (without a compass, a survey says so and fails);
   - that the page's transparent canvas and sheets lie correctly over the camera, and that taps land where the finger is, also near the camera cut-out;
