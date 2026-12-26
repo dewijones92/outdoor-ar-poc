@@ -188,7 +188,16 @@ export class App {
 
   private startMotion(): void {
     this.orientation?.stop();
-    this.orientation = startOrientation(this.engine, this.diagnostics.motion, () => this.orientationReadings++);
+    this.orientation = startOrientation(this.engine, this.diagnostics.motion, () => this.motionRead());
+  }
+
+  // Some versions of Chrome answer "denied" and still send readings. Then the view does follow the phone.
+  private motionRead(): void {
+    this.orientationReadings++;
+    if (this.motion !== 'refused') return;
+    this.motion = 'allowed';
+    this.access.motionAnswered(false);
+    console.info('dewidebug [orientation] readings arrive although the answer was a refusal');
   }
 
   private async askForMotion(): Promise<MotionAnswer> {

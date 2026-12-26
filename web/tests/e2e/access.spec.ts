@@ -29,18 +29,8 @@ function countMotionStops(page: Page): () => number {
   return () => stops;
 }
 
-async function pinchOpen(page: Page, selector: string): Promise<number> {
-  const box = await page.locator(selector).boundingBox();
-  if (!box) throw new Error(`No box for ${selector}`);
-  const browser = await page.context().newCDPSession(page);
-  await browser.send('Input.synthesizePinchGesture', {
-    x: box.x + box.width / 2,
-    y: box.y + box.height / 2,
-    scaleFactor: 2,
-    gestureSourceType: 'touch',
-  });
-  await page.waitForTimeout(300);
-  return page.evaluate(() => window.visualViewport?.scale ?? 0);
+function touchAction(page: Page, selector: string): Promise<string> {
+  return page.locator(selector).evaluate((found) => getComputedStyle(found).touchAction);
 }
 
 test('a refused camera says how to allow it, and Try again brings it back', async ({ page }) => {
@@ -73,6 +63,7 @@ test('a refused camera says how to allow it, and Try again brings it back', asyn
 
 test('a camera that another app took comes back by itself', async ({ page }) => {
   await page.goto('./');
+  await holdPhoneUpright(page);
   await startAr(page);
   await expect.poll(() => pictureId(page)).not.toBeNull();
   const first = await pictureId(page);
@@ -105,15 +96,27 @@ test('refused motion sensors are explained, and Try again asks for them again', 
   await expect.poll(motionStops).toBe(1);
 });
 
-test('pinching the words over the camera never zooms the page', async ({ page, context }) => {
+test('motion readings that arrive after a refusal put the card away', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.assign(DeviceOrientationEvent, { requestPermission: async () => 'denied' });
+  });
   await page.goto('./');
-  expect(await pinchOpen(page, '#start-mode')).toBeGreaterThan(1.2);
+  await startAr(page);
+  const card = page.locator('#access-card');
+  await expect(card).toContainText("The view can't follow your phone");
 
-  const camera = await context.newPage();
-  await camera.goto('./');
-  await startAr(camera);
+  await holdPhoneUpright(page);
 
-  expect(await pinchOpen(camera, '#scene-name')).toBeCloseTo(1, 2);
+  await expect(card).toBeHidden();
+});
+
+test('the camera view turns zooming off, and the start page does not', async ({ page }) => {
+  await page.goto('./');
+  expect(await touchAction(page, 'body')).toBe('manipulation');
+
+  await startAr(page);
+
+  expect(await touchAction(page, '#ar')).toBe('none');
 });
 
 test('a button looks pressed while a finger is on it', async ({ page }) => {
