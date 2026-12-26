@@ -13,8 +13,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  android-ci:
-    name: android-ci
+  checks:
+    name: android-checks
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -48,6 +48,9 @@ jobs:
       - name: Run ktlint, detekt, app and shared JVM/JS unit tests, Android Lint, and debug APK build
         if: steps.check_gradle.outputs.has_gradle == 'true'
         run: ./gradlew ktlintCheck detekt testDebugUnitTest :shared:allTests lintDebug assembleDebug --continue --stacktrace
+
+      - name: Test the tool that turns a recording into a trace
+        run: python3 -m unittest discover -s tools -v
 
       - name: Set up Python for visual AR replay verification
         if: steps.check_gradle.outputs.has_gradle == 'true' && success()
@@ -129,3 +132,124 @@ jobs:
         with:
           reports: '**/build/test-results'
           folder: app/build/evidence
+
+  phone:
+    name: android-phone
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      SYSTEM_IMAGE: system-images;android-34;default;x86_64
+      PICTURES: phonetest/build/evidence
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Check out the version that people have now
+        env:
+          PUSHED_OVER: ${{ github.event.before }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ] && git fetch --depth=1 origin "$PUSHED_OVER"; then
+            before="$PUSHED_OVER"
+          else
+            before="$(git rev-parse HEAD^1)"
+          fi
+          echo "dewidebug event=$GITHUB_EVENT_NAME before=$before now=$GITHUB_SHA"
+          git worktree add --detach "$RUNNER_TEMP/before" "$before"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Start an emulated phone in the background
+        run: |
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/phones"
+          mkdir -p "$ANDROID_AVD_HOME"
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          (yes || true) | "$sdk/sdkmanager" --install platform-tools emulator "$SYSTEM_IMAGE" > /dev/null
+          echo no | "$sdk/avdmanager" create avd --force --name phone --package "$SYSTEM_IMAGE"
+          printf '%s\n' hw.lcd.width=720 hw.lcd.height=1600 hw.lcd.density=320 hw.keyboard=yes \
+            >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -camera-back emulated -memory 3072 \
+            > "$RUNNER_TEMP/emulator.log" 2>&1 < /dev/null &
+
+      - name: Build this version and the one that people have now
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:assembleDebug :phonetest:assembleDebug --build-cache --stacktrace
+          (cd "$RUNNER_TEMP/before" && chmod +x ./gradlew && ./gradlew :app:assembleDebug --build-cache --stacktrace)
+          mkdir -p "$RUNNER_TEMP/apks"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/apks/now.apk"
+          cp "$RUNNER_TEMP/before/app/build/outputs/apk/debug/app-debug.apk" "$RUNNER_TEMP/apks/before.apk"
+
+      - name: Wait for the emulated phone
+        timeout-minutes: 10
+        run: |
+          adb="$ANDROID_HOME/platform-tools/adb"
+          "$adb" wait-for-device
+          until [ "$("$adb" shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done
+          for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
+            "$adb" shell settings put global "$scale" 0
+          done
+          "$adb" shell mkdir -p /data/local/tmp/apks
+          "$adb" push "$RUNNER_TEMP/apks/now.apk" "$RUNNER_TEMP/apks/before.apk" /data/local/tmp/apks/
+
+      - name: Use the app on the phone, and update it
+        run: ./gradlew :phonetest:connectedDebugAndroidTest --stacktrace
+
+      - name: Collect what the phone showed
+        if: always()
+        run: |
+          adb="$ANDROID_HOME/platform-tools/adb"
+          mkdir -p "$PICTURES" phonetest/build/logs
+          "$adb" pull /data/local/tmp/pictures/. "$PICTURES" || echo "dewidebug there are no pictures"
+          "$adb" logcat -d > phonetest/build/logs/logcat.txt || echo "dewidebug there is no phone log"
+          cp "$RUNNER_TEMP/emulator.log" phonetest/build/logs/ || echo "dewidebug there is no emulator log"
+
+      - name: Upload what the phone showed
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-phone
+          path: |
+            phonetest/build/evidence/
+            phonetest/build/logs/
+            phonetest/build/reports/androidTests/
+            phonetest/build/outputs/androidTest-results/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Keep the tests and pictures as evidence for the pull request
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: dewijones92/semel-scriptum-ubique-valet/evidence@main
+        with:
+          reports: phonetest/build/outputs/androidTest-results
+          folder: phonetest/build/evidence
+
+  android-ci:
+    name: android-ci
+    if: ${{ always() }}
+    needs: [checks, phone]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part must have passed (GitHub would count a skipped required job as passed)
+        env:
+          CHECKS: ${{ needs.checks.result }}
+          PHONE: ${{ needs.phone.result }}
+        run: |
+          echo "dewidebug checks=$CHECKS phone=$PHONE"
+          [ "$CHECKS" = success ] && [ "$PHONE" = success ]
