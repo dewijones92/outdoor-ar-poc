@@ -24,12 +24,14 @@ object DiagnosticsText {
 
     fun contents(withCameraVideo: Boolean): List<String> =
         listOfNotNull(
-            "Which way the phone pointed, its motion and compass readings, and how smoothly the picture ran.",
+            "Which way the phone pointed, its motion and compass readings, how smoothly the picture ran, and in " +
+                "walk-around AR how far you moved.",
             "What you tapped, what the app wrote in its log, and any errors.",
             "The browser, the screen size, the camera's settings, which permissions were given, and whether a 360 " +
                 "picture was on, but never that picture or its name.",
             "How accurate your location was and how many metres it moved, but never where you are.",
-            "The camera's picture, without sound. It may show people or your home.".takeIf { withCameraVideo },
+            "The camera's picture, without sound, but not while you walk around. It may show people or your home."
+                .takeIf { withCameraVideo },
         )
 
     fun withCopyNote(

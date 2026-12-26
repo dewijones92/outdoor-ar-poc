@@ -427,6 +427,43 @@ class ScenePlacementReducerTest {
         }
     }
 
+    @Test
+    fun aSceneWithoutASpotStaysWhereItIsWhenWalkingStartsAndStops() {
+        dispatch(
+            ArEngineAction.LifecycleResumed,
+            ArEngineAction.OpenScene(unanchored),
+            ArEngineAction.MoveScene(SceneMoveDirection.RIGHT, cameraFacing = Degrees.ZERO),
+        )
+        assertVecEquals(Vec3(0.5f, 0.3f, -4f), drawn(cube))
+
+        dispatch(ArEngineAction.WalkAroundStarted)
+        assertEquals(TrackingWorld.ARCORE, state.trackingWorld)
+        assertNull(state.bannerMessage)
+        assertVecEquals(Vec3(0.5f, 0.3f, -4f), drawn(cube))
+
+        dispatch(ArEngineAction.WalkAroundEnded(stoodAt = Vec3(1f, 0.2f, -3f)))
+        assertEquals(TrackingWorld.GYRO, state.trackingWorld)
+        assertVecEquals(Vec3(-0.5f, 0.3f, -1f), drawn(cube))
+        assertEquals(unanchored, state.sceneEditor.activeScene)
+        assertNull(state.sceneEditor.survey)
+    }
+
+    @Test
+    fun aSceneWithASpotIsMeasuredAgainForWalkingAndForLookingAround() {
+        dispatch(ArEngineAction.LifecycleResumed, ArEngineAction.OpenScene(anchored))
+        finish(GeoFixture.survey())
+
+        dispatch(ArEngineAction.WalkAroundStarted)
+        assertEquals(ScenePlacement.Locating, placement())
+        assertEquals(TrackingWorld.ARCORE, survey().world)
+        finish(GeoFixture.survey())
+        assertTrue(placement() is ScenePlacement.Placed)
+
+        dispatch(ArEngineAction.WalkAroundEnded(stoodAt = Vec3(0f, 0f, -3f)))
+        assertEquals(ScenePlacement.Locating, placement())
+        assertEquals(TrackingWorld.GYRO, survey().world)
+    }
+
     private fun dispatch(vararg actions: ArEngineAction) {
         for (action in actions) {
             val before = state

@@ -41,6 +41,10 @@ class ViewportCamera(
         )
     }
 
+    fun worldMvp(modelMatrix: FloatArray): FloatArray = mvp(worldView, modelMatrix)
+
+    fun skyMvp(modelMatrix: FloatArray): FloatArray = mvp(skyView, modelMatrix)
+
     fun groundFacing(): Degrees {
         val forward = rotateToWorld(worldView, Vec3(0f, 0f, -1f))
         val ahead =
@@ -51,6 +55,11 @@ class ViewportCamera(
             }
         return Radians(atan2(ahead.x, -ahead.z)).toDegrees()
     }
+
+    private fun mvp(
+        view: FloatArray,
+        modelMatrix: FloatArray,
+    ): FloatArray = Mat4.multiply(projection, Mat4.multiply(view, modelMatrix))
 
     private fun unproject(point: ViewportPoint): Vec3 {
         val ndcX = 2f * point.xPx / point.widthPx - 1f

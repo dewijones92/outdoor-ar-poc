@@ -66,6 +66,27 @@ class ViewportCameraTest {
     }
 
     @Test
+    fun aPoseGivesAViewThatPutsThePersonWhereTheyStandAndTheSkyRoundThem() {
+        val pose = TrackedPose(orientation, position)
+        val expected = ViewportFixture.view(orientation, position)
+
+        RotationMath.toOpenGlViewMatrix(pose).forEachIndexed { index, value ->
+            assertEquals(expected[index], value, 1e-4f, "Entry $index")
+        }
+
+        val camera =
+            ViewportCamera(
+                projection = ViewportFixture.projection(),
+                worldView = RotationMath.toOpenGlViewMatrix(pose),
+                skyView = RotationMath.toOpenGlViewMatrix(orientation),
+            )
+        val ahead = orientation.quaternion.rotate(UnitVec3.FORWARD_NEG_Z).toVec3()
+        val whereItIs = FloatArray(16) { index -> if (index % 5 == 0) 1f else 0f }
+        assertMiddleOfTheScreen(camera.worldMvp(whereItIs), position + ahead * 4f)
+        assertMiddleOfTheScreen(camera.skyMvp(whereItIs), ahead * 4f)
+    }
+
+    @Test
     fun returnsNoRayForDegenerateProjection() {
         val camera =
             ViewportCamera(
@@ -88,6 +109,19 @@ class ViewportCameraTest {
                 )
             assertEquals(40f, camera.groundFacing().value, 0.1f, "pitch $pitch")
         }
+    }
+
+    private fun assertMiddleOfTheScreen(
+        mvp: FloatArray,
+        point: Vec3,
+    ) {
+        val clip =
+            (0 until 4).map { row ->
+                mvp[row] * point.x + mvp[4 + row] * point.y + mvp[8 + row] * point.z + mvp[12 + row]
+            }
+        assertTrue(clip[3] > 0f, "$point is behind the camera")
+        assertEquals(0f, clip[0] / clip[3], 1e-3f)
+        assertEquals(0f, clip[1] / clip[3], 1e-3f)
     }
 
     private fun assertVecEquals(

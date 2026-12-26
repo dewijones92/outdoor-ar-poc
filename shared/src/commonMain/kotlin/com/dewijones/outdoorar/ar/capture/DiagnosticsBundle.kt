@@ -31,7 +31,7 @@ object DiagnosticsBundle {
             CaptureMetadata(
                 buildInfo = build,
                 deviceInfo = browser,
-                mode = DiagnosticsFrame.MODE,
+                mode = modeOf(snapshot.frames),
                 opacity = Opacity.OPAQUE,
                 yawNudge = snapshot.frames.lastOrNull()?.yawNudge ?: Degrees.ZERO,
                 landmarkCount = 0,
@@ -55,6 +55,15 @@ object DiagnosticsBundle {
             CaptureTextFile(CaptureBundleFormat.MOTION_CSV_ENTRY, motionCsv(snapshot.readings)),
             CaptureTextFile(CaptureBundleFormat.EVENTS_ENTRY, lines(snapshot.events.asSequence().map(::eventLine))),
         )
+    }
+
+    private fun modeOf(frames: List<DiagnosticsFrame>): String {
+        val walked = frames.count { it.walk != null }
+        return when {
+            walked == 0 -> DiagnosticsFrame.MODE
+            walked == frames.size -> DiagnosticsFrame.MODE_WALK_AROUND
+            else -> DiagnosticsFrame.MODE_BOTH
+        }
     }
 
     private fun motionCsv(readings: List<MotionReading>): String =

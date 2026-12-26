@@ -12,10 +12,12 @@ object DiagnosticsPartCodec {
     private const val RELATIVE_EULER = 0.0
     private const val ABSOLUTE_EULER = 1.0
     private const val QUATERNION = 2.0
+    private const val HAS_MOTION = 1
+    private const val WALK_STEP = 2
 
     fun framesToNumbers(frames: List<DiagnosticsFrame>): DoubleArray =
         frames.flatMap { frame ->
-            listOf(frame.atMs, frame.sensorMs, if (frame.hasMotion) 1.0 else 0.0) +
+            listOf(frame.atMs, frame.sensorMs, trackingNumber(frame)) +
                 rotationNumbers(frame.live.quaternion) +
                 rotationNumbers(frame.drawn.quaternion) +
                 listOf(
@@ -30,12 +32,13 @@ object DiagnosticsPartCodec {
             DiagnosticsFrame(
                 atMs = row[0],
                 sensorMs = row[1],
-                hasMotion = row[2] == 1.0,
+                hasMotion = row[2].toInt() % WALK_STEP == HAS_MOTION,
                 live = DisplayAlignedRotation(rotationFrom(row, 3)),
                 drawn = DisplayAlignedRotation(rotationFrom(row, 7)),
                 displayRotation = DisplayRotation.fromDegrees(row[11].toInt()),
                 yawNudge = Degrees(row[12].toFloat()),
                 frameDeltaMs = row[13].toFloat(),
+                walk = WalkTracking.entries.getOrNull(row[2].toInt() / WALK_STEP - 1),
             )
         }
 
@@ -82,6 +85,12 @@ object DiagnosticsPartCodec {
                 )
             }
         }
+
+    private fun trackingNumber(frame: DiagnosticsFrame): Double {
+        val motion = if (frame.hasMotion) HAS_MOTION else 0
+        val walk = frame.walk?.let { (it.ordinal + 1) * WALK_STEP } ?: 0
+        return (motion + walk).toDouble()
+    }
 
     private fun rows(
         numbers: DoubleArray,

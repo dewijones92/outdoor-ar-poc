@@ -16,6 +16,7 @@ import com.dewijones.outdoorar.ar.math.Vec3
 import com.dewijones.outdoorar.ar.scene.ArScene
 import com.dewijones.outdoorar.ar.scene.GeoAnchor
 import com.dewijones.outdoorar.ar.scene.GeoOrigin
+import com.dewijones.outdoorar.ar.scene.SceneTransform
 
 internal object ScenePlacementReducer {
     private const val MOVE_STEP_METERS = 0.5f
@@ -56,18 +57,30 @@ internal object ScenePlacementReducer {
     fun followWorld(
         previous: ArEngineState,
         next: ArEngineState,
+        action: ArEngineAction,
     ): ArEngineState {
         if (previous.trackingWorld == next.trackingWorld) return next
         val editor = next.sceneEditor
         val scene = editor.activeScene ?: return next
         val interrupted = editor.survey?.purpose
+        val kept = transformKeptBy(action, editor.placement.transform)
         return when {
             scene.anchor != null -> locate(next).withBannerIfSaveWasInterrupted(interrupted)
             interrupted == SurveyPurpose.SAVE_NEW_SCENE && scene.objects.isEmpty() -> anchorNewScene(next)
-            interrupted != null -> settle(next, ScenePlacement.NotAnchored(problem = SurveyProblem.ViewReset))
-            else -> settle(next, ScenePlacement.NotAnchored(problem = problemOf(editor.placement)))
+            interrupted != null -> settle(next, ScenePlacement.NotAnchored(kept, SurveyProblem.ViewReset))
+            else -> settle(next, ScenePlacement.NotAnchored(kept, problemOf(editor.placement)))
         }
     }
+
+    private fun transformKeptBy(
+        action: ArEngineAction,
+        transform: SceneTransform,
+    ): SceneTransform =
+        when (action) {
+            is ArEngineAction.WalkAroundStarted -> transform
+            is ArEngineAction.WalkAroundEnded -> transform.shiftedBy(-action.stoodAt)
+            else -> SceneTransform()
+        }
 
     private fun ArEngineState.withBannerIfSaveWasInterrupted(interrupted: SurveyPurpose?): ArEngineState =
         if (interrupted == SurveyPurpose.SAVE_SPOT) {

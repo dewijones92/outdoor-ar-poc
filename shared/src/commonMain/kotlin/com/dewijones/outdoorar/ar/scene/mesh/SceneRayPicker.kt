@@ -14,12 +14,27 @@ import com.dewijones.outdoorar.ar.scene.SceneTransform
 import kotlin.math.abs
 import kotlin.math.sqrt
 
+sealed interface GroundReference {
+    val nearest: PositiveMeters
+
+    data object BelowCamera : GroundReference {
+        override val nearest: PositiveMeters
+            get() = SceneRayPicker.MIN_GROUND_DISTANCE
+    }
+
+    data class Fixed(val height: Meters) : GroundReference {
+        override val nearest: PositiveMeters
+            get() = SceneRayPicker.MIN_WALKING_DISTANCE
+    }
+}
+
 object SceneRayPicker {
     val MIN_GROUND_DISTANCE = PositiveMeters.require(1f)
+    val MIN_WALKING_DISTANCE = PositiveMeters.require(0.3f)
     val MAX_GROUND_DISTANCE = PositiveMeters.require(15f)
+    val CAMERA_HEIGHT_ABOVE_GROUND = PositiveMeters.require(1.2f)
 
     private val DEFAULT_GROUND_DISTANCE = PositiveMeters.require(3.5f)
-    private val CAMERA_HEIGHT_ABOVE_GROUND = PositiveMeters.require(1.2f)
     private val SKY_DISTANCE = PositiveMeters.require(12f)
     private const val PARALLEL_EPSILON = 1e-6f
 
@@ -56,10 +71,11 @@ object SceneRayPicker {
         rays: ViewportRays,
         anchorKind: AnchorKind,
         transform: SceneTransform = SceneTransform(),
+        ground: GroundReference = GroundReference.BelowCamera,
     ): SceneOffsetMeters {
         val worldTarget =
             when (anchorKind) {
-                AnchorKind.GROUND_6DOF -> groundTarget(rays.world)
+                AnchorKind.GROUND_6DOF -> groundTarget(rays.world, ground)
                 AnchorKind.SKY_DOME_3DOF -> rays.sky.direction * SKY_DISTANCE.value
             }
         return transform.toLocal(worldTarget, anchorKind)
@@ -80,17 +96,24 @@ object SceneRayPicker {
         return if (t > 0f) ray.origin + direction * t else null
     }
 
-    private fun groundTarget(ray: CameraRay): Vec3 {
+    private fun groundTarget(
+        ray: CameraRay,
+        ground: GroundReference,
+    ): Vec3 {
         val origin = ray.origin
         val bearing = UnitVec3.fromOrNull(ray.direction.x, 0f, ray.direction.z) ?: UnitVec3.FORWARD_NEG_Z
-        val groundHeight = Meters(origin.y) - CAMERA_HEIGHT_ABOVE_GROUND.toMeters()
+        val groundHeight =
+            when (ground) {
+                is GroundReference.BelowCamera -> Meters(origin.y) - CAMERA_HEIGHT_ABOVE_GROUND.toMeters()
+                is GroundReference.Fixed -> ground.height
+            }
         val hit = intersectHorizontalPlane(ray, groundHeight)
         val distance =
             if (hit == null) {
                 DEFAULT_GROUND_DISTANCE.toMeters()
             } else {
                 horizontalDistance(origin, hit)
-                    .coerceIn(MIN_GROUND_DISTANCE.toMeters(), MAX_GROUND_DISTANCE.toMeters())
+                    .coerceIn(ground.nearest.toMeters(), MAX_GROUND_DISTANCE.toMeters())
             }
         return Vec3(
             x = origin.x + bearing.x * distance.value,

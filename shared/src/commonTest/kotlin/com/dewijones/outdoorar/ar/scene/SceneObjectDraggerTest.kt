@@ -8,6 +8,7 @@ import com.dewijones.outdoorar.ar.math.TestViewport
 import com.dewijones.outdoorar.ar.math.Vec3
 import com.dewijones.outdoorar.ar.math.ViewportFixture
 import com.dewijones.outdoorar.ar.math.ViewportRays
+import com.dewijones.outdoorar.ar.scene.mesh.GroundReference
 import com.dewijones.outdoorar.ar.scene.mesh.SceneDragStep
 import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectDrag
 import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectDragger
@@ -87,6 +88,18 @@ class SceneObjectDraggerTest {
 
         val nearest = step(drag, tower, touchAt(bearing = 10f, pitch = -80f))
         assertVecEquals(fromCamera(bearing = 10f, distance = 1f, y = 0.3f), worldPosition(nearest))
+    }
+
+    @Test
+    fun whileWalkingAnObjectCanBeDraggedCloserThanWhenLookingAround() {
+        val tower = objectAt(fromCamera(bearing = 10f, distance = 6f, y = 0.3f), AssetId.WATCHTOWER)
+        val drag = grab(tower, touchAt(bearing = 10f, pitch = 5f))
+        val ground = GroundReference.Fixed(Meters(0.3f))
+
+        val nearest =
+            SceneObjectDragger.step(drag, tower, touchAt(bearing = 10f, pitch = -80f), transform, ground)
+
+        assertVecEquals(fromCamera(bearing = 10f, distance = 0.3f, y = 0.3f), worldPosition(nearest))
     }
 
     @Test

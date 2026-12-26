@@ -86,6 +86,16 @@ object RotationMath {
         )
     }
 
+    // view = R^-1 * T(-position), so the last column is R^-1 * -position.
+    fun toOpenGlViewMatrix(pose: TrackedPose): FloatArray {
+        val shift = pose.orientation.quaternion.conjugate().rotate(-pose.position)
+        return toOpenGlViewMatrix(pose.orientation).apply {
+            this[12] = shift.x
+            this[13] = shift.y
+            this[14] = shift.z
+        }
+    }
+
     fun headingBetween(
         reference: DisplayAlignedRotation,
         tracked: DisplayAlignedRotation,

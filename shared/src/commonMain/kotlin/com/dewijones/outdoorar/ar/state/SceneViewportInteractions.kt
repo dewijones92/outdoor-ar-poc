@@ -6,6 +6,7 @@ import com.dewijones.outdoorar.ar.math.ViewportCamera
 import com.dewijones.outdoorar.ar.math.ViewportRays
 import com.dewijones.outdoorar.ar.scene.PlacedObject
 import com.dewijones.outdoorar.ar.scene.PlacedObjectId
+import com.dewijones.outdoorar.ar.scene.mesh.GroundReference
 import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectDrag
 import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectDragger
 import com.dewijones.outdoorar.ar.scene.mesh.SceneRayPicker
@@ -68,9 +69,10 @@ object SceneViewportInteractions {
         rays: ViewportRays,
         nowEpochMs: Long,
         dispatch: (ArEngineAction) -> Unit,
+        ground: GroundReference = GroundReference.BelowCamera,
     ): SceneObjectDrag {
         val current = editor.visibleObjects.firstOrNull { it.id == drag.objectId } ?: return drag
-        val step = SceneObjectDragger.step(drag, current, rays, editor.sceneToWorld)
+        val step = SceneObjectDragger.step(drag, current, rays, editor.sceneToWorld, ground)
         step.position?.let { moved ->
             dispatch(ArEngineAction.UpdatePlacedObject(current.copy(position = moved), nowEpochMs))
         }
@@ -82,6 +84,7 @@ object SceneViewportInteractions {
         rays: ViewportRays,
         nowEpochMs: Long,
         dispatch: (ArEngineAction) -> Unit,
+        ground: GroundReference = GroundReference.BelowCamera,
     ) {
         if (editor.activeScene == null || editor.placement is ScenePlacement.Locating) return
         when (val tool = editor.activeTool) {
@@ -91,6 +94,7 @@ object SceneViewportInteractions {
                         rays = rays,
                         anchorKind = tool.assetId.defaultAnchorKind,
                         transform = editor.sceneToWorld,
+                        ground = ground,
                     )
                 val placed =
                     PlacedObject(

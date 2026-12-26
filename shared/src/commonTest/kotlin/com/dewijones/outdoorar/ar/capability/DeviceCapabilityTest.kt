@@ -1,5 +1,6 @@
 package com.dewijones.outdoorar.ar.capability
 
+import com.dewijones.outdoorar.ar.walk.WalkText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -44,17 +45,20 @@ class DeviceCapabilityTest {
 
         assertEquals(walkAround.meaning, DeviceCapability.lookAroundModeText(browserOffersWalkAround = false))
         assertEquals(
-            "${DeviceCapability.BROWSER_OFFERS_WALK_AROUND} ${walkAround.meaning}",
+            DeviceCapability.BROWSER_OFFERS_WALK_AROUND,
             DeviceCapability.lookAroundModeText(browserOffersWalkAround = true),
         )
     }
 
     @Test
-    fun theWalkAroundAdvicePointsAtTheAndroidAppNotAnotherBrowser() {
-        val advice = DeviceCapability.WALK_AROUND_AR.whatToDo
+    fun theWalkAroundAdviceSaysTruthfullyWhereItWorks() {
+        val walkAround = DeviceCapability.WALK_AROUND_AR
 
-        assertTrue(advice.contains("Android app"), advice)
-        assertTrue(!advice.contains("use Chrome"), advice)
-        assertTrue(DeviceCapability.WALK_AROUND_AR.details.contains("is coming"))
+        assertTrue(walkAround.whatToDo.contains("Android phone, open the web version in Chrome"), walkAround.whatToDo)
+        assertTrue(walkAround.whatToDo.contains("Android app"), walkAround.whatToDo)
+        assertTrue(walkAround.whatToDo.contains("iPhone browsers don't offer walk-around AR"), walkAround.whatToDo)
+        assertTrue(walkAround.details.contains("Google Play Services for AR"), walkAround.details)
+        assertTrue(!walkAround.details.contains("is coming"), walkAround.details)
+        assertTrue(DeviceCapability.BROWSER_OFFERS_WALK_AROUND.contains(WalkText.START))
     }
 }

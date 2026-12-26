@@ -4,6 +4,7 @@ import com.dewijones.outdoorar.ar.capture.TelemetrySummary
 import com.dewijones.outdoorar.ar.geo.SurveyOutcome
 import com.dewijones.outdoorar.ar.math.Degrees
 import com.dewijones.outdoorar.ar.math.Opacity
+import com.dewijones.outdoorar.ar.math.Vec3
 import com.dewijones.outdoorar.ar.scene.ArScene
 import com.dewijones.outdoorar.ar.scene.PlacedObject
 import com.dewijones.outdoorar.ar.scene.PlacedObjectId
@@ -39,6 +40,12 @@ sealed interface ArEngineAction {
 
     data class ArCoreSessionFailed(
         val reason: String,
+    ) : Session
+
+    data object WalkAroundStarted : Session
+
+    data class WalkAroundEnded(
+        val stoodAt: Vec3,
     ) : Session
 
     data class ReplayStarted(
@@ -193,7 +200,7 @@ object ArEngineReducer {
                 is ArEngineAction.Placement -> ScenePlacementReducer.reduce(state, action)
                 is ArEngineAction.Ui -> reduceUi(state, action)
             }
-        return ScenePlacementReducer.followWorld(previous = state, next = next)
+        return ScenePlacementReducer.followWorld(previous = state, next = next, action = action)
     }
 
     private fun reduceSession(
@@ -218,6 +225,9 @@ object ArEngineReducer {
                 )
             is ArEngineAction.ArCoreSessionResumed -> reduceArCoreSessionResumed(state)
             is ArEngineAction.ArCoreSessionFailed -> reduceArCoreSessionFailed(state, action.reason)
+            is ArEngineAction.WalkAroundStarted ->
+                state.copy(sessionMode = ArSessionMode.ArCoreLive(ArCoreHardwarePhase.Active, RecordingPhase.Idle))
+            is ArEngineAction.WalkAroundEnded -> state.copy(sessionMode = ArSessionMode.Pure3DoF)
             is ArEngineAction.ReplayStarted -> reduceReplayStarted(state, action.datasetLabel)
             is ArEngineAction.ReplayFinished -> reduceReplayFinished(state, action.datasetLabel)
             is ArEngineAction.ReplayFailed ->
