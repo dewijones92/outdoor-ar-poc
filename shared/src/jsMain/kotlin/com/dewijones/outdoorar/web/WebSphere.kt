@@ -55,6 +55,7 @@ class WebBuiltInSphere(
     val id: String,
     val name: String,
     val fileName: String,
+    val isOfferedFirst: Boolean,
 )
 
 @JsExport
@@ -66,6 +67,8 @@ class WebSphereLabel(
 @JsExport
 class WebSphereView(
     val message: String?,
+    val isOpening: Boolean,
+    val isOff: Boolean,
     val hint: String,
     val opacityPercent: Int,
     val opacityText: String,
@@ -77,7 +80,14 @@ class WebSphereView(
 @JsExport
 fun builtInSpheres(): Array<WebBuiltInSphere> =
     BuiltInSpherePicture.entries
-        .map { WebBuiltInSphere(id = it.id, name = it.displayName, fileName = it.fileName) }
+        .map {
+            WebBuiltInSphere(
+                id = it.id,
+                name = it.displayName,
+                fileName = it.fileName,
+                isOfferedFirst = it == BuiltInSpherePicture.OFFERED_FIRST,
+            )
+        }
         .toTypedArray()
 
 @JsExport
@@ -98,6 +108,7 @@ private fun PixelSize.toWeb(): WebSphereSize = WebSphereSize(width = width, heig
 private const val NO_REQUEST = 0
 private const val PROBLEM_CANNOT_SHOW = "cannot-show"
 private const val PROBLEM_KEPT_GONE = "kept-gone"
+private const val PROBLEM_NOT_FETCHED = "not-fetched"
 
 @JsExport
 @Suppress("TooManyFunctions")
@@ -139,6 +150,7 @@ class WebSphere(private val engine: WebEngine) {
             when (problem) {
                 PROBLEM_CANNOT_SHOW -> SpherePictureProblem.CannotShow
                 PROBLEM_KEPT_GONE -> SpherePictureProblem.KeptGone
+                PROBLEM_NOT_FETCHED -> SpherePictureProblem.NotFetched
                 else -> SpherePictureProblem.Unreadable
             }
         dispatch(SpherePictureAction.Failed(request, reason))
@@ -188,6 +200,8 @@ class WebSphere(private val engine: WebEngine) {
         val percent = (showing?.opacity ?: Opacity.DEFAULT).percentInt()
         return WebSphereView(
             message = SpherePictureText.message(state),
+            isOpening = state.phase is SpherePicturePhase.Opening,
+            isOff = state.phase is SpherePicturePhase.Off,
             hint = SpherePictureText.hint(state),
             opacityPercent = percent,
             opacityText = "$percent%",

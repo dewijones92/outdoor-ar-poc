@@ -14,6 +14,7 @@ enum class SpherePictureLabel(
                 "rest of it.",
     ),
     BUILT_IN(id = "built-in", text = "Try one that comes with the app:"),
+    OPENING(id = "opening", text = SpherePictureText.OPENING),
     CHOOSE(id = "choose", text = "Choose a picture from this phone"),
     CHOOSE_HELP(
         id = "choose-help",
@@ -60,6 +61,8 @@ object SpherePictureText {
                     "choose that one."
             is SpherePictureProblem.Unreadable ->
                 "That picture couldn't be opened. Please try again, or choose another one."
+            is SpherePictureProblem.NotFetched ->
+                "That picture couldn't be fetched. Check your internet connection, then try again."
             is SpherePictureProblem.CannotShow ->
                 "This browser couldn't show the picture. Close other tabs, or try a smaller picture."
             is SpherePictureProblem.KeptGone ->

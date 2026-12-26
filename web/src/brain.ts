@@ -27,6 +27,7 @@ export {
 
 export type {
   WebAsset,
+  WebBuiltInSphere,
   WebCapabilityText,
   WebCapture,
   WebDraw,

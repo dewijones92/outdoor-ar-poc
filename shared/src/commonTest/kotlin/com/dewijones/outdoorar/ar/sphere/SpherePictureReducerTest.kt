@@ -29,6 +29,32 @@ class SpherePictureReducerTest {
     }
 
     @Test
+    fun theRomanFortIsOfferedFirstAndOpensWithItsGateStraightAhead() {
+        val fort = BuiltInSpherePicture.entries.first()
+        assertEquals("Roman fort", fort.displayName)
+        assertEquals(BuiltInSpherePicture.OFFERED_FIRST, fort)
+
+        val opening = SpherePictureState().then(SpherePictureAction.OpenBuiltIn(fort))
+        val opened = opening.finishOpening(opening.requests, facing = Degrees(170f))
+        assertEquals(-163f, opened.showing().middle.azimuth.value, 1e-3f)
+        assertGateIsAt(Degrees(170f), opened)
+
+        val put = opened.then(SpherePictureAction.PutMiddle(Degrees(40f)))
+        assertGateIsAt(Degrees(40f), put)
+    }
+
+    @Test
+    fun aPictureThatCannotBeFetchedSaysToCheckTheInternet() {
+        val opening = SpherePictureState().then(SpherePictureAction.OpenBuiltIn(BuiltInSpherePicture.ROMAN_FORT))
+        assertEquals(SpherePictureText.OPENING, SpherePictureText.message(opening))
+
+        val failed = opening.then(SpherePictureAction.Failed(opening.requests, SpherePictureProblem.NotFetched))
+
+        assertIs<SpherePicturePhase.Off>(failed.phase)
+        assertTrue(SpherePictureText.message(failed).orEmpty().contains("internet connection"))
+    }
+
+    @Test
     fun onlyTheNewestRequestCanOpenAPicture() {
         val first = SpherePictureState().then(SpherePictureAction.OpenFile(SMALL_FILE)).then(measured(1))
         val second = first.then(SpherePictureAction.OpenBuiltIn(BuiltInSpherePicture.GARDEN_SAMPLE))
@@ -258,6 +284,14 @@ class SpherePictureReducerTest {
             "on source=chosen size=2048x1024 opacity=85% turn_deg=0",
             SpherePictureText.forRecording(SpherePictureState().openFile()),
         )
+    }
+
+    private fun assertGateIsAt(
+        heading: Degrees,
+        state: SpherePictureState,
+    ) {
+        val gate = state.showing().middle.azimuth + BuiltInSpherePicture.ROMAN_FORT.front
+        assertEquals(0f, (gate - heading).normalizedSigned().value, 1e-3f)
     }
 
     private fun assertPointsToward(

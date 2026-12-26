@@ -138,7 +138,7 @@ object SpherePictureReducer {
                 source = opening.source,
                 picture = picture,
                 opacity = opening.opacity,
-                middle = SphereMiddle.Guessed(action.facing.normalizedSigned()),
+                middle = SphereMiddle.Guessed(opening.source.middleWhenFacing(action.facing)),
             )
         return copy(
             phase = showing,
@@ -151,6 +151,8 @@ object SpherePictureReducer {
         )
     }
 
+    private fun SpherePictureSource.middleWhenFacing(facing: Degrees): Degrees = (facing - front).normalizedSigned()
+
     private fun SpherePictureState.failed(action: SpherePictureAction.Failed): SpherePictureState {
         openingFor(action.request) ?: return this
         return when (action.problem) {
@@ -160,6 +162,7 @@ object SpherePictureReducer {
             is SpherePictureProblem.WrongShape,
             is SpherePictureProblem.TooBig,
             is SpherePictureProblem.Unreadable,
+            is SpherePictureProblem.NotFetched,
             is SpherePictureProblem.NotDeleted,
             -> stoppedBy(action.problem)
         }
@@ -188,7 +191,7 @@ object SpherePictureReducer {
                 is SpherePictureAction.Turn ->
                     showing.copy(middle = showing.middle.turnedBy(action.direction.step))
                 is SpherePictureAction.PutMiddle ->
-                    showing.copy(middle = SphereMiddle.PutByPerson(action.facing.normalizedSigned()))
+                    showing.copy(middle = SphereMiddle.PutByPerson(showing.source.middleWhenFacing(action.facing)))
                 is SpherePictureAction.SetControls -> showing.copy(controls = action.mode)
                 is SpherePictureAction.DirectionLost ->
                     showing.copy(middle = SphereMiddle.Guessed(showing.middle.azimuth))

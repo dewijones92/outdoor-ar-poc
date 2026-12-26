@@ -59,6 +59,8 @@
           <div class="hud-banner" id="banner" hidden></div>
         </header>
 
+        <p id="sphere-opening" class="working" role="status" data-sphere-text="opening" hidden></p>
+
         <div class="toolbar" id="lens-bar" hidden>
           <p id="lens-words" class="lens-words" role="status"></p>
           <button type="button" data-action="cancel-lens" id="lens-cancel">Cancel</button>
@@ -84,6 +86,7 @@
         </div>
 
         <nav class="toolbar" id="toolbar-closed">
+          <button type="button" data-action="show-first-sphere" id="sphere-first"></button>
           <button type="button" data-action="show-scenes">Scenes</button>
           <button type="button" data-action="show-sphere" data-sphere-text="title"></button>
           <button type="button" data-action="new-scene" class="primary">New scene</button>

@@ -75,8 +75,10 @@ class SphereAssetRegressionTest {
     @Test
     fun everyBuiltInPictureIsBundledAndTwiceAsWideAsHigh() {
         for (picture in BuiltInSpherePicture.entries) {
-            val image = decodeRgbaPng(locateAsset(picture.fileName))
+            val file = locateAsset(picture.fileName)
+            val image = decodeRgbaPng(file)
             assertEquals("${picture.fileName} is not a 360 picture", image.height * 2, image.width)
+            assertTrue("${picture.fileName} is too big for the offline cache", file.length() < OFFLINE_CACHE_LIMIT)
         }
     }
 
@@ -242,6 +244,7 @@ class SphereAssetRegressionTest {
     companion object {
         private const val PNG_COLOR_TYPE_RGBA = 6
         private const val BYTES_PER_RGBA_PIXEL = 4
+        private const val OFFLINE_CACHE_LIMIT = 5L * 1024L * 1024L
         private val PNG_SIGNATURE =
             byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
     }

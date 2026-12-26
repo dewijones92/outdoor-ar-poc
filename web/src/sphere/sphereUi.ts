@@ -1,10 +1,17 @@
-import { builtInSpheres, sphereLabels, sphereTextureSize, type WebSphere, type WebSphereDraw } from '../brain';
+import {
+  builtInSpheres,
+  sphereLabels,
+  sphereTextureSize,
+  type WebBuiltInSphere,
+  type WebSphere,
+  type WebSphereDraw,
+} from '../brain';
 import type { Diagnostics } from '../diagnostics/diagnostics';
 import { button, element } from '../dom';
 import { errorName } from '../errorName';
 import type { SceneRenderer } from '../render/sceneRenderer';
 import { openSheet } from '../sheets';
-import { builtInPicture } from './builtInPictures';
+import { PictureNotFetched, builtInPicture } from './builtInPictures';
 import { copyToKeep, drawPicture, release, type DrawnPicture } from './pictureFile';
 import { SphereStore } from './sphereStore';
 
@@ -20,6 +27,7 @@ export class SphereUi {
   readonly actions: Record<string, () => void> = {
     'show-sphere': () => this.show(),
     'change-sphere': () => this.showSheet(),
+    'show-first-sphere': () => this.showFirst(),
     'close-sphere-controls': () => this.change(() => this.sphere.closeControls()),
     'turn-sphere-left': () => this.change(() => this.sphere.turn('LEFT')),
     'turn-sphere-right': () => this.change(() => this.sphere.turn('RIGHT')),
@@ -36,6 +44,8 @@ export class SphereUi {
   private readonly dialog = element<HTMLDialogElement>('sphere-dialog');
   private readonly file = element<HTMLInputElement>('sphere-file');
   private readonly slider = element<HTMLInputElement>('sphere-opacity');
+  private readonly builtIns = builtInSpheres();
+  private readonly offeredFirst = this.builtIns.find((picture) => picture.isOfferedFirst);
   private picture: Blob | null = null;
   private lastRequest = 0;
   private noted = '';
@@ -50,11 +60,12 @@ export class SphereUi {
       const places = document.querySelectorAll(`[data-sphere-text="${label.id}"]`);
       places.forEach((place) => (place.textContent = label.text));
     }
+    element('sphere-first').textContent = this.offeredFirst?.name ?? '';
     element('sphere-built-in').replaceChildren(
-      ...builtInSpheres().map((picture) =>
+      ...this.builtIns.map((picture) =>
         button(picture.name, () => {
           this.around.diagnostics.event('button', `built-in 360 picture ${picture.id}`);
-          void this.present(this.sphere.openBuiltIn(picture.id), () => builtInPicture(picture.fileName));
+          this.showBuiltIn(picture);
         }),
       ),
     );
@@ -133,6 +144,14 @@ export class SphereUi {
     else this.showSheet();
   }
 
+  private showFirst(): void {
+    if (this.offeredFirst) this.showBuiltIn(this.offeredFirst);
+  }
+
+  private showBuiltIn(picture: WebBuiltInSphere): void {
+    void this.present(this.sphere.openBuiltIn(picture.id), () => builtInPicture(picture.fileName));
+  }
+
   private showSheet(): void {
     this.change(() => this.sphere.problemSeen());
     openSheet(this.dialog);
@@ -181,7 +200,7 @@ export class SphereUi {
       if (isNew) void this.keep(request, picture);
     } catch (error) {
       console.warn(`dewidebug [sphere] could not open a picture reason=${errorName(error)}`);
-      this.sphere.failed(request, 'unreadable');
+      this.sphere.failed(request, error instanceof PictureNotFetched ? 'not-fetched' : 'unreadable');
     } finally {
       if (drawn) release(drawn.canvas);
       this.changed();
@@ -232,8 +251,10 @@ export class SphereUi {
   private renderSheet(): void {
     const view = this.sphere.view();
     const message = element('sphere-message');
+    const isNews = !!view.message && message.textContent !== view.message;
     message.textContent = view.message ?? '';
     message.hidden = !view.message;
+    if (isNews) message.scrollIntoView({ block: 'nearest' });
     element('sphere-kept').hidden = !view.offersKept;
   }
 
@@ -243,6 +264,8 @@ export class SphereUi {
     if (hint.textContent !== view.hint) hint.textContent = view.hint;
     element('sphere-opacity-text').textContent = view.opacityText;
     this.slider.value = String(view.opacityPercent);
+    element('sphere-opening').hidden = !view.isOpening;
+    element('sphere-first').hidden = !view.isOff || this.offeredFirst === undefined;
   }
 
   private noteForRecording(): void {

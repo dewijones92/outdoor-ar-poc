@@ -8,9 +8,17 @@ import com.dewijones.outdoorar.ar.math.Vec3
 import com.dewijones.outdoorar.ar.state.ControlDeckMode
 
 sealed interface SpherePictureSource {
-    data class BuiltIn(val picture: BuiltInSpherePicture) : SpherePictureSource
+    val front: Degrees
 
-    sealed interface Chosen : SpherePictureSource
+    data class BuiltIn(val picture: BuiltInSpherePicture) : SpherePictureSource {
+        override val front: Degrees
+            get() = picture.front
+    }
+
+    sealed interface Chosen : SpherePictureSource {
+        override val front: Degrees
+            get() = Degrees.ZERO
+    }
 
     data object JustPicked : Chosen
 
@@ -23,6 +31,8 @@ sealed interface SpherePictureProblem {
     data object TooBig : SpherePictureProblem
 
     data object Unreadable : SpherePictureProblem
+
+    data object NotFetched : SpherePictureProblem
 
     data object CannotShow : SpherePictureProblem
 
