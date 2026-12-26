@@ -1,5 +1,7 @@
 # Testing, ARCore Dataset Recording, and Deterministic Replay
 
+[The testing pyramid](testing-pyramid.md) says which level of test catches what, and where a new test belongs. This page describes the sensor traces, the ARCore datasets and the evidence.
+
 This repository combines two complementary verification layers so outdoor AR tracking regressions can be caught both in GitHub Actions CI and against real Pixel 7 field captures.
 
 ## 1. Automated CI Regression Suite (Headless JVM)
@@ -45,7 +47,7 @@ export ANDROID_HOME=/path/to/android-sdk
 
 ## 1c. The Web App in CI
 
-`web-ci` runs the Vitest unit tests and Playwright in two browsers:
+`web-ci` runs the Vitest unit tests, an update test, a comparison with approved pictures ([how](testing-pyramid.md#approving-pictures)), and Playwright in two browsers:
 
 - **Chromium with a made-up camera, location and motion:** scenes, sheets, object pictures, losing and getting back the graphics context, matching the lens, a 360-pixel phone, and a recording that is saved, opened and searched for coordinates.
 - **WebKit, Safari's engine, with an iPhone's screen size:** the start page, starting without a camera, recording, stopping and saving. It is not a real iPhone: it has no motion sensors, iOS permission questions, share sheet or camera, so those need a person with a phone ([field capture guide](field-capture-and-releases.md#5-recording-a-problem-in-the-web-app)).
@@ -54,11 +56,12 @@ export ANDROID_HOME=/path/to/android-sdk
 
 A claim under "📸 Evidence" in a pull request points at something CI made, and the reviewer judges it ([ADR 0006](adr/0006-coderabbit-reviews-every-pull-request.md)):
 
-- **A test**, by a part of its name. `android-ci` keeps the results of the app and shared tests, and `web-ci` those of the Vitest and Playwright tests.
+- **A test**, by a part of its name. `android-ci` keeps the results of the app, shared and emulator tests, and `web-ci` those of the Vitest and Playwright tests.
 - **A picture of the web app**, by its id: the screenshots in `web/tests/e2e/`, such as `04-scene-with-cube`. For a new one, add `` page.screenshot({ path: `${SHOTS}/<id>.png` }) `` to a test that already has the screen open. The id is small letters, digits and dashes.
+- **A picture of the Android app** on the emulator, by the id that `AppOnAPhoneTest` gives it, such as `phone-after-the-update`.
 - **The replay chart**, as `jitter-report`: raw ARCore, IMU and Kotlin-filtered poses over the 63.5 s capture.
 
-The frames of the replay video are left out, because they show a real garden. No job runs an emulator, so a claim about an Android screen needs a unit test, or a check on a Pixel 7 described in the pull request.
+The frames of the replay video are left out, because they show a real garden. The emulator has no ARCore, so a claim about ARCore needs a unit test, or a check on a Pixel 7 described in the pull request.
 
 ## 2. Recording an ARCore Dataset on Pixel 7
 
@@ -94,4 +97,4 @@ adb pull /sdcard/Android/data/com.dewijones.outdoorar/files/arcore_datasets/. da
 Never commit real outdoor garden or field-test `.mp4` recordings to this public repository:
 - Personal videos and ARCore datasets contain home surroundings, visual geometry, and sensor metadata, and typically exceed GitHub's 5 MB artifact limit enforced by `pr-quality.yml`.
 - Both `datasets/` and `*.mp4` are explicitly listed in `.gitignore` to prevent accidental commits.
-- Only lightweight, privacy-sanitized numeric traces (`app/src/test/resources/traces/*.json`) belong in version control for CI regression checks. Any slice derived from real hardware must contain only relative local pose/orientation numbers with re-zeroed relative `timeSec`/`timestampNs` (zero raw boot-uptime/wall-clock timestamps, zero GPS/location data, zero user notes, and zero video/images), while full raw bundles are archived exclusively in the private companion repository (`dewijones92/outdoor-ar-captures`).
+- Only lightweight, privacy-sanitized numeric traces (in `app/src/test/resources/traces/`) belong in version control for CI regression checks. Any slice derived from real hardware must contain only relative local pose/orientation numbers with re-zeroed relative `timeSec`/`timestampNs` (zero raw boot-uptime/wall-clock timestamps, zero GPS/location data, zero user notes, and zero video/images), while full raw bundles are archived exclusively in the private companion repository (`dewijones92/outdoor-ar-captures`).

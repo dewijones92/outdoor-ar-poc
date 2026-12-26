@@ -1,6 +1,6 @@
 # ADR 0003: PR-Only Workflow and Automated Quality Gates
 
-- **Status:** Accepted; extended by [ADR 0006](0006-coderabbit-reviews-every-pull-request.md), which adds the `AI review` commit status as a third required check and takes the `pr-quality` checks from the shared rules
+- **Status:** Accepted; extended by [ADR 0006](0006-coderabbit-reviews-every-pull-request.md), which adds the `AI review` commit status as a third required check and takes the `pr-quality` checks from the shared rules, and by [ADR 0014](0014-testing-pyramid.md), which splits `android-ci` and `web-ci` into parts
 - **Date:** 2026-12-15
 
 ## Context

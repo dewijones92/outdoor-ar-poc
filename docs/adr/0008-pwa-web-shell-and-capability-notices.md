@@ -51,7 +51,7 @@ Android draws with OpenGL ES 3.0 and the browser with WebGL2. Both use GLSL ES 3
 
 ### 5. Hosting and CI
 
-- The `web-ci` job in `.github/workflows/web-ci.yml` builds the shared library and the site, typechecks, runs the Vitest unit tests, and runs a Playwright smoke test in headless Chromium with a fake camera and no WebXR. It uploads the screenshots, the Playwright report and the Kotlin/JS yarn lock. It runs on every pull request and on pushes to `main`; it is not a required check yet.
+- The `web-ci` job in `.github/workflows/web-ci.yml` builds the shared library and the site, typechecks, runs the Vitest unit tests, and runs a Playwright smoke test in headless Chromium with a fake camera and no WebXR. It uploads the screenshots, the Playwright report and the Kotlin/JS yarn lock. It runs on every pull request and on pushes to `main`; it is a required check now, and [ADR 0014](0014-testing-pyramid.md) describes its parts.
 - The built site is uploaded as a Pages artifact on every run. On a push to `main`, the `deploy-pages` job publishes it to GitHub Pages, which serves it over https as a PWA needs. This needs the repository's Pages source set to GitHub Actions.
 - Scenes are stored in the browser's `localStorage`, in the same JSON format as the Android scene files (`SceneJsonCodec`), and never leave the device.
 
