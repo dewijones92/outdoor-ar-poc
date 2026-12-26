@@ -35,6 +35,9 @@ test('turning the phone matches the app to its camera, and the phone remembers i
   const facts = unzip(await downloadedBytes(download)).get('capture_metadata.json') ?? '';
   expect(facts).toContain('has matched itself');
   expect(facts).not.toContain("It hasn't yet");
+  await page.locator('[data-record="capture-delete"]').click();
+  await expect(page.locator('#capture-dialog')).toBeHidden();
+  await page.waitForTimeout(1_000);
 
   await page.reload();
   const usedAgain = /camera-match\] remembered=v1.*used=true/;
