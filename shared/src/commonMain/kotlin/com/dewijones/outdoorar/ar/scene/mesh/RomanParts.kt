@@ -41,7 +41,8 @@ internal fun MeshBuilder.addPalisade(
     logRadius: Float,
     segments: Int,
 ) {
-    val count = ceil(halfLength / logRadius).toInt()
+    val narrowest = logRadius * 0.95f
+    val count = ceil(halfLength / (narrowest * 0.99f)).toInt()
     val apart = 2f * halfLength / count
     val tip = logRadius * 2.4f
     for (index in 0 until count) {
@@ -50,8 +51,8 @@ internal fun MeshBuilder.addPalisade(
         val top = height - tip + uneven * 0.05f
         val color = RomanSurfaces.LOG.shaded(1f + 0.09f * uneven)
         val point = Vec3(x, top, 0f)
-        addCylinder(Vec3(x, 0f, 0f), logRadius, logRadius * 0.95f, top, color, segments, hasEnds = false)
-        addCylinder(point, logRadius * 0.95f, 0f, tip, color.shaded(1.18f), segments, hasEnds = false)
+        addCylinder(Vec3(x, 0f, 0f), logRadius, narrowest, top, color, segments, hasEnds = false)
+        addCylinder(point, narrowest, 0f, tip, color.shaded(1.18f), segments, hasEnds = false)
     }
     for (share in listOf(0.34f, 0.74f)) {
         addBox(
