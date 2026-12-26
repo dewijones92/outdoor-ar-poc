@@ -19,6 +19,7 @@ export interface FakeWorld {
 interface FakeXrState {
   readonly world: FakeWorld;
   readonly requests: string[][];
+  readonly wishes: string[][];
   readonly cameraOnWhenGranted: boolean[];
   selects: number;
   sessionsOpen: number;
@@ -57,6 +58,7 @@ export async function installFakeXr(page: Page, changes: Partial<FakeWorld> = {}
     const state: FakeXrState = {
       world,
       requests: [],
+      wishes: [],
       cameraOnWhenGranted: [],
       selects: 0,
       sessionsOpen: 0,
@@ -233,6 +235,7 @@ export async function installFakeXr(page: Page, changes: Partial<FakeWorld> = {}
       if (isBusy) throw refuse('InvalidStateError');
       isBusy = true;
       state.requests.push([...options.requiredFeatures]);
+      state.wishes.push([...(options.optionalFeatures ?? [])]);
       await new Promise((resolve) => setTimeout(resolve, world.answerAfterMs));
       const root = options.domOverlay?.root;
       if (world.refusal || !root) {
@@ -293,8 +296,8 @@ export async function changeWorld(page: Page, changes: Partial<FakeWorld>): Prom
 
 export async function fakeXrFacts(page: Page) {
   return page.evaluate(() => {
-    const { requests, cameraOnWhenGranted, selects, sessionsOpen } = (window as unknown as FakeWindow).fakeXr;
-    return { requests, cameraOnWhenGranted, selects, sessionsOpen };
+    const { requests, wishes, cameraOnWhenGranted, selects, sessionsOpen } = (window as unknown as FakeWindow).fakeXr;
+    return { requests, wishes, cameraOnWhenGranted, selects, sessionsOpen };
   });
 }
 

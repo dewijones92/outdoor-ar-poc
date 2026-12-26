@@ -46,7 +46,8 @@ export class PhotoUi {
       this.forget();
       this.photo.sheetClosed();
     });
-    element('overlay').addEventListener('pointerdown', this.onTouch, { capture: true });
+    element('overlay').addEventListener('pointerdown', this.keepFromTheApp, { capture: true });
+    element('overlay').addEventListener('click', this.bringBack, { capture: true });
   }
 
   interrupt(): void {
@@ -160,10 +161,16 @@ export class PhotoUi {
     }, Math.max(0, atMs - performance.now()));
   }
 
-  private readonly onTouch = (event: Event): void => {
-    if (!this.photo.view().hidesControls) return;
+  private readonly keepFromTheApp = (event: Event): boolean => {
+    if (!this.photo.view().hidesControls) return false;
     event.preventDefault();
     event.stopPropagation();
+    return true;
+  };
+
+  // A click comes after the finger has left. Controls that came back any sooner would be pressed by that same tap.
+  private readonly bringBack = (event: Event): void => {
+    if (!this.keepFromTheApp(event)) return;
     this.photo.screenTouched();
     this.render();
   };

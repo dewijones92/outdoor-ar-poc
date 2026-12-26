@@ -29,7 +29,7 @@ class MeshBuilderTest {
     fun aBeamReachesFromEndToEndAndIsAsThickAsAsked() {
         val beam = MeshBuilder().apply { addBeam(Vec3(0f, 1f, 0f), Vec3(2f, 1f, 0f), 0.2f, wood, 0.4f) }.build()
 
-        val corners = (0 until beam.vertexCount).map(beam::position)
+        val corners = (0 until beam.vertexCount).map { beam.position(it) }
         assertEquals(0f, corners.minOf { it.x }, 1e-5f)
         assertEquals(2f, corners.maxOf { it.x }, 1e-5f)
         assertEquals(0.8f, corners.minOf { it.y }, 1e-5f)

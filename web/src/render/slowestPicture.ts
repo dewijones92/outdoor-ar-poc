@@ -10,8 +10,11 @@ export class SlowestPicture {
   drawn(nowMs: number): void {
     const gapMs = this.lastMs === null ? 0 : nowMs - this.lastMs;
     this.lastMs = nowMs;
-    this.sinceMs ??= nowMs;
-    if (gapMs <= 0 || gapMs > LONGEST_REAL_GAP_MS) return;
+    if (this.sinceMs === null || gapMs > LONGEST_REAL_GAP_MS) {
+      this.startAgain(nowMs);
+      return;
+    }
+    if (gapMs <= 0) return;
     this.pictures++;
     this.slowestMs = Math.max(this.slowestMs, gapMs);
     const spentMs = nowMs - this.sinceMs;
@@ -20,6 +23,10 @@ export class SlowestPicture {
     console.info(
       `dewidebug [render] pictures_per_second=${perSecond.toFixed(0)} slowest_ms=${this.slowestMs.toFixed(0)}`,
     );
+    this.startAgain(nowMs);
+  }
+
+  private startAgain(nowMs: number): void {
     this.sinceMs = nowMs;
     this.slowestMs = 0;
     this.pictures = 0;

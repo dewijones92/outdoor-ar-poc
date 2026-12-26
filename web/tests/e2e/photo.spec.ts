@@ -21,7 +21,7 @@ const RIGHT_OF_CAMERA: Pixel = [90, 90, 90, 255];
 const EXIF = 0xe1;
 const PICTURE_DATA = 0xda;
 
-test.use({ viewport: { width: WIDTH, height: HEIGHT }, geolocation: HERE });
+test.use({ viewport: { width: WIDTH, height: HEIGHT }, geolocation: HERE, hasTouch: true });
 
 test.beforeEach(({ page }) => logBrowser(page));
 
@@ -266,15 +266,18 @@ test('while walking, Photo hides the controls for a screenshot and brings them b
   await expect(stop, 'they come back by themselves').toBeVisible({ timeout: 10_000 });
   await expect(page.locator('#selected-name')).toHaveText('Meter Cube');
   await expect(page.locator('#photo-dialog')).toBeHidden();
-  expect((await fakeXrFacts(page)).requests, 'no access to the camera is asked for').toEqual([
-    ['local', 'hit-test', 'dom-overlay'],
-  ]);
+  const { requests, wishes } = await fakeXrFacts(page);
+  expect(requests, 'no access to the camera is asked for').toEqual([['local', 'hit-test', 'dom-overlay']]);
+  expect(wishes, 'and none is wished for').toEqual([['depth-sensing', 'light-estimation']]);
 
+  const deleteButton = await page.locator('[data-action="delete-object"]').boundingBox();
+  if (!deleteButton) throw new Error('The Delete button is not on the screen');
   await photoButton(page).click();
   await expect(stop).toBeHidden({ timeout: 8_000 });
-  await page.mouse.click(WIDTH / 2, 200);
+  await page.touchscreen.tap(deleteButton.x + deleteButton.width / 2, deleteButton.y + deleteButton.height / 2);
   await expect(stop, 'a tap brings them back sooner').toBeVisible({ timeout: 1_500 });
-  await expect(page.locator('#selected-name'), 'and does nothing else').toHaveText('Meter Cube');
+  await page.waitForTimeout(500);
+  await expect(page.locator('#selected-name'), 'and does not press the button that was there').toHaveText('Meter Cube');
   await stop.click();
   await expect(page.locator('#walk-start')).toBeVisible();
 });

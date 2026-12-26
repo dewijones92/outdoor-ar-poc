@@ -96,6 +96,5 @@ class SmallRomanFortTest {
         towards: Vec3,
     ): Float? = MeshRay(from, towards).distanceTo(fort)
 
-    private fun coordinates(axis: Int): List<Float> =
-        (0 until fort.vertexCount).map { fort.positions[it * 3 + axis] }
+    private fun coordinates(axis: Int): List<Float> = (0 until fort.vertexCount).map { fort.positions[it * 3 + axis] }
 }

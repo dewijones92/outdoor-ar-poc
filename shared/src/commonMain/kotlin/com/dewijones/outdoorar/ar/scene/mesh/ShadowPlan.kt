@@ -210,8 +210,7 @@ object ShadowPlanner {
                 direction: UnitVec3,
                 middle: Float,
                 half: Float,
-            ): FloatArray =
-                floatArrayOf(direction.x / half, direction.y / half, direction.z / half, -middle / half)
+            ): FloatArray = floatArrayOf(direction.x / half, direction.y / half, direction.z / half, -middle / half)
 
             private fun fromRows(
                 x: FloatArray,

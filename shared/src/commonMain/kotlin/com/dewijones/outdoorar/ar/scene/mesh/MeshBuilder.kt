@@ -105,8 +105,7 @@ private class Part(
 ) {
     fun place(point: Vec3): Vec3 = turned(point) + at
 
-    fun turned(direction: Vec3): Vec3 =
-        if (turn == Degrees.ZERO) direction else direction.turnedClockwise(turn)
+    fun turned(direction: Vec3): Vec3 = if (turn == Degrees.ZERO) direction else direction.turnedClockwise(turn)
 }
 
 class MeshBuilder {
