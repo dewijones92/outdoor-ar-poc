@@ -3,11 +3,16 @@ package com.dewijones.outdoorar.phonetest
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestName
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class AppOnAPhoneTest {
+    @get:Rule
+    val test = TestName()
+
     private val phone = Phone()
 
     @Before
@@ -19,7 +24,8 @@ class AppOnAPhoneTest {
 
     @After
     fun showHowItEnded() {
-        phone.takePicture("phone-at-the-end")
+        val name = test.methodName.replace(Regex("[A-Z]")) { "-${it.value.lowercase()}" }
+        phone.takePicture("end-of-$name")
         phone.turnUpright()
     }
 
