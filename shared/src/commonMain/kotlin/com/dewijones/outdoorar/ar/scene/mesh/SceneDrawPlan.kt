@@ -50,11 +50,11 @@ object SceneDrawPlan {
                     modelMatrix = Mat4.turnScaleTranslate(heading + obj.yaw, Vec3(scale, scale, scale), world),
                     highlight = if (isSelected) SELECTED_HIGHLIGHT else 0f,
                 )
-            if (!isSelected) {
+            val ringedMesh = if (isSelected) meshProvider.meshFor(obj.assetId).takeUnless { it.canBeEntered } else null
+            if (ringedMesh == null) {
                 listOf(body)
             } else {
-                val ringScale =
-                    (meshProvider.meshFor(obj.assetId).boundingRadius * scale).coerceIn(MIN_RING_SCALE, MAX_RING_SCALE)
+                val ringScale = (ringedMesh.boundingRadius * scale).coerceIn(MIN_RING_SCALE, MAX_RING_SCALE)
                 val ring =
                     SceneDraw(
                         mesh = SceneMeshKey.SelectionRing,

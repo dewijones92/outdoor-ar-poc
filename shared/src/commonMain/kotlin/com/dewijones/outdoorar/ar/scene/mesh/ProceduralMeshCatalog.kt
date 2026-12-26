@@ -26,6 +26,7 @@ object ProceduralMeshCatalog : AssetMeshProvider {
             AssetId.STONE_CAIRN to ::buildStoneCairnMesh,
             AssetId.STONE_ARCHWAY to ::buildStoneArchwayMesh,
             AssetId.ROMAN_WELL to ::buildRomanWellMesh,
+            AssetId.SMALL_ROMAN_FORT to ::buildSmallRomanFortMesh,
             AssetId.OAK_TREE to ::buildOakTreeMesh,
             AssetId.LAUREL_BUSH to ::buildLaurelBushMesh,
             AssetId.FENCE_POST to ::buildFencePostMesh,

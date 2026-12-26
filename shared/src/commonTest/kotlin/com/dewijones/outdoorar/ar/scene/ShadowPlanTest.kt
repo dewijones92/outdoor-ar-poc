@@ -137,6 +137,15 @@ class ShadowPlanTest {
         assertNull(follower.planFor(emptyList(), SceneLight.NEUTRAL))
     }
 
+    @Test
+    fun anObjectInsideTheFortKeepsItsOwnSoftSpot() {
+        val fort = placed("fort", AssetId.SMALL_ROMAN_FORT, x = 0f, z = -20f)
+        val contacts = plan(fort, cube).grounds.single().contacts
+
+        assertTrue(contacts.any { abs(it.centerX - 1f) < 1e-3f && abs(it.centerZ + 4f) < 1e-3f })
+        assertTrue(contacts.size < ShadowPlanner.MOST_CONTACTS)
+    }
+
     private fun plan(vararg objects: PlacedObject): ShadowPlan =
         assertNotNull(ShadowPlanner.plan(draws(*objects), sunInTheWest))
 

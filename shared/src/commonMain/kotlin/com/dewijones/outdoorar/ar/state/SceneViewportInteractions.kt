@@ -4,11 +4,11 @@ import com.dewijones.outdoorar.ar.geo.ScenePlacement
 import com.dewijones.outdoorar.ar.math.Degrees
 import com.dewijones.outdoorar.ar.math.ViewportCamera
 import com.dewijones.outdoorar.ar.math.ViewportRays
-import com.dewijones.outdoorar.ar.scene.PlacedObject
 import com.dewijones.outdoorar.ar.scene.PlacedObjectId
 import com.dewijones.outdoorar.ar.scene.mesh.GroundReference
 import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectDrag
 import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectDragger
+import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectPlacer
 import com.dewijones.outdoorar.ar.scene.mesh.SceneRayPicker
 
 object SceneViewportInteractions {
@@ -48,6 +48,7 @@ object SceneViewportInteractions {
                     rays = rays,
                     objects = editor.visibleObjects,
                     transform = editor.sceneToWorld,
+                    selectedId = editor.selectedObjectId,
                 )
             is SceneTool.Place,
             is SceneTool.AlignOrigin,
@@ -89,19 +90,13 @@ object SceneViewportInteractions {
         if (editor.activeScene == null || editor.placement is ScenePlacement.Locating) return
         when (val tool = editor.activeTool) {
             is SceneTool.Place -> {
-                val placementPos =
-                    SceneRayPicker.computePlacementPosition(
-                        rays = rays,
-                        anchorKind = tool.assetId.defaultAnchorKind,
-                        transform = editor.sceneToWorld,
-                        ground = ground,
-                    )
                 val placed =
-                    PlacedObject(
+                    SceneObjectPlacer.placed(
                         id = PlacedObjectId.random(),
                         assetId = tool.assetId,
-                        position = placementPos,
-                        anchorKind = tool.assetId.defaultAnchorKind,
+                        rays = rays,
+                        transform = editor.sceneToWorld,
+                        ground = ground,
                     )
                 dispatch(ArEngineAction.AddPlacedObject(placed, nowEpochMs))
             }

@@ -77,6 +77,15 @@ class SceneDrawPlanTest {
         assertEquals(1f, ring[5], 1e-6f)
     }
 
+    @Test
+    fun theFortIsHighlightedWithoutARingBecauseThatWouldLieInItsYard() {
+        val fort = PlacedObject(id = PlacedObjectId("fort"), assetId = AssetId.SMALL_ROMAN_FORT)
+        val draw = SceneDrawPlan.draws(SceneRenderSnapshot(objects = listOf(fort), selectedObjectId = fort.id)).single()
+
+        assertEquals(SceneMeshKey.Asset(AssetId.SMALL_ROMAN_FORT), draw.mesh)
+        assertEquals(SceneDrawPlan.SELECTED_HIGHLIGHT, draw.highlight)
+    }
+
     private fun origin(model: FloatArray): Vec3 = Mat4.transformPoint(model, Vec3.ZERO)
 
     private fun assertClose(

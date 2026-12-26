@@ -28,6 +28,11 @@ sealed interface GroundReference {
     }
 }
 
+data class PickedObject(
+    val id: PlacedObjectId,
+    val distance: Meters,
+)
+
 object SceneRayPicker {
     val MIN_GROUND_DISTANCE = PositiveMeters.require(1f)
     val MIN_WALKING_DISTANCE = PositiveMeters.require(0.3f)
@@ -37,34 +42,51 @@ object SceneRayPicker {
     private val DEFAULT_GROUND_DISTANCE = PositiveMeters.require(3.5f)
     private val SKY_DISTANCE = PositiveMeters.require(12f)
     private const val PARALLEL_EPSILON = 1e-6f
+    private const val HIT_PADDING_METERS = 0.25f
 
     fun pickObject(
         rays: ViewportRays,
         objects: List<PlacedObject>,
         transform: SceneTransform = SceneTransform(),
         meshProvider: AssetMeshProvider = ProceduralMeshCatalog,
-        hitPaddingMeters: Float = 0.25f,
-    ): PlacedObjectId? {
-        var bestId: PlacedObjectId? = null
-        var bestT = Float.POSITIVE_INFINITY
+    ): PlacedObjectId? = pick(rays, objects, transform, meshProvider)?.id
 
-        for (obj in objects) {
-            val ray =
-                when (obj.anchorKind) {
-                    AnchorKind.GROUND_6DOF -> rays.world
-                    AnchorKind.SKY_DOME_3DOF -> rays.sky
-                }
-            val mesh = meshProvider.meshFor(obj.assetId)
-            val localCenter = obj.position.translated(dy = mesh.boundingCenterY * obj.scale.value)
-            val worldCenter = transform.toWorld(localCenter, obj.anchorKind)
-            val radius = (mesh.boundingRadius * obj.scale.value + hitPaddingMeters).coerceAtLeast(0.35f)
-            val hitT = raySphereIntersect(ray, worldCenter, radius)
-            if (hitT != null && hitT < bestT) {
-                bestT = hitT
-                bestId = obj.id
+    fun pick(
+        rays: ViewportRays,
+        objects: List<PlacedObject>,
+        transform: SceneTransform = SceneTransform(),
+        meshProvider: AssetMeshProvider = ProceduralMeshCatalog,
+    ): PickedObject? =
+        objects
+            .mapNotNull { obj ->
+                distanceTo(obj, rays, transform, meshProvider.meshFor(obj.assetId))
+                    ?.let { PickedObject(obj.id, Meters(it)) }
+            }.minByOrNull { it.distance }
+
+    private fun distanceTo(
+        obj: PlacedObject,
+        rays: ViewportRays,
+        transform: SceneTransform,
+        mesh: MeshData,
+    ): Float? {
+        val ray =
+            when (obj.anchorKind) {
+                AnchorKind.GROUND_6DOF -> rays.world
+                AnchorKind.SKY_DOME_3DOF -> rays.sky
             }
+        val scale = obj.scale.value
+        if (mesh.canBeEntered) {
+            val base = transform.toWorld(obj.position, obj.anchorKind)
+            val turnBack = -(transform.headingFor(obj.anchorKind) + obj.yaw)
+            return MeshRay(
+                origin = (ray.origin - base).turnedClockwise(turnBack) * (1f / scale),
+                direction = ray.direction.toVec3().turnedClockwise(turnBack) * (1f / scale),
+            ).distanceTo(mesh)
         }
-        return bestId
+        val localCenter = obj.position.translated(dy = mesh.boundingCenterY * scale)
+        val worldCenter = transform.toWorld(localCenter, obj.anchorKind)
+        val radius = (mesh.boundingRadius * scale + HIT_PADDING_METERS).coerceAtLeast(0.35f)
+        return raySphereIntersect(ray, worldCenter, radius)
     }
 
     fun computePlacementPosition(

@@ -42,6 +42,10 @@ data class MeshData(
     val boundingRadius: Float,
     val boundingCenterY: Float,
 ) {
+    // Too big to hold in a ball or a ring: people stand inside it, among other objects.
+    val canBeEntered: Boolean
+        get() = boundingRadius > LARGEST_THING_TO_WALK_AROUND
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is MeshData) return false
@@ -63,6 +67,10 @@ data class MeshData(
         result = 31 * result + surfaces.contentHashCode()
         result = 31 * result + vertexCount
         return result
+    }
+
+    private companion object {
+        const val LARGEST_THING_TO_WALK_AROUND = 8f
     }
 }
 

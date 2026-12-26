@@ -39,9 +39,9 @@ class ShadowPlan(
     val grounds: List<ShadowedGround>,
 )
 
-// One picture of the scene as the light sees it, with only the distances kept: the shadow map. A place is in shadow when
-// something else was nearer to the light there. The ground itself is see-through, so the map is read once more on a
-// rectangle that lies on the ground and shows nothing but the shadow.
+// One picture of the scene as the light sees it, with only the distances kept: the shadow map. A place is in shadow
+// when something else was nearer to the light there. The ground itself is see-through, so the map is read once more on
+// a rectangle that lies on the ground and shows nothing but the shadow.
 object ShadowPlanner {
     const val SUN_MAP_SIZE = 2_048
     const val SOFT_MAP_SIZE = 512

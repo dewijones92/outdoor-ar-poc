@@ -25,14 +25,7 @@ internal fun buildWatchtowerMesh(): MeshData =
             TowerSize(half = 0.72f, deck = 2.3f, parapet = 0.55f, headroom = 1.2f, roof = 0.65f, post = 0.16f),
             RomanSurfaces.TILES,
         )
-        for (side in listOf(-0.2f, 0.2f)) {
-            addBeam(Vec3(side, 0.57f, 0.98f), Vec3(side, 2.55f, 0.84f), 0.05f, RomanSurfaces.LOG)
-        }
-        for (rung in 0 until 7) {
-            val share = (rung + 0.5f) / 7f
-            val middle = Vec3(0f, 0.57f, 0.98f).lerp(Vec3(0f, 2.55f, 0.84f), share)
-            addBox(middle, Vec3(0.40f, 0.035f, 0.035f), RomanSurfaces.PLANK)
-        }
+        addLadder(Vec3(0f, 0.57f, 0.98f), Vec3(0f, 2.55f, 0.84f), rungs = 7)
     }.build()
 
 internal fun buildPalisadeWallMesh(): MeshData =
@@ -53,7 +46,9 @@ internal fun buildFortGatehouseMesh(): MeshData =
             for (z in listOf(-0.555f, 0.555f)) {
                 addBox(Vec3(x, 2.48f, z), Vec3(0.24f, 0.42f, 0.03f), RomanSurfaces.DARKNESS)
             }
-            addPart(Vec3(side * 0.70f, 0f, -0.45f), Degrees(-side * 72f)) { addGateLeaf(-side * 0.32f) }
+            addPart(Vec3(side * 0.70f, 0f, -0.45f), Degrees(-side * 72f)) {
+                addGateLeaf(Vec3(-side * 0.64f, 2.0f, 0.06f))
+            }
         }
         addBox(Vec3(0f, 2.22f, 0f), Vec3(1.5f, 0.22f, 0.8f), RomanSurfaces.DARK_TIMBER)
         for (z in listOf(-0.36f, 0.36f)) {
@@ -62,13 +57,6 @@ internal fun buildFortGatehouseMesh(): MeshData =
         addFootprint(Footprint(centerX = -1.27f, centerZ = 0f, halfX = 0.59f, halfZ = 0.6f))
         addFootprint(Footprint(centerX = 1.27f, centerZ = 0f, halfX = 0.59f, halfZ = 0.6f))
     }.build()
-
-private fun MeshBuilder.addGateLeaf(middle: Float) {
-    addBox(Vec3(middle, 1.03f, 0f), Vec3(0.64f, 2.0f, 0.06f), RomanSurfaces.PLANK)
-    for (height in listOf(0.45f, 1.65f)) {
-        addBox(Vec3(middle, height, 0f), Vec3(0.62f, 0.07f, 0.09f), RomanSurfaces.IRON)
-    }
-}
 
 internal fun buildRomanTentMesh(): MeshData =
     MeshBuilder().apply {

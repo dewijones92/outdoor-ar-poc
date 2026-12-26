@@ -52,9 +52,9 @@ data class LightEstimate private constructor(
     }
 }
 
-// A phone camera keeps its picture near a middle grey by itself, so a dark or a bright picture says less about the light
-// than it seems. That is why both numbers move the objects only a little. The colour of the light is read from things in
-// the picture that are nearly grey, because grass or a blue sky would otherwise pass for green or blue light.
+// A phone camera keeps its picture near a middle grey by itself, so a dark or a bright picture says less about the
+// light than it seems. That is why both numbers move the objects only a little. The colour of the light is read from
+// things in the picture that are nearly grey, because grass or a blue sky would otherwise pass for green or blue light.
 object PictureLight {
     private const val BYTES_PER_PIXEL = 4
     private const val PIXELS_PER_SAMPLE = 5
@@ -101,8 +101,9 @@ object PictureLight {
     }
 }
 
-// WebXR gives the light from all around as spherical harmonics and the strongest light on its own. A white surface sends
-// back 0.282 of the first harmonic, and 1 / pi of a light that it faces. It rarely faces it, so half of that is counted.
+// WebXR gives the light from all around as spherical harmonics and the strongest light on its own. A white surface
+// sends back 0.282 of the first harmonic, and 1 / pi of a light that it faces. It rarely faces it, so half of that is
+// counted.
 object PhoneLight {
     private const val AROUND_SHARE = 0.282f
     private const val STRONGEST_SHARE = 0.16f

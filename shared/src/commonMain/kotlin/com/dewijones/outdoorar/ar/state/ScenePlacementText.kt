@@ -11,6 +11,7 @@ import com.dewijones.outdoorar.ar.math.Meters
 import com.dewijones.outdoorar.ar.scene.ArScene
 import com.dewijones.outdoorar.ar.scene.AssetId
 import com.dewijones.outdoorar.ar.scene.GeoOrigin
+import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectPlacer
 import com.dewijones.outdoorar.ar.text.FixedDecimal
 
 object ScenePlacementText {
@@ -36,7 +37,12 @@ object ScenePlacementText {
             is ScenePlacement.Placed,
             is ScenePlacement.Adjusted,
             is ScenePlacement.ShownHere,
-            -> "Tap where you want the ${asset.displayName}"
+            ->
+                if (SceneObjectPlacer.hasGate(asset)) {
+                    "Tap where you want the gate of the ${asset.displayName}. It needs about 30 m of space."
+                } else {
+                    "Tap where you want the ${asset.displayName}"
+                }
         }
 
     fun spotNotSaved(problem: SurveyProblem): String = "Spot not saved: ${describe(problem)}"

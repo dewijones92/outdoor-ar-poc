@@ -1,7 +1,7 @@
 package com.dewijones.outdoorar.ar.scene.mesh
 
-// Lets nearer real things hide what is drawn. The phone measures how far away the real things are, as whole numbers in a
-// small texture, from the plane of the camera. That is what clip-space w is for a perspective camera, so
+// Lets nearer real things hide what is drawn. The phone measures how far away the real things are, as whole numbers in
+// a small texture, from the plane of the camera. That is what clip-space w is for a perspective camera, so
 // 1 / gl_FragCoord.w is the distance of the object to compare with. 0 means not measured.
 //
 // The phone's distances are rough and get rougher further away, so a real thing has to be nearer by more than a margin

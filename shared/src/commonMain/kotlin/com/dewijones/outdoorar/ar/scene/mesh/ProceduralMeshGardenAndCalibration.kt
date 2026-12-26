@@ -59,24 +59,32 @@ internal fun buildLanternPostMesh(): MeshData =
 
 internal fun buildWoodenCrateMesh(): MeshData =
     MeshBuilder().apply {
-        val plank = Surface(0.64f, 0.46f, 0.24f, Material.WOOD)
-        val frame = Surface(0.46f, 0.30f, 0.14f, Material.WOOD)
         addGroundShadowDisc(0.55f)
-        addBox(Vec3(0f, 0.40f, 0f), Vec3(0.76f, 0.76f, 0.76f), plank)
-        addBox(Vec3(0f, 0.06f, 0f), Vec3(0.82f, 0.10f, 0.82f), frame)
-        addBox(Vec3(0f, 0.74f, 0f), Vec3(0.82f, 0.10f, 0.82f), frame)
+        addCrate()
     }.build()
+
+internal fun MeshBuilder.addCrate() {
+    val plank = Surface(0.64f, 0.46f, 0.24f, Material.WOOD)
+    val frame = Surface(0.46f, 0.30f, 0.14f, Material.WOOD)
+    addBox(Vec3(0f, 0.40f, 0f), Vec3(0.76f, 0.76f, 0.76f), plank)
+    addBox(Vec3(0f, 0.06f, 0f), Vec3(0.82f, 0.10f, 0.82f), frame)
+    addBox(Vec3(0f, 0.74f, 0f), Vec3(0.82f, 0.10f, 0.82f), frame)
+}
 
 internal fun buildBarrelMesh(): MeshData =
     MeshBuilder().apply {
-        val stave = Surface(0.54f, 0.34f, 0.18f, Material.WOOD)
-        val hoop = Surface(0.24f, 0.26f, 0.28f, Material.METAL)
         addGroundShadowDisc(0.42f)
-        addCylinder(Vec3(0f, 0f, 0f), 0.30f, 0.36f, 0.46f, stave, 10)
-        addCylinder(Vec3(0f, 0.46f, 0f), 0.36f, 0.30f, 0.46f, stave, 10)
-        addRing(Vec3(0f, 0.22f, 0f), 0.32f, 0.36f, 0.06f, hoop, 10)
-        addRing(Vec3(0f, 0.70f, 0f), 0.32f, 0.36f, 0.06f, hoop, 10)
+        addBarrel()
     }.build()
+
+internal fun MeshBuilder.addBarrel() {
+    val stave = Surface(0.54f, 0.34f, 0.18f, Material.WOOD)
+    val hoop = Surface(0.24f, 0.26f, 0.28f, Material.METAL)
+    addCylinder(Vec3(0f, 0f, 0f), 0.30f, 0.36f, 0.46f, stave, 10)
+    addCylinder(Vec3(0f, 0.46f, 0f), 0.36f, 0.30f, 0.46f, stave, 10)
+    addRing(Vec3(0f, 0.22f, 0f), 0.32f, 0.36f, 0.06f, hoop, 10)
+    addRing(Vec3(0f, 0.70f, 0f), 0.32f, 0.36f, 0.06f, hoop, 10)
+}
 
 internal fun buildSignpostMesh(): MeshData =
     MeshBuilder().apply {

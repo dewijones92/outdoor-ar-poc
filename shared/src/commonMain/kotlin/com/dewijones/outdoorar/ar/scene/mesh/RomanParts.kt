@@ -1,6 +1,7 @@
 package com.dewijones.outdoorar.ar.scene.mesh
 
 import com.dewijones.outdoorar.ar.math.Vec3
+import kotlin.math.abs
 import kotlin.math.ceil
 
 internal object RomanSurfaces {
@@ -102,6 +103,30 @@ private fun MeshBuilder.addParapetSides(
         val color = RomanSurfaces.PLANK.shaded(1f + 0.08f * unevenness(row))
         addBox(Vec3(0f, y, side), Vec3(length, board * 0.92f, size.post * 0.4f), color)
         addBox(Vec3(side, y, 0f), Vec3(size.post * 0.4f, board * 0.92f, length), color)
+    }
+}
+
+internal fun MeshBuilder.addLadder(
+    foot: Vec3,
+    top: Vec3,
+    rungs: Int,
+) {
+    for (side in listOf(-0.2f, 0.2f)) {
+        val sideways = Vec3(side, 0f, 0f)
+        addBeam(foot + sideways, top + sideways, 0.05f, RomanSurfaces.LOG)
+    }
+    for (rung in 0 until rungs) {
+        addBox(foot.lerp(top, (rung + 0.5f) / rungs), Vec3(0.40f, 0.035f, 0.035f), RomanSurfaces.PLANK)
+    }
+}
+
+// It hangs at x = 0 and reaches to size.x, which may be to either side.
+internal fun MeshBuilder.addGateLeaf(size: Vec3) {
+    val width = abs(size.x)
+    val middle = size.x * 0.5f
+    addBox(Vec3(middle, 0.03f + size.y * 0.5f, 0f), Vec3(width, size.y, size.z), RomanSurfaces.PLANK)
+    for (share in listOf(0.225f, 0.825f)) {
+        addBox(Vec3(middle, size.y * share, 0f), Vec3(width - 0.02f, 0.07f, size.z + 0.03f), RomanSurfaces.IRON)
     }
 }
 

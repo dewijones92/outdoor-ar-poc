@@ -12,10 +12,10 @@ import kotlin.test.assertTrue
 
 class ProceduralMeshCatalogTest {
     @Test
-    fun catalogDefinesExactlyThirtyTwoAssetsWithExpectedCategoryDistribution() {
-        assertEquals(32, AssetId.entries.size)
+    fun catalogDefinesExactlyThirtyThreeAssetsWithExpectedCategoryDistribution() {
+        assertEquals(33, AssetId.entries.size)
         assertEquals(7, AssetId.byCategory(AssetCategory.ANIMALS).size)
-        assertEquals(9, AssetId.byCategory(AssetCategory.ROMAN_FORT).size)
+        assertEquals(10, AssetId.byCategory(AssetCategory.ROMAN_FORT).size)
         assertEquals(8, AssetId.byCategory(AssetCategory.GARDEN).size)
         assertEquals(8, AssetId.byCategory(AssetCategory.CALIBRATION).size)
     }
@@ -61,7 +61,8 @@ class ProceduralMeshCatalogTest {
             assertEquals(mesh.vertexCount * 4, mesh.surfaces.size)
             assertTrue(mesh.surfaces.all { it.isFinite() }, "${assetId.name} grain must be finite")
             assertTrue(mesh.boundingRadius > 0.1f, "${assetId.name} boundingRadius must be positive")
-            assertTrue(mesh.boundingRadius < 6.0f, "${assetId.name} boundingRadius must be reasonable")
+            val largest = if (assetId == AssetId.SMALL_ROMAN_FORT) 27f else 6f
+            assertTrue(mesh.boundingRadius < largest, "${assetId.name} boundingRadius must be reasonable")
 
             for (i in 0 until mesh.vertexCount) {
                 val base = i * 3
