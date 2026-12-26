@@ -1,4 +1,4 @@
-import { expect, type Download, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Download, type Page } from '@playwright/test';
 
 export const SHOTS = 'test-results/screenshots';
 
@@ -52,18 +52,73 @@ export async function createScene(page: Page, name: string): Promise<void> {
   await expect(page.locator('#scene-name')).toHaveText(name);
 }
 
+export interface Place {
+  readonly latitude: number;
+  readonly longitude: number;
+  readonly accuracy: number;
+}
+
+async function getSecondFix(page: Page, context: BrowserContext, place: Place): Promise<void> {
+  await page.waitForTimeout(1_200);
+  await context.setGeolocation(place);
+}
+
+export async function saveSpot(page: Page, context: BrowserContext, place: Place): Promise<void> {
+  await getSecondFix(page, context, place);
+  await expect(page.locator('#scene-status')).toContainText('Spot saved', { timeout: 30_000 });
+}
+
+export async function openSavedScene(
+  page: Page,
+  context: BrowserContext,
+  scene: { readonly name: string; readonly objects: number },
+  place: Place,
+): Promise<void> {
+  await page.locator('[data-action="show-scenes"]').click();
+  const saved = page.locator('#scene-list li').filter({ hasText: scene.name });
+  await expect(saved).toContainText(`${scene.objects} obj`);
+  await saved.getByRole('button', { name: 'Open' }).click();
+  await expect(page.locator('#scene-name')).toHaveText(scene.name);
+  await getSecondFix(page, context, place);
+  await expect(page.locator('#scene-status')).toContainText('is at its saved spot', { timeout: 30_000 });
+  await expect.poll(() => paintedPixels(page)).toBeGreaterThan(500);
+}
+
 export async function waitForNoticesToGo(page: Page): Promise<void> {
   await expect(page.locator('.notice')).toHaveCount(0, { timeout: 25_000 });
 }
 
-export async function placeCube(page: Page): Promise<void> {
+export async function placeObject(page: Page, name: string, across = 0.5, down = 0.7): Promise<void> {
   await waitForNoticesToGo(page);
   await page.locator('[data-action="show-assets"]').click();
-  await page.locator('#assets-dialog').getByRole('button', { name: 'Meter Cube' }).click();
+  await page.locator('#assets-dialog').getByRole('button', { name }).click();
   const box = await page.locator('#scene').boundingBox();
   if (!box) throw new Error('No canvas box');
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.7);
-  await expect(page.locator('#selected-name')).toHaveText('Meter Cube');
+  await page.mouse.click(box.x + box.width * across, box.y + box.height * down);
+  await expect(page.locator('#selected-name')).toHaveText(name);
+}
+
+export async function placeCube(page: Page): Promise<void> {
+  await placeObject(page, 'Meter Cube');
+}
+
+export async function matchTheCameraByHand(page: Page, degrees: number): Promise<void> {
+  const box = await page.locator('#scene').boundingBox();
+  if (!box) throw new Error('No canvas box');
+  const picture = await page.locator('#camera').evaluate((video) => {
+    const { videoWidth, videoHeight } = video as HTMLVideoElement;
+    return { width: videoWidth, height: videoHeight };
+  });
+  const cover = Math.max(box.width / picture.width, box.height / picture.height);
+  const longSide = Math.max(picture.width, picture.height) * cover;
+  const radians = (angle: number) => (angle * Math.PI) / 180;
+  const focal = longSide / (2 * Math.tan(radians(degrees / 2)));
+  const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.click(middle.x, middle.y);
+  await expect(page.locator('#lens-words')).toContainText('near the edge');
+  await turnPhoneTo(page, 340);
+  await page.mouse.click(middle.x - focal * Math.tan(radians(20)), middle.y);
+  await expect(page.locator('#lens-words')).toContainText('Camera view matched');
 }
 
 export async function downloadedBytes(download: Download): Promise<Uint8Array> {

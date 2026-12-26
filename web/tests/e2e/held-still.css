@@ -1,0 +1,11 @@
+#camera,
+.notices {
+  visibility: hidden !important;
+}
+
+.ar,
+.is-walking,
+.is-walking body,
+.is-walking .ar {
+  background: rgb(143, 163, 176) !important;
+}
