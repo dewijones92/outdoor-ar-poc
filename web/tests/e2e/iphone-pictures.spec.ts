@@ -10,6 +10,7 @@ test('Safari engine: the start page looks as approved', async ({ page }) => {
   await page.goto('./');
   await expect(page.locator('#start-mode')).toContainText("'look around' mode");
   await expect(page.locator('#install-text')).toContainText('Add to Home Screen');
+  await expect(page.locator('#start [data-walk-experiment]')).toHaveText('Try walking around');
   await expectLikeApproved(page, 'start');
 });
 

@@ -64,7 +64,7 @@ Only CI can make the pictures, because fonts and drawing differ on every compute
 
 Good to know:
 
-- 0.2 % of the picture may differ, so that smoothing at the edges does not matter. That is about 750 points on a phone. A very small change can slip through, so test numbers and texts in another level.
+- Only 40 points of a picture may differ. It was 0.2 % of the picture at first, and then a whole new button slipped through. A tiny change can still do that, so test numbers and texts in another level.
 - The job runs on a fixed version of Ubuntu. Moving to a newer one, or to a new Playwright, can change the fonts. Then approve all pictures again in that pull request, and change nothing else in it.
 - Two pull requests that change the same screen each approve their own picture. The second one to merge has to approve again.
 

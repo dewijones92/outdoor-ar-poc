@@ -36,7 +36,7 @@ export default defineConfig({
       pathTemplate: 'tests/approved-pictures/{projectName}/{arg}{ext}',
       stylePath: 'tests/e2e/held-still.css',
       threshold: 0.15,
-      maxDiffPixelRatio: 0.002,
+      maxDiffPixels: 40,
     },
   },
   projects: [
