@@ -1,6 +1,6 @@
 # ADR 0008: PWA Web Shell, Capability Notices and GitHub Pages Hosting
 
-- **Status:** Accepted, extended by [ADR 0009](0009-web-diagnostics-recordings.md) (problem recordings), [ADR 0010](0010-web-picture-lens-delay-and-solid-shell.md) (lens, picture delay, graphics loss, new versions, Safari's engine in CI), [ADR 0011](0011-web-360-picture.md) (360 picture), [ADR 0012](0012-web-walk-around-ar.md) (walk-around AR) and [ADR 0013](0013-web-matches-its-camera-and-hides-behind-real-things.md) (matching the camera by itself, hiding objects behind real things)
+- **Status:** Accepted, extended by [ADR 0009](0009-web-diagnostics-recordings.md) (problem recordings), [ADR 0010](0010-web-picture-lens-delay-and-solid-shell.md) (lens, picture delay, graphics loss, new versions, Safari's engine in CI), [ADR 0011](0011-web-360-picture.md) (360 picture), [ADR 0012](0012-web-walk-around-ar.md) (walk-around AR), [ADR 0013](0013-web-matches-its-camera-and-hides-behind-real-things.md) (matching the camera by itself, hiding objects behind real things) and [ADR 0015](0015-walk-around-on-iphone-with-8th-wall.md) (walk-around on iPhone and iPad as an experiment, and the page's Content-Security-Policy)
 - **Date:** 2026-12-18
 
 ## Context
@@ -47,7 +47,7 @@ Android draws with OpenGL ES 3.0 and the browser with WebGL2. Both use GLSL ES 3
 - The PWA checks support when the page loads (secure context, WebGL2, WebXR `immersive-ar`, camera, location and orientation APIs) and again after Start (whether motion and compass readings actually arrive, whether the camera starts, whether location is refused). For each missing capability it shows a notice saying what is missing and what that means. A notice stays for about five seconds, opens the info page at that capability's section when clicked, and has an X that closes it at once. At most two are shown at a time and the rest wait their turn, each once per visit.
 - The info page (`capabilities.html`) is built from the same list, one section per capability.
 - The Android app uses the walk-around AR text from the same list when ARCore is unavailable or needs installing.
-- The walk-around advice names Chrome on Android phones with Google Play Services for AR, and the Android app, and says that iPhone browsers do not offer it (ADR 0012).
+- The walk-around advice names Chrome on Android phones with Google Play Services for AR, and the Android app, and says that iPhone browsers do not offer it (ADR 0012) and how to turn on the experiment (ADR 0015).
 
 ### 5. Hosting and CI
 
@@ -71,7 +71,7 @@ Android draws with OpenGL ES 3.0 and the browser with WebGL2. Both use GLSL ES 3
 
 ### Negative / Trade-offs
 - `web/` needs the Kotlin/JS library built before it can be typechecked, tested or built, so the web CI job runs Gradle as well as npm.
-- Walk-around AR works only where the browser has WebXR (ADR 0012). Everybody else gets look-around mode.
+- Walk-around AR works only where the browser has WebXR (ADR 0012), or on an iPhone or iPad where the person turned on the experiment (ADR 0015). Everybody else gets look-around mode.
 - The browser's compass trust is not known on Android Chrome (`deviceorientationabsolute` gives no accuracy), so a reading is trusted unless the north averaging itself finds it unsteady.
 - The field of view starts as the Pixel 7's on every device, which is only roughly right for other phones' cameras until it is matched on that phone (ADR 0010).
 - CI runs Safari's engine only for what works without a camera or sensors (ADR 0010). A real iPhone still needs testing by hand.

@@ -14,6 +14,17 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+private val webXrOffer =
+    WebWalkOffer(
+        hasWebXrAr = true,
+        isApplePhone = false,
+        hasCamera = true,
+        hasMotionSensors = true,
+        hasWebGl2 = true,
+        hasWasmSimd = true,
+        remembered = null,
+    )
+
 class WebWalkTest {
     private val engine =
         WebEngine().apply {
@@ -130,21 +141,21 @@ class WebWalkTest {
         engine.resume()
         engine.updateOrientationEuler(0.0, 90.0, 0.0, 0, nowMs)
         assertEquals(whileWalking, cubeDistance(), 0.02f)
-        assertTrue(walk.requestStart())
+        assertTrue(walk.requestStart(webXrOffer))
     }
 
     @Test
     fun aRefusalGivesAMessageAndAllowsAnotherTry() {
-        assertTrue(walk.requestStart())
-        assertFalse(walk.requestStart(), "A double tap must not start twice")
+        assertTrue(walk.requestStart(webXrOffer))
+        assertFalse(walk.requestStart(webXrOffer), "A double tap must not start twice")
 
-        walk.refused("NotSupportedError")
+        walk.failed("NotSupportedError")
 
         assertTrue(walk.view().isOff)
         assertTrue(walk.view().message.orEmpty().contains("Google Play Services for AR"))
         walk.messageSeen()
         assertNull(walk.view().message)
-        assertTrue(walk.requestStart())
+        assertTrue(walk.requestStart(webXrOffer))
     }
 
     @Test
@@ -182,7 +193,7 @@ class WebWalkTest {
         val engine = WebEngine().apply { resume() }
         val walk = WebWalk(engine)
         engine.updateOrientationEuler(0.0, 90.0, 0.0, 0, 1_000.0)
-        walk.requestStart()
+        walk.requestStart(webXrOffer)
         walk.frame(poseAt(), ViewportFixture.projection(), true, 1_000.0)
         val stored = SceneJsonCodec.toJson(ArScene.create(name = "Fort", nowEpochMs = 1_000L))
         engine.loadScenes(arrayOf(stored))
@@ -212,7 +223,7 @@ class WebWalkTest {
     }
 
     private fun start() {
-        assertTrue(walk.requestStart())
+        assertTrue(walk.requestStart(webXrOffer))
         frame()
     }
 

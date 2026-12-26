@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { expectLikeApproved } from './approvedPictures';
+import { pretendToBeAWholePhone } from './fake8thWall';
 import { logBrowser, startAr, waitForNoticesToGo } from './phone';
 import { FOUR_SIDES, FRONT, expectMiddleOfScreen, showPicture } from './pictures';
 
@@ -26,4 +27,12 @@ test('Safari engine: the sheet to record a problem looks as approved', async ({ 
   await page.getByRole('button', { name: 'Record a problem' }).click();
   await expect(page.locator('#record-contents li')).toHaveCount(4);
   await expectLikeApproved(page, 'record-sheet');
+});
+
+test('Safari engine: the sheet of the walk-around experiment looks as approved', async ({ page }) => {
+  await pretendToBeAWholePhone(page);
+  await page.goto('./');
+  await page.locator('#start [data-walk-experiment]').click();
+  await expect(page.locator('#walk-experiment-notice')).toContainText('Niantic Spatial');
+  await expectLikeApproved(page, 'walk-experiment-sheet');
 });

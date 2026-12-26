@@ -138,6 +138,9 @@ jobs:
           - part: app
             projects: chromium
             browsers: chromium
+          - part: walk-engine
+            projects: walk-engine
+            browsers: chromium
           - part: safari-engine
             projects: webkit
             browsers: webkit

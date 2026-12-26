@@ -600,7 +600,7 @@ class WebEngine {
     }
 
     internal fun changeWalk(change: () -> Unit) {
-        val phaseBefore = walk.phase
+        val messageBefore = WalkText.messageFor(walk.phase, walk.source)
         val viewBefore = walk.view
         val turnBefore = walk.lookAroundTurn
         change()
@@ -615,7 +615,7 @@ class WebEngine {
             release()
             dispatch(ArEngineAction.WalkAroundEnded(stoodAt = viewBefore.pose.position))
         }
-        if (WalkText.messageFor(phaseBefore) != WalkText.messageFor(walk.phase)) changes++
+        if (messageBefore != WalkText.messageFor(walk.phase, walk.source)) changes++
     }
 
     private fun isCurrentSurvey(

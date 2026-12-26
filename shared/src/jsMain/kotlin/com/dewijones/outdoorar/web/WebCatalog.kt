@@ -67,10 +67,6 @@ class WebShellTexts {
 }
 
 @JsExport
-fun startModeText(browserOffersWalkAround: Boolean): String =
-    DeviceCapability.lookAroundModeText(browserOffersWalkAround)
-
-@JsExport
 fun capabilityTexts(): Array<WebCapabilityText> =
     DeviceCapability.entries
         .map { capability ->

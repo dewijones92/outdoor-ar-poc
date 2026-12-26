@@ -83,4 +83,6 @@ const DECEMBER_2026: SavedData = {
   },
 };
 
+export const WALK_EXPERIMENT_TURNED_ON_IN_DECEMBER_2026 = { key: 'outdoor-ar.walk-experiment', text: 'on' };
+
 export const SAVED_DATA: readonly SavedData[] = [DECEMBER_2026];

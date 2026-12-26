@@ -9,6 +9,7 @@ import com.dewijones.outdoorar.ar.geo.SurveyProblem
 import com.dewijones.outdoorar.ar.geo.SurveyPurpose
 import com.dewijones.outdoorar.ar.math.Meters
 import com.dewijones.outdoorar.ar.scene.ArScene
+import com.dewijones.outdoorar.ar.scene.AssetId
 import com.dewijones.outdoorar.ar.scene.GeoOrigin
 import com.dewijones.outdoorar.ar.text.FixedDecimal
 
@@ -24,6 +25,19 @@ object ScenePlacementText {
             null -> placementStatus(scene.name, editor.placement)
         }
     }
+
+    fun whereToTap(
+        asset: AssetId,
+        placement: ScenePlacement,
+    ): String =
+        when (placement) {
+            is ScenePlacement.Locating -> "Wait until your position is found, then place the ${asset.displayName}."
+            is ScenePlacement.NotAnchored,
+            is ScenePlacement.Placed,
+            is ScenePlacement.Adjusted,
+            is ScenePlacement.ShownHere,
+            -> "Tap where you want the ${asset.displayName}"
+        }
 
     fun spotNotSaved(problem: SurveyProblem): String = "Spot not saved: ${describe(problem)}"
 

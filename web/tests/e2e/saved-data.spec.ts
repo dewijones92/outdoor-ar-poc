@@ -1,7 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import { devices, expect, test, type Page } from '@playwright/test';
+import { pretendToBeAWholePhone } from './fake8thWall';
 import { downloadedBytes, logBrowser, startAr, unzip, waitForNoticesToGo } from './phone';
 import { FRONT, expectMiddleOfScreen, openPictureSheet } from './pictures';
-import { SAVED_DATA, type SavedData } from './savedDataSamples';
+import { SAVED_DATA, WALK_EXPERIMENT_TURNED_ON_IN_DECEMBER_2026, type SavedData } from './savedDataSamples';
 
 test.beforeEach(({ page }) => logBrowser(page));
 
@@ -99,3 +100,19 @@ for (const saved of SAVED_DATA) {
     await expect(page.locator('#scene-name')).toHaveText('Kept garden');
   });
 }
+
+test.describe('on an iPhone', () => {
+  test.use({ userAgent: devices['iPhone 13'].userAgent, hasTouch: true });
+
+  test('the walk-around experiment turned on in December 2026 is still on', async ({ page }) => {
+    await pretendToBeAWholePhone(page);
+    await page.goto('./capabilities.html');
+    await page.evaluate(
+      ({ key, text }) => window.localStorage.setItem(key, text),
+      WALK_EXPERIMENT_TURNED_ON_IN_DECEMBER_2026,
+    );
+    await page.goto('./');
+
+    await expect(page.locator('#start [data-walk-experiment]')).toHaveText('Experiment: on');
+  });
+});

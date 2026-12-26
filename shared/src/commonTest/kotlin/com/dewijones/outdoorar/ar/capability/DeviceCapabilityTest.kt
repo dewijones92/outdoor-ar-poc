@@ -1,5 +1,8 @@
 package com.dewijones.outdoorar.ar.capability
 
+import com.dewijones.outdoorar.ar.walk.WalkExperiment
+import com.dewijones.outdoorar.ar.walk.WalkExperimentText
+import com.dewijones.outdoorar.ar.walk.WalkOffer
 import com.dewijones.outdoorar.ar.walk.WalkText
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -41,13 +44,16 @@ class DeviceCapabilityTest {
 
     @Test
     fun theStartTextSaysLookAroundAndOnlyMentionsWalkAroundWhenTheBrowserOffersIt() {
-        val walkAround = DeviceCapability.WALK_AROUND_AR
+        val simpler = DeviceCapability.WALK_AROUND_AR.meaning
+        val texts =
+            mapOf(
+                WalkOffer.None to simpler,
+                WalkOffer.Browser to DeviceCapability.BROWSER_OFFERS_WALK_AROUND,
+                WalkOffer.Experiment(WalkExperiment.OFF) to simpler,
+                WalkOffer.Experiment(WalkExperiment.ON) to DeviceCapability.EXPERIMENT_IS_ON,
+            )
 
-        assertEquals(walkAround.meaning, DeviceCapability.lookAroundModeText(browserOffersWalkAround = false))
-        assertEquals(
-            DeviceCapability.BROWSER_OFFERS_WALK_AROUND,
-            DeviceCapability.lookAroundModeText(browserOffersWalkAround = true),
-        )
+        texts.forEach { (offer, text) -> assertEquals(text, DeviceCapability.lookAroundModeText(offer), "$offer") }
     }
 
     @Test
@@ -57,8 +63,11 @@ class DeviceCapabilityTest {
         assertTrue(walkAround.whatToDo.contains("Android phone, open the web version in Chrome"), walkAround.whatToDo)
         assertTrue(walkAround.whatToDo.contains("Android app"), walkAround.whatToDo)
         assertTrue(walkAround.whatToDo.contains("iPhone browsers don't offer walk-around AR"), walkAround.whatToDo)
+        val howToTry = "tap ${WalkExperimentText.openLabel(WalkExperiment.OFF)}."
+        assertTrue(walkAround.whatToDo.endsWith(howToTry), walkAround.whatToDo)
         assertTrue(walkAround.details.contains("Google Play Services for AR"), walkAround.details)
         assertTrue(!walkAround.details.contains("is coming"), walkAround.details)
         assertTrue(DeviceCapability.BROWSER_OFFERS_WALK_AROUND.contains(WalkText.START))
+        assertTrue(DeviceCapability.EXPERIMENT_IS_ON.contains(WalkText.START))
     }
 }

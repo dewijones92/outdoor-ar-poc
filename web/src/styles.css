@@ -215,6 +215,7 @@ button.danger {
 }
 
 .camera,
+.walk-camera,
 .scene {
   position: absolute;
   inset: 0;
@@ -602,6 +603,11 @@ button.danger {
   height: 24px;
   min-height: 0;
   margin: 0;
+}
+
+.legal {
+  color: var(--muted);
+  font-size: 0.85rem;
 }
 
 .message {

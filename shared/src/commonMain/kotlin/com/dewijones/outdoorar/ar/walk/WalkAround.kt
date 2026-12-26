@@ -44,6 +44,9 @@ class WalkAround {
     var phase: WalkPhase = WalkPhase.Off()
         private set
 
+    var source: WalkSource = WalkSource.WebXr
+        private set
+
     var view: WalkView? = null
         private set
 
@@ -52,10 +55,11 @@ class WalkAround {
 
     fun dispatch(action: WalkAction) {
         val before = phase
+        if (action is WalkAction.StartRequested && before is WalkPhase.Off) source = action.source
         phase = WalkReducer.reduce(before, action)
         if (action is WalkAction.SpaceMoved) forgetSpace()
         if (phase is WalkPhase.Off && before !is WalkPhase.Off) forgetWalk()
-        diary.notePhase(before, phase)
+        diary.notePhase(before, phase, source)
     }
 
     fun putAway() {

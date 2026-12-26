@@ -33,28 +33,34 @@ class WebPose(
 class WebWalkView(
     val phase: String,
     val message: String?,
+    val startLabel: String,
     val isOff: Boolean,
     val mayStop: Boolean,
     val mayFindGroundAgain: Boolean,
+    val mayStartAgain: Boolean,
 )
 
 @JsExport
 class WebWalkTexts {
-    val start: String = WalkText.START
     val stop: String = WalkText.STOP
     val groundAgain: String = WalkText.GROUND_AGAIN
+    val startAgain: String = WalkText.START_AGAIN
     val videoPaused: String = WalkText.VIDEO_PAUSED
 }
 
 @JsExport
 class WebWalk(private val engine: WebEngine) {
-    fun requestStart(): Boolean {
-        if (engine.walk.phase !is WalkPhase.Off) return false
-        dispatch(WalkAction.StartRequested)
+    val coversThePhone: Boolean
+        get() = engine.walk.source.coversThePhone
+
+    fun requestStart(offer: WebWalkOffer): Boolean {
+        val source = offer.offer.source
+        if (source == null || engine.walk.phase !is WalkPhase.Off) return false
+        dispatch(WalkAction.StartRequested(source))
         return true
     }
 
-    fun refused(errorName: String) = dispatch(WalkAction.StartRefused(WalkProblem.of(errorName)))
+    fun failed(errorName: String) = dispatch(WalkAction.Failed(WalkProblem.of(errorName)))
 
     fun requestStop() = dispatch(WalkAction.StopRequested(WalkEnding.ASKED))
 
@@ -109,13 +115,17 @@ class WebWalk(private val engine: WebEngine) {
 
     fun view(): WebWalkView {
         val phase = engine.walk.phase
+        val source = engine.walk.source
         val isOver = phase is WalkPhase.Off || phase is WalkPhase.Ending
+        val isWalking = phase is WalkPhase.Walking
         return WebWalkView(
             phase = WalkText.nameOf(phase),
-            message = WalkText.messageFor(phase),
+            message = WalkText.messageFor(phase, source),
+            startLabel = WalkText.startLabel(phase),
             isOff = phase is WalkPhase.Off,
             mayStop = !isOver,
-            mayFindGroundAgain = phase is WalkPhase.Walking,
+            mayFindGroundAgain = isWalking && !source.restartsItself,
+            mayStartAgain = source.restartsItself && (isWalking || phase is WalkPhase.TrackingLost),
         )
     }
 

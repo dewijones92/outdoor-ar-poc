@@ -42,7 +42,17 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: ['**/webkit.spec.ts', '**/update.spec.ts', '**/*-pictures.spec.ts'],
+      testIgnore: [
+        '**/webkit.spec.ts',
+        '**/update.spec.ts',
+        '**/*-pictures.spec.ts',
+        '**/eighthWallReal.spec.ts',
+      ],
+      use: chromium,
+    },
+    {
+      name: 'walk-engine',
+      testMatch: '**/eighthWallReal.spec.ts',
       use: chromium,
     },
     {

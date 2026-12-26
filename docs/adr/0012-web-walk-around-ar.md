@@ -1,17 +1,17 @@
 # ADR 0012: Walk-Around AR in the Web App
 
-- **Status:** Accepted. Tested with a stand-in for WebXR, not yet on a real phone. Extended by [ADR 0013](0013-web-matches-its-camera-and-hides-behind-real-things.md): real things hide objects.
+- **Status:** Accepted. Tested with a stand-in for WebXR, not yet on a real phone. Extended by [ADR 0013](0013-web-matches-its-camera-and-hides-behind-real-things.md): real things hide objects, and [ADR 0015](0015-walk-around-on-iphone-with-8th-wall.md): an experiment for iPhone and iPad.
 - **Date:** 2026-12-26
 
 ## Context
 
-The web app could only look around (3DoF): objects turn with the phone but slide along when the person walks. Chrome on an Android phone with Google Play Services for AR offers WebXR `immersive-ar` sessions, which know where the phone is as well as which way it points. iPhone browsers have no WebXR.
+The web app could only look around (3DoF): objects turn with the phone but slide along when the person walks. Chrome on an Android phone with Google Play Services for AR offers WebXR `immersive-ar` sessions, which know where the phone is as well as which way it points. iPhone browsers have no WebXR; [ADR 0015](0015-walk-around-on-iphone-with-8th-wall.md) covers them.
 
 ## Decision
 
 ### 1. A second mode, entered by a tap and always left cleanly
 
-- Look-around stays the start. **Walk around** appears in the camera view only where `isSessionSupported('immersive-ar')` says yes and WebGL2 works. **Stop walking** ends it.
+- Look-around stays the start. **Walk around** appears in the camera view where `isSessionSupported('immersive-ar')` says yes and WebGL2 works, or where the experiment of ADR 0015 is on. **Stop walking** ends it.
 - The session asks for `local`, `hit-test` and `dom-overlay`, and for `depth-sensing` where the phone has it (ADR 0013). It never asks for `camera-access`, so the app cannot see the camera's picture in this mode.
 - The page lets go of its own camera before the session starts, and takes it back after it, also when the browser refuses. The gyro keeps running all the time.
 - Chrome ends the session on the Back button, on switching apps and on leaving full screen. Every end goes through the same path back to looking around, with a sentence that says what happened. Hiding the page ends the session too.
@@ -19,7 +19,7 @@ The web app could only look around (3DoF): objects turn with the phone but slide
 
 ### 2. One hierarchy of phases in shared code
 
-`WalkPhase` (off, starting, finding the ground, walking, tracking lost, ending) and `WalkReducer` decide what is allowed and what the screen says. The scene code sees the existing `ArSessionMode.ArCoreLive` and `TrackingWorld.ARCORE`. The web shell has the WebXR calls only (`web/src/walk/`).
+`WalkPhase` (off, starting, finding the ground, walking, tracking lost, ending) and `WalkReducer` decide what is allowed and what the screen says. The scene code sees the existing `ArSessionMode.ArCoreLive` and `TrackingWorld.ARCORE`. `WalkSource` says where the poses come from: WebXR, or the engine of ADR 0015. The web shell holds the calls to them only (`web/src/walk/`).
 
 ### 3. One world for both modes
 
@@ -63,7 +63,7 @@ The web app could only look around (3DoF): objects turn with the phone but slide
 ## Consequences
 
 - One scene can be made while looking around and walked up to later, or the other way round.
-- Not built: WebXR anchors, matching the light, and walk-around on an iPhone.
+- Not built: WebXR anchors and matching the light.
 - The end-to-end tests use a stand-in for WebXR that draws on the page's canvas. **Still to check on a real Pixel 7:**
   - whether motion and compass readings reach the page during a session (without a compass, a survey says so and fails);
   - that the page's transparent canvas and sheets lie correctly over the camera, and that taps land where the finger is, also near the camera cut-out;

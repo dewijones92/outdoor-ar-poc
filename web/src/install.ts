@@ -10,9 +10,13 @@ interface InstallPromptEvent extends Event {
   prompt(): Promise<unknown>;
 }
 
+// An iPad says that it is a Mac, but no Mac has a touch screen.
+export function isAppleTouchDevice(userAgent: string, touchPoints: number): boolean {
+  return /iPhone|iPod|iPad/.test(userAgent) || (/Macintosh/.test(userAgent) && touchPoints > 1);
+}
+
 export function isAppleSafari(userAgent: string, touchPoints: number): boolean {
-  const isPhoneOrTablet = /iPhone|iPod|iPad/.test(userAgent) || (/Macintosh/.test(userAgent) && touchPoints > 1);
-  return isPhoneOrTablet && /Safari/.test(userAgent) && !OTHER_APPLE_BROWSERS.test(userAgent);
+  return isAppleTouchDevice(userAgent, touchPoints) && /Safari/.test(userAgent) && !OTHER_APPLE_BROWSERS.test(userAgent);
 }
 
 export class InstallCard {

@@ -59,6 +59,18 @@ class ScenePlacementReducerTest {
     }
 
     @Test
+    fun anObjectChosenTooEarlySaysToWaitUntilThePositionIsFound() {
+        dispatch(ArEngineAction.LifecycleResumed, ArEngineAction.OpenScene(anchored))
+        dispatch(ArEngineAction.SetSceneTool(SceneTool.Place(AssetId.CAT)))
+        assertEquals("Wait until your position is found, then place the Cat.", state.bannerMessage)
+
+        finish(GeoFixture.survey())
+
+        assertEquals("Tap where you want the Cat", state.bannerMessage)
+        assertEquals(SceneTool.Place(AssetId.CAT), state.sceneEditor.activeTool)
+    }
+
+    @Test
     fun theYawNudgeIsAllowedForWhenPlacing() {
         dispatch(ArEngineAction.LifecycleResumed, ArEngineAction.OpenScene(anchored))
         finish(

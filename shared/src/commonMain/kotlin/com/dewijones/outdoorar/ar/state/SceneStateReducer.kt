@@ -95,7 +95,7 @@ internal object SceneStateReducer {
             bannerMessage =
                 when (tool) {
                     is SceneTool.Inspect -> null
-                    is SceneTool.Place -> "Tap where you want the ${tool.assetId.displayName}"
+                    is SceneTool.Place -> ScenePlacementText.whereToTap(tool.assetId, state.sceneEditor.placement)
                     is SceneTool.AlignOrigin -> "Drag horizontally to align scene heading"
                 },
         )

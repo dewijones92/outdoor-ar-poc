@@ -33,11 +33,11 @@ class WalkAroundTest {
 
     @Test
     fun nothingIsShownUntilThePhoneKnowsWhereItIs() {
-        walk.dispatch(WalkAction.StartRequested)
+        walk.dispatch(WalkAction.StartRequested(WalkSource.WebXr))
         frame(position = null)
 
         assertNull(walk.view)
-        assertEquals(WalkPhase.Starting, walk.phase)
+        assertEquals(WalkPhase.Starting(), walk.phase)
     }
 
     @Test
@@ -55,10 +55,10 @@ class WalkAroundTest {
 
     @Test
     fun aHitBeforeThePhoneIsTrackedIsIgnored() {
-        walk.dispatch(WalkAction.StartRequested)
+        walk.dispatch(WalkAction.StartRequested(WalkSource.WebXr))
         repeat(30) { index -> walk.groundHit(Vec3(0f, -1.5f, -1f), UnitVec3.UNIT_Y, index * 50.0) }
 
-        assertEquals(WalkPhase.Starting, walk.phase)
+        assertEquals(WalkPhase.Starting(), walk.phase)
     }
 
     @Test
@@ -186,7 +186,7 @@ class WalkAroundTest {
         findGround(height = -1.5f)
         val first = assertNotNull(walk.diary.take(1_000.0, view().pose))
 
-        assertTrue(first.contains("phase=starting; aligned turn_deg=30.00; phase=finding-ground"), first)
+        assertTrue(first.contains("phase=starting source=webxr; aligned turn_deg=30.00; phase=finding-ground"), first)
         assertTrue(first.contains("phase=walking ground_height_m=-1.50 hits="), first)
         assertTrue(first.endsWith("right_m=0.00 up_m=0.30 ahead_m=0.00"), first)
         frame(position = null)
@@ -196,7 +196,7 @@ class WalkAroundTest {
     }
 
     private fun startWalking(gyroYaw: Float? = 0f) {
-        walk.dispatch(WalkAction.StartRequested)
+        walk.dispatch(WalkAction.StartRequested(WalkSource.WebXr))
         frame(position = Vec3.ZERO, gyroYaw = gyroYaw)
     }
 
