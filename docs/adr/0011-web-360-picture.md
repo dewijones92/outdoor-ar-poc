@@ -15,7 +15,7 @@ A browser makes some of this harder: it blends the page's canvas with the video 
 
 - `shared` has the sphere's geometry, its shaders, the list of built-in pictures, the rules for shape and size, the state with its reducer, and every text. Android now draws with the same geometry and vertex shader. What it draws has not changed.
 - `web/` reads a file, unpacks it, stores it and makes the WebGL2 calls. It reaches the rest through `WebSphere`.
-- The built-in garden sample stays one file, in `app/src/main/assets`. The web build takes it from there and puts it in the offline cache. To add another, put a file whose name ends in `_sphere.png`, `_sphere.jpg` or `_sphere.webp` there and add one entry to `BuiltInSpherePicture`. Keep it under 5 MB, the limit of the offline cache. A test checks that the file exists and has the right shape.
+- The built-in pictures, the Roman fort and the garden sample, are one file each, in `app/src/main/assets`. The Roman fort is used with its maker's permission. The web build takes them from there and puts them in the offline cache. To add another, put a file whose name ends in `_sphere.png`, `_sphere.jpg` or `_sphere.webp` there and add one entry to `BuiltInSpherePicture`. Keep it under 5 MB, the limit of the offline cache. A test checks that the file exists and has the right shape.
 
 ### 2. Behind the objects
 
@@ -44,7 +44,7 @@ An image element gives the size before the pixels are unpacked, so a bad picture
 
 ### 5. Which way it faces
 
-A picture opens with its middle where the phone points. That is a guess, so a hint asks the person to point the phone and tap **Put the middle here**. **Turn left** and **Turn right** move it 2 degrees at a time.
+A picture opens with its middle where the phone points. A built-in picture can name another direction as its front: the Roman fort opens with its gate straight ahead. That is a guess, so a hint asks the person to point the phone and tap **Put the middle here**. **Turn left** and **Turn right** move it 2 degrees at a time.
 
 The direction lasts only for the session and is not saved, because look-around mode starts from a new, unknown direction each time. When the app was in the background the sensors stop too, so the hint comes back and the picture stays where it was until somebody puts it right.
 

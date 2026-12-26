@@ -8,6 +8,7 @@ import { Diagnostics } from './diagnostics/diagnostics';
 import { RecordingUi } from './diagnostics/recordingUi';
 import { element } from './dom';
 import { InstallCard } from './install';
+import { letZoomedPagesBePinchedBack } from './pageZoom';
 import { bindSheets } from './sheets';
 import { OtherApps } from './walk/otherApps';
 
@@ -60,6 +61,9 @@ function isIdle(): boolean {
   return !startButton.disabled && !diagnostics.isRecording && document.querySelector('dialog[open]') === null;
 }
 
+// Safari on iPhone shows a button as pressed only when something listens for touches.
+document.addEventListener('touchstart', () => {}, { passive: true });
+letZoomedPagesBePinchedBack(window.visualViewport);
 bindSheets();
 new InstallCard().bind();
 void switchToWaitingVersion(isIdle);

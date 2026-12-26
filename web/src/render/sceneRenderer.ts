@@ -1,12 +1,21 @@
 import type { WebDraw, WebSphereDraw } from '../brain';
 import { MeshPainter } from './meshPainter';
+import type { RealDepth } from './realDepthTexture';
 import { SpherePainter } from './spherePainter';
 
 const SMALLEST_WEBGL2_LIMIT = 2_048;
 
+export interface DrawArea {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface DrawTarget {
   readonly framebuffer: WebGLFramebuffer | null;
-  readonly viewport: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+  readonly viewport: DrawArea;
+  readonly realDepth: RealDepth | null;
 }
 
 export class SceneRenderer {
@@ -59,13 +68,14 @@ export class SceneRenderer {
 
   draw(draws: readonly WebDraw[], sphere: WebSphereDraw | null = null, target: DrawTarget | null = null): void {
     if (!this.painter) return;
-    const { x, y, width, height } = target?.viewport ?? { x: 0, y: 0, ...this.size };
+    const area = target?.viewport ?? { x: 0, y: 0, ...this.size };
     this.gl.bindFramebuffer(this.gl.FRAMEBUFFER, target?.framebuffer ?? null);
-    this.gl.viewport(x, y, width, height);
+    this.gl.viewport(area.x, area.y, area.width, area.height);
     this.gl.clearColor(0, 0, 0, 0);
     this.gl.clear(this.gl.COLOR_BUFFER_BIT | this.gl.DEPTH_BUFFER_BIT);
     if (sphere) this.spherePainter?.draw(sphere);
-    this.painter.draw(draws);
+    if (target?.realDepth) this.painter.drawBehind(draws, target.realDepth, area);
+    else this.painter.draw(draws);
   }
 
   private get size(): { width: number; height: number } {

@@ -1,9 +1,13 @@
 export {
+  WebCameraMatch,
   WebCompassReading,
   WebDiagnostics,
   WebDiagnosticsTexts,
   WebEngine,
+  WebPhoneAccess,
   WebPose,
+  WebRealDepthShaders,
+  WebRealThings,
   WebRecordingPart,
   WebShaders,
   WebShellTexts,
@@ -27,6 +31,7 @@ export {
 
 export type {
   WebAsset,
+  WebBuiltInSphere,
   WebCapabilityText,
   WebCapture,
   WebDraw,

@@ -49,7 +49,7 @@ export ANDROID_HOME=/path/to/android-sdk
 
 `web-ci` runs the Vitest unit tests, an update test, a comparison with approved pictures ([how](testing-pyramid.md#approving-pictures)), and Playwright in two browsers:
 
-- **Chromium with a made-up camera, location and motion:** scenes, sheets, object pictures, losing and getting back the graphics context, matching the lens, a 360-pixel phone, and a recording that is saved, opened and searched for coordinates.
+- **Chromium with a made-up camera, location and motion:** scenes, sheets, object pictures, losing and getting back the graphics context, matching the lens by hand, the app matching itself to a made-up camera that turns, a refused and a taken camera, a stand-in for walk-around AR with and without a real wall, a 360-pixel phone, and a recording that is saved, opened and searched for coordinates.
 - **WebKit, Safari's engine, with an iPhone's screen size:** the start page, starting without a camera, recording, stopping and saving. It is not a real iPhone: it has no motion sensors, iOS permission questions, share sheet or camera, so those need a person with a phone ([field capture guide](field-capture-and-releases.md#5-recording-a-problem-in-the-web-app)).
 
 ## 1d. Evidence for a Pull Request

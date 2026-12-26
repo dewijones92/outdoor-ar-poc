@@ -1,6 +1,15 @@
 import { combineBannerText } from './bannerText';
-import { WebEngine, WebShellTexts, WebSphere, assetCatalog, type WebSceneFile, type WebSceneSummary } from './brain';
+import {
+  WebCameraMatch,
+  WebEngine,
+  WebShellTexts,
+  WebSphere,
+  assetCatalog,
+  type WebSceneFile,
+  type WebSceneSummary,
+} from './brain';
 import { followPicture, startRearCamera, stopCamera } from './camera';
+import { CameraMatchUi } from './cameraMatch';
 import {
   COMPASS_TYPES,
   CapabilityIds,
@@ -15,13 +24,19 @@ import { button, element } from './dom';
 import { buzz } from './haptics';
 import { askToKeepStorage } from './keepStorage';
 import { LensUi } from './lensUi';
+import { PhoneAccessUi } from './phoneAccessUi';
 import { drawAssetPictures } from './render/assetPictures';
 import { SceneRenderer, type DrawTarget } from './render/sceneRenderer';
 import { askForNewName, askToDelete } from './sceneSheets';
 import { SCENE_KEY_PREFIX, SceneStore } from './sceneStore';
 import { openSheet } from './sheets';
 import { LocationPermission } from './sensors/locationPermission';
-import { requestMotionPermission, startOrientation, type OrientationFeed } from './sensors/orientation';
+import {
+  requestMotionPermission,
+  startOrientation,
+  type MotionAnswer,
+  type OrientationFeed,
+} from './sensors/orientation';
 import { SurveyRun } from './sensors/survey';
 import { SphereUi } from './sphere/sphereUi';
 import { ScreenAwake } from './wakeLock';
@@ -52,6 +67,8 @@ export class App {
   private readonly video = element<HTMLVideoElement>('camera');
   private readonly canvas = element<HTMLCanvasElement>('scene');
   private readonly awake = new ScreenAwake(navigator.wakeLock);
+  private readonly cameraMatch = new CameraMatchUi(new WebCameraMatch(this.engine), this.video);
+  private readonly access = new PhoneAccessUi(() => void this.askAgain());
   private readonly lens: LensUi;
   private readonly sphere: SphereUi;
   private readonly walk: WalkUi;
@@ -63,6 +80,7 @@ export class App {
   private renderer: SceneRenderer | null = null;
   private survey: SurveyRun | null = null;
   private orientation: OrientationFeed | null = null;
+  private motion: MotionAnswer | null = null;
   private cameraGeneration = 0;
   private suspended = false;
   private stopped = false;
@@ -86,7 +104,7 @@ export class App {
     private readonly otherApps: OtherApps,
   ) {
     this.store = new SceneStore(window.localStorage);
-    this.lens = new LensUi(this.engine, this.texts, diagnostics.fact, () => this.renderHud());
+    this.lens = new LensUi(this.engine, this.texts, this.cameraMatch, diagnostics.fact, () => this.renderHud());
     this.sphere = new SphereUi(new WebSphere(this.engine), {
       renderer: () => this.renderer,
       diagnostics,
@@ -107,7 +125,7 @@ export class App {
 
   async start(): Promise<void> {
     this.bindLifecycle();
-    const motionAllowed = await requestMotionPermission();
+    const motion = await this.askForMotion();
     this.refreshFromStorage('start');
     this.lens.restore();
     element('start').hidden = true;
@@ -117,7 +135,7 @@ export class App {
     this.renderer = SceneRenderer.create(this.canvas, () => void this.sphere.redraw());
     if (!this.renderer) this.notices.report(CapabilityIds.webgl2);
 
-    this.watchMotion(motionAllowed);
+    this.watchMotion(motion === 'allowed');
     this.watchCompass();
     if (document.hidden) {
       // The page was hidden while permission was pending: stay suspended, and let the
@@ -163,29 +181,70 @@ export class App {
   private startSensors(): void {
     // A hide/show during the motion-permission wait can already have started a
     // feed; never leave a replaced feed running.
-    this.orientation?.stop();
-    this.orientation = startOrientation(this.engine, this.diagnostics.motion, () => this.orientationReadings++);
+    this.startMotion();
     void this.awake.keep();
     if (this.walk.isOff) this.startCamera();
   }
 
+  private startMotion(): void {
+    this.orientation?.stop();
+    this.orientation = startOrientation(this.engine, this.diagnostics.motion, () => this.motionRead());
+  }
+
+  // Some versions of Chrome answer "denied" and still send readings. Then the view does follow the phone.
+  private motionRead(): void {
+    this.orientationReadings++;
+    if (this.motion !== 'refused') return;
+    this.motion = 'allowed';
+    this.access.motionAnswered(false);
+    console.info('dewidebug [orientation] readings arrive although the answer was a refusal');
+  }
+
+  private async askForMotion(): Promise<MotionAnswer> {
+    this.motion = await requestMotionPermission();
+    this.access.motionAnswered(this.motion === 'refused');
+    return this.motion;
+  }
+
+  private async askAgain(): Promise<void> {
+    const wasRefused = this.motion === 'refused';
+    const motion = await this.askForMotion();
+    if (this.suspended || this.stopped || !this.walk.isOff) return;
+    if (wasRefused && motion === 'allowed') this.startMotion();
+    if (!this.video.srcObject) this.startCamera();
+  }
+
   private startCamera(): void {
     const generation = ++this.cameraGeneration;
+    this.access.cameraOpening();
     void startRearCamera(
       this.video,
       () => !this.suspended && generation === this.cameraGeneration,
       (stream) => {
+        this.access.cameraShown();
+        stream.getVideoTracks()[0]?.addEventListener('ended', () => this.cameraTaken(generation));
         this.diagnostics.cameraStarted(stream);
         this.stopFollowingPicture = followPicture(this.video, {
           started: (width, height) => this.engine.pictureStarted(width, height),
-          shown: (width, height, capturedAtMs, shownAtMs) =>
-            this.engine.pictureShown(width, height, capturedAtMs, shownAtMs),
+          shown: (width, height, capturedAtMs, shownAtMs) => {
+            this.engine.pictureShown(width, height, capturedAtMs, shownAtMs);
+            this.cameraMatch.pictureShown();
+          },
         });
       },
     ).then((result) => {
-      console.info(`[camera] start result=${result} generation=${generation}`);
-      if (result === 'failed') this.notices.report(CapabilityIds.camera);
+      console.info(`[camera] start result=${result.kind} generation=${generation}`);
+      if (result.kind !== 'failed') return;
+      this.notices.report(CapabilityIds.camera);
+      if (generation === this.cameraGeneration) this.access.cameraFailed(result.errorName);
     });
+  }
+
+  private cameraTaken(generation: number): void {
+    if (generation !== this.cameraGeneration) return;
+    const openAgain = this.access.cameraTaken();
+    this.putCameraDown();
+    if (openAgain) this.startCamera();
   }
 
   private stopSensors(): void {
@@ -202,6 +261,11 @@ export class App {
   }
 
   private releaseCamera(): void {
+    this.access.cameraPutAway();
+    this.putCameraDown();
+  }
+
+  private putCameraDown(): void {
     this.cameraGeneration++;
     this.stopFollowingPicture?.();
     this.stopFollowingPicture = null;
@@ -281,6 +345,7 @@ export class App {
   private draw(target: DrawTarget | null): void {
     const draws = this.engine.draws(performance.now());
     this.renderer?.draw(draws, this.sphere.draw(), target);
+    this.lens.noteLens();
     this.diagnostics.frame(this.engine, this.survey !== null);
   }
 
@@ -585,6 +650,7 @@ export class App {
       'start-lens': () => this.lens.start(),
       'cancel-lens': () => this.engine.cancelLensSetup(),
       'reset-lens': () => this.lens.reset(),
+      ...this.access.actions,
       ...this.sphere.actions,
       ...this.walk.actions,
     };

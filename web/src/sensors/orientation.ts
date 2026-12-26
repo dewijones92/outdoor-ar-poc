@@ -16,6 +16,8 @@ type OrientationSensorConstructor = new (options: {
 
 type PermissionRequester = { requestPermission?: () => Promise<string> };
 
+export type MotionAnswer = 'allowed' | 'refused' | 'not-offered';
+
 export type OrientationSource = 'relative-orientation-sensor' | 'deviceorientation';
 
 export interface OrientationFeed {
@@ -23,22 +25,22 @@ export interface OrientationFeed {
   stop(): void;
 }
 
-export async function requestMotionPermission(): Promise<boolean> {
+export async function requestMotionPermission(): Promise<MotionAnswer> {
   const orientationEvent = (window as Window & { DeviceOrientationEvent?: PermissionRequester })
     .DeviceOrientationEvent;
   if (orientationEvent === undefined) {
     console.info('[orientation] this browser has no DeviceOrientationEvent');
-    return false;
+    return 'not-offered';
   }
   const request = orientationEvent.requestPermission;
-  if (typeof request !== 'function') return true;
+  if (typeof request !== 'function') return 'allowed';
   try {
     const answer = await request.call(orientationEvent);
     console.info(`[orientation] iOS motion permission answer=${answer}`);
-    return answer === 'granted';
+    return answer === 'granted' ? 'allowed' : 'refused';
   } catch (error) {
     console.warn('[orientation] iOS motion permission request failed', error);
-    return false;
+    return 'refused';
   }
 }
 

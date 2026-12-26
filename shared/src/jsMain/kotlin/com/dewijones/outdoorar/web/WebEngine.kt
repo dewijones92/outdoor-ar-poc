@@ -12,6 +12,7 @@ import com.dewijones.outdoorar.ar.geo.ScenePlacement
 import com.dewijones.outdoorar.ar.geo.SurveyOutcome
 import com.dewijones.outdoorar.ar.geo.SurveyProblem
 import com.dewijones.outdoorar.ar.geo.SurveySession
+import com.dewijones.outdoorar.ar.match.CameraMatcher
 import com.dewijones.outdoorar.ar.math.Degrees
 import com.dewijones.outdoorar.ar.math.DeviceOrientationMath
 import com.dewijones.outdoorar.ar.math.DisplayAlignedRotation
@@ -20,6 +21,7 @@ import com.dewijones.outdoorar.ar.math.LensSetup
 import com.dewijones.outdoorar.ar.math.LongSideFov
 import com.dewijones.outdoorar.ar.math.OrientationHistory
 import com.dewijones.outdoorar.ar.math.PictureLens
+import com.dewijones.outdoorar.ar.math.PictureMoment
 import com.dewijones.outdoorar.ar.math.PictureTiming
 import com.dewijones.outdoorar.ar.math.PixelSize
 import com.dewijones.outdoorar.ar.math.PreciseDegrees
@@ -137,15 +139,16 @@ class WebEngine {
     private var yawNudge = Degrees.ZERO
 
     private val orientations = OrientationHistory()
-    private val pictureTiming = PictureTiming()
+    internal val cameraMatch = CameraMatcher()
+    private val pictureTiming = PictureTiming(cameraMatch::delayMs)
     private var drawnOrientation: DisplayAlignedRotation? = null
 
     private var viewport = PixelSize(1, 1)
     private var picture: PixelSize? = null
-    private var lens = LongSideFov.PIXEL_7
     private var lensSetup: LensSetup = LensSetup.Off
-    private var projection = PictureLens.projection(lens, picture, viewport)
+    private var projection = PictureLens.projection(cameraMatch.state.fov, picture, viewport)
 
+    private var isTouched = false
     private var grabbed: SceneObjectDrag? = null
     private var isDraggingObject = false
     private var survey: ActiveSurvey? = null
@@ -161,6 +164,8 @@ class WebEngine {
     fun pause() {
         changeWalk { walk.putAway() }
         orientations.clear()
+        cameraMatch.directionLost()
+        isTouched = false
         drawnOrientation = null
         lensSetup = LensSetup.Off
         dispatch(ArEngineAction.LifecyclePaused)
@@ -210,6 +215,7 @@ class WebEngine {
     ) {
         picture = PixelSize.ofOrNull(width, height)
         pictureTiming.pictureStarted()
+        cameraMatch.pictureStarted()
         fitLens()
     }
 
@@ -229,19 +235,21 @@ class WebEngine {
     fun pictureStopped() {
         picture = null
         pictureTiming.pictureStopped()
+        cameraMatch.pictureStopped()
         fitLens()
     }
 
-    fun lensDegrees(): Double = lens.angle.value.toDouble()
+    fun lensDegrees(): Double = cameraMatch.state.fov.angle.value.toDouble()
 
     fun useLensDegrees(degrees: Double): Boolean {
-        lens = LongSideFov.ofOrNull(Degrees(degrees.toFloat())) ?: return false
+        val fov = LongSideFov.ofOrNull(Degrees(degrees.toFloat())) ?: return false
+        cameraMatch.matchedByHand(fov)
         fitLens()
         return true
     }
 
     fun resetLens() {
-        lens = LongSideFov.PIXEL_7
+        cameraMatch.putBack()
         fitLens()
     }
 
@@ -259,6 +267,7 @@ class WebEngine {
     fun lensPrompt(): String? = lensSetup.prompt
 
     fun draws(nowMs: Double): Array<WebDraw> {
+        settleCameraMatch(nowMs)
         drawnOrientation =
             pictureTiming.poseTimeMs(nowMs)?.let { orientations.at(toNanos(it)) } ?: trackedOrientation
         val camera = camera()
@@ -298,6 +307,7 @@ class WebEngine {
         x: Double,
         y: Double,
     ): Boolean {
+        isTouched = true
         if (lensSetup.isActive || !mayTouchGround()) return false
         grabbed = raysAt(x, y)?.let { SceneViewportInteractions.grabObject(state.sceneEditor, it) }
         isDraggingObject = false
@@ -327,6 +337,11 @@ class WebEngine {
     }
 
     fun release() {
+        isTouched = false
+        letGo()
+    }
+
+    private fun letGo() {
         grabbed = null
         isDraggingObject = false
     }
@@ -558,7 +573,9 @@ class WebEngine {
             walk = walk.view?.let { if (it.isTracked) WalkTracking.FOUND else WalkTracking.LOST },
         )
 
-    internal fun pictureSummary(nowMs: Double): String = pictureTiming.summary(nowMs)
+    internal fun pictureSummary(nowMs: Double): String = "${pictureTiming.summary(nowMs)} ${cameraMatch.summary()}"
+
+    internal fun pictureMoment(): PictureMoment? = pictureTiming.moment
 
     internal fun activeScene(): ArScene? = state.sceneEditor.activeScene
 
@@ -663,7 +680,10 @@ class WebEngine {
         trackedDisplay = DisplayRotation.fromDegrees(screenAngle)
         trackedOrientation = RotationMath.toDisplayAligned(rotation, trackedDisplay)
         trackedAtNanos = toNanos(timestampMs)
-        trackedOrientation?.let { orientations.add(it, trackedDisplay, trackedAtNanos) }
+        trackedOrientation?.let {
+            orientations.add(it, trackedDisplay, trackedAtNanos)
+            cameraMatch.turned(it, trackedDisplay, trackedAtNanos)
+        }
         if (walk.view == null) noteSurveyPose()
     }
 
@@ -677,7 +697,14 @@ class WebEngine {
     }
 
     private fun fitLens() {
-        projection = PictureLens.projection(lens, picture, viewport)
+        projection = PictureLens.projection(cameraMatch.state.fov, picture, viewport)
+    }
+
+    private fun settleCameraMatch(nowMs: Double) {
+        val before = cameraMatch.state.fov
+        val isBusy = isTouched || lensSetup.isActive || state.sceneEditor.survey != null || walk.view != null
+        cameraMatch.timePassed(nowMs, mayMove = !isBusy)
+        if (cameraMatch.state.fov != before) fitLens()
     }
 
     private fun sightForLens(
@@ -690,7 +717,7 @@ class WebEngine {
         changes++
         pendingLog += "dewidebug lens tap next=${next::class.simpleName} lens_deg=${lensDegrees()}"
         if (next !is LensSetup.Done) return TAP_LENS_POINT
-        lens = next.fov
+        cameraMatch.matchedByHand(next.fov)
         fitLens()
         pendingLog += "dewidebug lens measured lens_deg=${lensDegrees()} picture=$picture viewport=$viewport"
         return TAP_LENS_MEASURED
@@ -722,7 +749,7 @@ class WebEngine {
     private fun dispatch(action: ArEngineAction) {
         val before = state
         state = ArEngineReducer.reduce(before, action)
-        if (state.sceneEditor.placement is ScenePlacement.Locating && grabbed != null) release()
+        if (state.sceneEditor.placement is ScenePlacement.Locating && grabbed != null) letGo()
         pendingLog += ScenePlacementLog.linesFor(before, action, state)
         changes++
     }

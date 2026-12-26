@@ -14,6 +14,8 @@
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 16px;
   line-height: 1.45;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   color: var(--text);
   background: var(--bg);
 }
@@ -31,6 +33,7 @@ body {
   min-height: 100dvh;
   background: var(--bg);
   color: var(--text);
+  touch-action: manipulation;
 }
 
 button {
@@ -45,6 +48,13 @@ button {
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+button:active:not(:disabled) {
+  filter: brightness(0.86);
 }
 
 button.primary {
@@ -124,7 +134,8 @@ button.danger {
 .start {
   max-width: 34rem;
   margin: 0 auto;
-  padding: 3rem 1rem;
+  padding: max(3rem, calc(env(safe-area-inset-top) + 1rem)) max(1rem, env(safe-area-inset-right))
+    max(3rem, calc(env(safe-area-inset-bottom) + 1rem)) max(1rem, env(safe-area-inset-left));
 }
 
 .start h1 {
@@ -149,6 +160,12 @@ button.danger {
 .start-help {
   color: var(--muted);
   font-size: 0.9rem;
+}
+
+.start-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 
 .start-card {
@@ -191,6 +208,10 @@ button.danger {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
+}
+
+.in-ar:not(.is-zoomed) .ar {
+  touch-action: none;
 }
 
 .camera,
@@ -337,6 +358,63 @@ button.danger {
 
 .sphere-bar {
   flex-flow: column nowrap;
+}
+
+.working {
+  position: absolute;
+  top: 45%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  margin: 0;
+  padding: 0.7rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.working::before {
+  content: '';
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 3px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: working-turn 900ms linear infinite;
+}
+
+.working-camera {
+  top: 32%;
+  animation: working-late 200ms 700ms both;
+}
+
+.access-card {
+  position: absolute;
+  top: 45%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(24rem, calc(100% - 2rem));
+  padding: 0.9rem 1rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 0 4px 16px rgba(23, 33, 43, 0.12);
+}
+
+.access-card p {
+  margin: 0.35rem 0 0.75rem;
+}
+
+.access-card .row {
+  flex-wrap: wrap;
+  margin-bottom: 0;
 }
 
 .sphere-hint {
@@ -689,6 +767,18 @@ button.danger {
   }
 }
 
+@keyframes working-late {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes working-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
 @keyframes recording-pulse {
   to {
     opacity: 0.25;
@@ -697,7 +787,8 @@ button.danger {
 
 @media (prefers-reduced-motion: reduce) {
   .notice,
-  .recording-dot {
+  .recording-dot,
+  .working::before {
     animation: none;
   }
 
@@ -734,6 +825,9 @@ button.danger {
 }
 
 .capability-anchor {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   font-size: 0.85rem;
 }
 

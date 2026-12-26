@@ -106,6 +106,7 @@ test('an object stays where it is while the person walks past it and up to it', 
   await expect(page.locator('#lens-button')).toBeHidden();
   await shot(page, '25-finding-the-ground');
   await findTheGround(page);
+  await expect(page.locator('#walk-real-things'), 'this phone cannot measure real things').toBeHidden();
   await placeCube(page);
   await page.locator('[data-action="clear-selection"]').click();
   await expectCubeAt(page, MIDDLE, 5);
@@ -125,6 +126,40 @@ test('an object stays where it is while the person walks past it and up to it', 
   const { requests, cameraOnWhenGranted } = await fakeXrFacts(page);
   expect(requests).toEqual([['local', 'hit-test', 'dom-overlay']]);
   expect(cameraOnWhenGranted, 'the camera is let go before the session starts').toEqual([false]);
+});
+
+test('a real thing hides an object behind it, and one further away does not', async ({ page }) => {
+  await openWalkable(page, { realThings: { left: 8, right: 8 } });
+  await page.addStyleTag({
+    content: 'html.is-walking { background: linear-gradient(to right, #a0694b 50%, #cfe0ee 50%) !important }',
+  });
+  await walkWithACube(page);
+  const control = page.locator('#walk-real-things');
+  await expect(control).toHaveText('Hide behind real things: on');
+  await expectCubeAt(page, MIDDLE, 5);
+  const { width } = await cubeOnScreen(page);
+  expect(width, 'a wall behind the cube hides nothing').toBeGreaterThan(80);
+  const widthNow = async () => (await cubeOnScreen(page)).width;
+
+  await changeWorld(page, { realThings: { left: 2, right: 8 } });
+  await expectCubeAt(page, MIDDLE + width / 4, 8);
+  await expect.poll(async () => Math.abs((await widthNow()) - width / 2)).toBeLessThan(12);
+  await shot(page, '34-half-behind-a-real-wall');
+
+  await changeWorld(page, { realThings: { left: 2, right: 2 } });
+  await expect.poll(() => paintedPixels(page), { message: 'the whole cube is behind the wall' }).toBe(0);
+
+  await control.click();
+  await expect(control).toHaveText('Hide behind real things: off');
+  await expect.poll(widthNow).toBe(width);
+  await control.click();
+  await expect.poll(widthNow).toBe(0);
+
+  await changeWorld(page, { realThings: { left: 0, right: 0 } });
+  await expect.poll(widthNow, { message: 'what was not measured hides nothing' }).toBe(width);
+  await changeWorld(page, { realThings: { left: 5.2, right: 5.2 } });
+  await page.waitForTimeout(300);
+  expect(await widthNow(), 'ground as near as the cube hides nothing').toBe(width);
 });
 
 test('nothing is placed before the ground is found, or by a tap on a button', async ({ page }) => {
