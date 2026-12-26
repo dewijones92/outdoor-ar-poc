@@ -24,7 +24,7 @@ Once GitHub Pages is switched on for this repository, the PWA is published from 
 | Browser | What you get |
 | --- | --- |
 | Chrome on Android | Look-around mode (3DoF) over the camera; compass and GPS to save and find a scene's spot. On phones with Google Play Services for AR, **Walk around** in the camera view starts walk-around AR (6DoF, WebXR): objects stay put while you walk up to them, and real things in front of them hide them on phones that can measure that. |
-| Safari on iPhone or iPad | Look-around mode over the camera. Safari asks for motion permission when you tap Start. Compass and GPS to save and find a scene's spot. No walk-around AR: iPhone browsers have no WebXR. |
+| Safari on iPhone or iPad | Look-around mode over the camera. Safari asks for motion permission when you tap Start. Compass and GPS to save and find a scene's spot. iPhone browsers have no walk-around AR of their own. On iOS 16.4 or newer, **Try walking around** turns on an experiment that does it with the 8th Wall engine ([ADR 0015](docs/adr/0015-walk-around-on-iphone-with-8th-wall.md)). It is off by default, and nobody has tried it on a real iPhone yet. |
 | Desktop browsers | The objects over a webcam, if there is one. No motion sensors or compass, so drag across the screen to look around; scenes cannot be saved to a real place. |
 
 Tap **360 picture** to lay a see-through 360 picture over the camera: the Roman fort (used with its maker's permission), the garden sample, or one of your own that is twice as wide as it is high. **Roman fort** also has its own button in the camera view, so it is one tap away. Your own picture stays on the phone and is offered again next time, until you remove it. Point the phone and tap **Put the middle here** each time you open the app, because it cannot remember which way you were facing.
@@ -98,9 +98,16 @@ Every change is a pull request, by the [rules all of Dewi's repositories share](
 - [docs/adr/0010-web-picture-lens-delay-and-solid-shell.md](docs/adr/0010-web-picture-lens-delay-and-solid-shell.md) -- Web lens and picture delay, graphics loss, new versions, and Safari's engine in CI.
 - [docs/adr/0011-web-360-picture.md](docs/adr/0011-web-360-picture.md) -- The 360 picture in the web app: behind the objects, which pictures are accepted, and what is kept on the phone.
 - [docs/adr/0012-web-walk-around-ar.md](docs/adr/0012-web-walk-around-ar.md) -- Walk-around AR in the web app through WebXR: entering and leaving, one world for both modes, finding the ground, and what is still to be checked on a real phone.
+- [docs/adr/0015-walk-around-on-iphone-with-8th-wall.md](docs/adr/0015-walk-around-on-iphone-with-8th-wall.md) -- The walk-around experiment for iPhone and iPad: why it is off by default, how privacy is guarded, what the engine's licence asks for, and how to take it out.
 - [SECURITY.md](SECURITY.md) -- Privacy stance (on-device processing) and vulnerability reporting.
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -- Community participation standards.
 
 ## License
 
-MIT License. See [LICENSE](LICENSE).
+MIT License. See [LICENSE](LICENSE). It does not cover the engine below.
+
+### Third-party software with its own licence
+
+This product includes the XR Engine software developed by Niantic Spatial, Inc. Copyright © 2026 Niantic Spatial, Inc. All rights reserved. License: https://github.com/8thwall/engine/blob/main/LICENSE
+
+The XR Engine is used under the XR Engine License Agreement, which says that it comes as it is, without any warranty. It is not open source. It is not in this repository: the web build copies the unchanged npm package `@8thwall/engine-binary`, with its licence file, into the published site. Niantic Spatial did not make this app and has not approved it. Ask them before you charge money for anything built with it. [ADR 0015](docs/adr/0015-walk-around-on-iphone-with-8th-wall.md) lists the terms and how each is met.
