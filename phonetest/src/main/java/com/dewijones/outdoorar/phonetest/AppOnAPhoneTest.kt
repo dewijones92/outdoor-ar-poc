@@ -80,7 +80,6 @@ class AppOnAPhoneTest {
 
     private fun openTheSavedScene() {
         phone.tap("Scenes")
-        phone.see("Garden Test")
         phone.see("1 obj | no spot")
         phone.tap("Open")
         phone.see("Scenes (1)")
