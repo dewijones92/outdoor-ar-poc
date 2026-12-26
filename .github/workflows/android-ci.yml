@@ -32,7 +32,7 @@ jobs:
 
       - name: Set up JDK 21
         if: steps.check_gradle.outputs.has_gradle == 'true'
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
@@ -159,7 +159,7 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/before" "$before"
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
