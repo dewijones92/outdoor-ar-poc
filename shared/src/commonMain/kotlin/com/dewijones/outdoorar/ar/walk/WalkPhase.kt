@@ -1,6 +1,9 @@
 package com.dewijones.outdoorar.ar.walk
 
-enum class WalkProblem(val message: String) {
+enum class WalkProblem(
+    val message: String,
+    val offersRetry: Boolean = false,
+) {
     NOT_ALLOWED(
         "Walk-around AR wasn't allowed, so you're looking around instead. To allow it, open the site settings (the " +
             "icon next to the address).",
@@ -12,15 +15,42 @@ enum class WalkProblem(val message: String) {
     ),
     BUSY("Walk-around AR is still busy from last time. Wait a moment, then tap Walk around again."),
     BROKEN("Walk-around AR couldn't start. You can still look around, or tap Walk around to try again."),
+    ENGINE_NOT_DOWNLOADED(
+        "The walk-around part couldn't be downloaded. Check that you have internet, then tap Try again. You can " +
+            "still look around.",
+        offersRetry = true,
+    ),
+    ENGINE_CAMERA(
+        "Walk-around AR couldn't open the camera. Allow the camera for this website and close other apps that use " +
+            "it, then tap Try again. You can still look around.",
+        offersRetry = true,
+    ),
+    ENGINE_MOTION(
+        "Walk-around AR needs the motion sensors. Close this page, open it again, tap Start and choose Allow. Until " +
+            "then you can look around by dragging.",
+    ),
+    ENGINE_BROKEN(
+        "Walk-around AR stopped working. You can still look around, or tap Try again.",
+        offersRetry = true,
+    ),
     ;
 
     companion object {
+        const val NOT_DOWNLOADED_NAME = "EngineNotDownloaded"
+        const val CAMERA_NAME = "EngineCamera"
+        const val MOTION_NAME = "EngineMotion"
+        const val ENGINE_NAME = "EngineBroken"
+
         fun of(errorName: String): WalkProblem =
             when (errorName) {
                 "NotAllowedError" -> NOT_ALLOWED
                 "SecurityError" -> BLOCKED
                 "NotSupportedError" -> NOT_SUPPORTED
                 "InvalidStateError" -> BUSY
+                NOT_DOWNLOADED_NAME -> ENGINE_NOT_DOWNLOADED
+                CAMERA_NAME -> ENGINE_CAMERA
+                MOTION_NAME -> ENGINE_MOTION
+                ENGINE_NAME -> ENGINE_BROKEN
                 else -> BROKEN
             }
     }
@@ -40,12 +70,33 @@ enum class GroundHint {
     PLACE_AFTER_GROUND,
 }
 
+sealed interface WalkStartStep {
+    data class Downloading(val percent: Int) : WalkStartStep {
+        companion object {
+            private const val WHOLE = 100
+
+            fun of(
+                doneBytes: Double,
+                allBytes: Double,
+            ): Downloading {
+                if (allBytes <= 0.0) return Downloading(0)
+                return Downloading((doneBytes / allBytes * WHOLE).toInt().coerceIn(0, WHOLE))
+            }
+        }
+    }
+
+    data object Opening : WalkStartStep
+}
+
 sealed interface WalkPhase {
     sealed interface Tracked : WalkPhase
 
-    data class Off(val message: String? = null) : WalkPhase
+    data class Off(
+        val message: String? = null,
+        val offersRetry: Boolean = false,
+    ) : WalkPhase
 
-    data object Starting : WalkPhase
+    data class Starting(val step: WalkStartStep = WalkStartStep.Opening) : WalkPhase
 
     data class FindingGround(
         val search: GroundSearch = GroundSearch(),
@@ -60,9 +111,11 @@ sealed interface WalkPhase {
 }
 
 sealed interface WalkAction {
-    data object StartRequested : WalkAction
+    data class StartRequested(val source: WalkSource) : WalkAction
 
-    data class StartRefused(val problem: WalkProblem) : WalkAction
+    data class StepReached(val step: WalkStartStep) : WalkAction
+
+    data class Failed(val problem: WalkProblem) : WalkAction
 
     data object PoseFound : WalkAction
 
@@ -89,8 +142,9 @@ object WalkReducer {
         action: WalkAction,
     ): WalkPhase =
         when (action) {
-            is WalkAction.StartRequested -> if (phase is WalkPhase.Off) WalkPhase.Starting else phase
-            is WalkAction.StartRefused -> reduceRefused(phase, action.problem)
+            is WalkAction.StartRequested -> if (phase is WalkPhase.Off) WalkPhase.Starting() else phase
+            is WalkAction.StepReached -> if (phase is WalkPhase.Starting) WalkPhase.Starting(action.step) else phase
+            is WalkAction.Failed -> reduceFailed(phase, action.problem)
             is WalkAction.PoseFound -> reducePoseFound(phase)
             is WalkAction.PoseLost -> reducePoseLost(phase)
             is WalkAction.GroundSeen -> reduceGroundSeen(phase, action.sighting)
@@ -105,17 +159,17 @@ object WalkReducer {
             is WalkAction.MessageSeen -> if (phase is WalkPhase.Off) WalkPhase.Off() else phase
         }
 
-    private fun reduceRefused(
+    private fun reduceFailed(
         phase: WalkPhase,
         problem: WalkProblem,
     ): WalkPhase =
         when (phase) {
-            is WalkPhase.Starting -> WalkPhase.Off(problem.message)
-            is WalkPhase.Ending -> WalkPhase.Off(phase.why.message)
-            is WalkPhase.Off,
+            is WalkPhase.Starting,
             is WalkPhase.Tracked,
             is WalkPhase.TrackingLost,
-            -> phase
+            -> WalkPhase.Off(problem.message, problem.offersRetry)
+            is WalkPhase.Ending -> WalkPhase.Off(phase.why.message)
+            is WalkPhase.Off -> phase
         }
 
     private fun reducePoseFound(phase: WalkPhase): WalkPhase =

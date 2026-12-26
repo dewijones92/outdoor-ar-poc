@@ -1,5 +1,8 @@
 package com.dewijones.outdoorar.ar.capability
 
+import com.dewijones.outdoorar.ar.walk.WalkExperiment
+import com.dewijones.outdoorar.ar.walk.WalkOffer
+
 enum class DeviceCapability(
     val id: String,
     val title: String,
@@ -96,7 +99,8 @@ enum class DeviceCapability(
         whatToDo =
             "On an Android phone, open the web version in Chrome or install the Android app, and keep Google Play " +
                 "Services for AR up to date. Not every Android phone can do it. iPhone browsers don't offer " +
-                "walk-around AR, so look-around mode is what an iPhone can do today.",
+                "walk-around AR. On a recent iPhone or iPad you can turn on an experiment that does it: tap Try " +
+                "walking around.",
     ),
     ;
 
@@ -110,7 +114,19 @@ enum class DeviceCapability(
 
         fun byIdOrNull(id: String): DeviceCapability? = entries.firstOrNull { it.id == id }
 
-        fun lookAroundModeText(browserOffersWalkAround: Boolean): String =
-            if (browserOffersWalkAround) BROWSER_OFFERS_WALK_AROUND else WALK_AROUND_AR.meaning
+        const val EXPERIMENT_IS_ON =
+            "The walk-around experiment is on. You start by looking around: tap Walk around in the camera view to " +
+                "walk up to objects."
+
+        fun lookAroundModeText(offer: WalkOffer): String =
+            when (offer) {
+                is WalkOffer.None -> WALK_AROUND_AR.meaning
+                is WalkOffer.Browser -> BROWSER_OFFERS_WALK_AROUND
+                is WalkOffer.Experiment ->
+                    when (offer.choice) {
+                        WalkExperiment.OFF -> WALK_AROUND_AR.meaning
+                        WalkExperiment.ON -> EXPERIMENT_IS_ON
+                    }
+            }
     }
 }

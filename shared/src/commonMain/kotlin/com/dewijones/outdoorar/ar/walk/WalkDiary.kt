@@ -6,19 +6,33 @@ import com.dewijones.outdoorar.ar.text.FixedDecimal
 class WalkDiary {
     private val waiting = ArrayDeque<String>()
     private var lastAtMs = Double.NEGATIVE_INFINITY
+    private var lastTracking: String? = null
 
     fun notePhase(
         before: WalkPhase,
         after: WalkPhase,
+        source: WalkSource,
     ) {
         if (WalkText.nameOf(before) == WalkText.nameOf(after)) return
         val ground = (after as? WalkPhase.Walking)?.ground?.takeIf { before is WalkPhase.FindingGround }
+        if (after is WalkPhase.Starting) lastTracking = null
         add(
             listOfNotNull(
                 "phase=${WalkText.nameOf(after)}",
+                "source=${source.id}".takeIf { after is WalkPhase.Starting },
                 ground?.let { "ground_height_m=${fixed(it.height.value)} hits=${it.sightings}" },
             ).joinToString(" "),
         )
+    }
+
+    fun noteTracking(
+        status: String,
+        reason: String,
+    ) {
+        val tracking = "tracking=$status reason=$reason"
+        if (tracking == lastTracking) return
+        lastTracking = tracking
+        add(tracking)
     }
 
     fun noteAlignment(alignment: WalkAlignment) = add("aligned turn_deg=${fixed(alignment.turn.value)}")
