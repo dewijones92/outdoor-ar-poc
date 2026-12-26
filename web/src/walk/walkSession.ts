@@ -1,8 +1,8 @@
 import { WebPose, type WebRealThings, type WebWalk } from '../brain';
 import type { RealDepth } from '../render/realDepthTexture';
-import type { DrawTarget } from '../render/sceneRenderer';
 import { errorName } from '../errorName';
 import { DepthReader } from './depthReader';
+import type { PlayingWalk, WalkPicture } from './walkFrames';
 import type {
   XrFrame,
   XrHitTestSource,
@@ -23,11 +23,6 @@ const DEPTH_SENSING = {
   usagePreference: ['cpu-optimized'],
   dataFormatPreference: ['unsigned-short', 'luminance-alpha'],
 };
-
-export interface WalkPicture {
-  readonly gl: WebGL2RenderingContext;
-  readonly draw: (target: DrawTarget, nowMs: number) => void;
-}
 
 // The browser only grants a session while it handles the tap, so nothing may be awaited before this asks for it.
 export async function askForSession(xr: XrSystem, root: Element): Promise<XrSession> {
@@ -57,7 +52,7 @@ async function layerFor(session: XrSession, gl: WebGL2RenderingContext): Promise
   return new layerType(session, gl);
 }
 
-export class WalkSession {
+export class WalkSession implements PlayingWalk {
   private viewport: XrViewport;
   private readonly depth: DepthReader;
   private over = false;

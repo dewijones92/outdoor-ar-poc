@@ -1,5 +1,10 @@
 <!doctype html>
 <html lang="en-GB">
+  <!--
+    This product includes the XR Engine software developed by Niantic Spatial, Inc.
+    Copyright © 2026 Niantic Spatial, Inc. All rights reserved.
+    License: https://github.com/8thwall/engine/blob/main/LICENSE
+  -->
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -13,6 +18,7 @@
       <p>Place 3D objects around you and find them again in the same spot later.</p>
       <p class="start-mode" id="start-mode">Checking what this browser can do.</p>
       <button type="button" id="start-button" class="primary">Start</button>
+      <button type="button" data-walk-experiment hidden></button>
       <p class="start-error" id="start-error" role="alert" hidden></p>
       <p class="start-help">
         Start asks for the camera and motion sensors. Location is only asked for when you create a scene, or save or
@@ -51,9 +57,11 @@
           </div>
           <div class="walk-row" id="walk-row" hidden>
             <p class="walk-message" id="walk-message" role="status"></p>
+            <button type="button" id="walk-experiment-open" data-walk-experiment hidden></button>
             <button type="button" data-action="walk-start" id="walk-start" class="primary"></button>
             <button type="button" data-action="walk-real-things" id="walk-real-things" hidden></button>
             <button type="button" data-action="walk-ground-again" id="walk-ground-again" hidden></button>
+            <button type="button" data-action="walk-start-again" id="walk-start-again" hidden></button>
             <button type="button" data-action="walk-stop" id="walk-stop" hidden></button>
           </div>
           <p class="walk-video" id="walk-video" hidden></p>
@@ -202,6 +210,21 @@
         <div class="stack">
           <button type="button" data-action="start-lens" class="primary">Match the camera</button>
           <button type="button" data-action="reset-lens" id="lens-reset" hidden>Go back to the standard view</button>
+          <button type="button" data-close>Close</button>
+        </div>
+      </dialog>
+
+      <dialog id="walk-experiment-dialog" class="panel" aria-labelledby="walk-experiment-title">
+        <h2 id="walk-experiment-title"></h2>
+        <label class="tick">
+          <input type="checkbox" role="switch" id="walk-experiment-on" />
+          <strong id="walk-experiment-switch"></strong>
+        </label>
+        <ul id="walk-experiment-explanation" class="bullets"></ul>
+        <p id="walk-experiment-notice" class="legal"></p>
+        <p id="walk-experiment-terms" class="legal"></p>
+        <a class="start-link" id="walk-experiment-licence" target="_blank" rel="noopener"></a>
+        <div class="stack">
           <button type="button" data-close>Close</button>
         </div>
       </dialog>

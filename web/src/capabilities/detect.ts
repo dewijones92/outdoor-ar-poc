@@ -34,7 +34,7 @@ export async function missingAtStartup(env: StartupEnvironment): Promise<Capabil
   return missing;
 }
 
-async function safely(check: () => Promise<boolean>): Promise<boolean> {
+export async function safely(check: () => Promise<boolean>): Promise<boolean> {
   try {
     return await check();
   } catch {

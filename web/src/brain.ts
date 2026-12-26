@@ -3,6 +3,7 @@ export {
   WebCompassReading,
   WebDiagnostics,
   WebDiagnosticsTexts,
+  WebEighthWall,
   WebEngine,
   WebPhoneAccess,
   WebPose,
@@ -15,6 +16,8 @@ export {
   WebSphereMesh,
   WebSphereShaders,
   WebWalk,
+  WebWalkExperimentTexts,
+  WebWalkOffer,
   WebWalkTexts,
   WebZip,
   assetCatalog,
@@ -26,7 +29,6 @@ export {
   restoreCapture,
   sphereLabels,
   sphereTextureSize,
-  startModeText,
 } from '@shared/brain';
 
 export type {

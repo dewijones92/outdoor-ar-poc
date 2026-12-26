@@ -41,7 +41,7 @@ import { SurveyRun } from './sensors/survey';
 import { SphereUi } from './sphere/sphereUi';
 import { ScreenAwake } from './wakeLock';
 import type { OtherApps } from './walk/otherApps';
-import { WalkUi } from './walk/walkUi';
+import { WalkUi, type WalkParts } from './walk/walkUi';
 
 const MOTION_PROBE_MS = 2_500;
 const COMPASS_PROBE_MS = 4_000;
@@ -102,6 +102,7 @@ export class App {
     private readonly notices: CapabilityNotices,
     private readonly diagnostics: Diagnostics,
     private readonly otherApps: OtherApps,
+    walkParts: WalkParts,
   ) {
     this.store = new SceneStore(window.localStorage);
     this.lens = new LensUi(this.engine, this.texts, this.cameraMatch, diagnostics.fact, () => this.renderHud());
@@ -112,7 +113,8 @@ export class App {
       onKept: () => this.askOnceToKeepStorage(),
       openOtherApp: (action) => otherApps.open(action),
     });
-    this.walk = new WalkUi(this.engine, {
+    this.walk = new WalkUi(this.engine, walkParts, {
+      scene: this.canvas,
       renderer: () => this.renderer,
       diagnostics,
       draw: (target) => this.drawWalk(target),
@@ -276,7 +278,7 @@ export class App {
 
   private backToLookingAround(): void {
     this.resize();
-    if (!this.suspended && !this.stopped) this.startCamera();
+    if (!this.suspended && !this.stopped && !this.video.srcObject) this.startCamera();
   }
 
   private suspend(reason: string): void {
@@ -365,7 +367,7 @@ export class App {
     }
     if (id !== 0 && !this.survey) {
       this.survey = new SurveyRun(this.engine, id, {
-        mayUseLocation: () => this.walk.isOff || !this.location.wouldAsk,
+        mayUseLocation: () => !this.walk.coversThePhone || !this.location.wouldAsk,
         onChanged: () => {
           this.persistActiveScene(true);
           this.renderHud();
