@@ -107,6 +107,33 @@ class WebWalkTest {
     }
 
     @Test
+    fun hidingTheAppWhileWalkingKeepsAnUnsavedSceneAroundThePerson() {
+        engine.updateOrientationEuler(0.0, 90.0, 0.0, 0, nowMs)
+        engine.createScene("Garden", NOW)
+        start()
+        findGround()
+        frame(z = -8.0)
+        engine.startPlacing("METER_CUBE")
+        assertEquals("placed", engine.tap(MIDDLE_X, LOW_Y, NOW))
+        val whileWalking = cubeDistance()
+
+        walk.interrupted()
+        engine.pause()
+        frame(z = -8.0)
+        walk.ended()
+        engine.resume()
+        engine.updateOrientationEuler(0.0, 90.0, 0.0, 0, nowMs)
+
+        assertEquals(whileWalking, cubeDistance(), 0.02f)
+        assertTrue(walk.view().message.orEmpty().startsWith("Walk-around AR has stopped"), "${walk.view().message}")
+        engine.pause()
+        engine.resume()
+        engine.updateOrientationEuler(0.0, 90.0, 0.0, 0, nowMs)
+        assertEquals(whileWalking, cubeDistance(), 0.02f)
+        assertTrue(walk.requestStart())
+    }
+
+    @Test
     fun aRefusalGivesAMessageAndAllowsAnotherTry() {
         assertTrue(walk.requestStart())
         assertFalse(walk.requestStart(), "A double tap must not start twice")
@@ -196,9 +223,12 @@ class WebWalkTest {
         }
     }
 
-    private fun frame(x: Double = 0.0) {
+    private fun frame(
+        x: Double = 0.0,
+        z: Double = 0.0,
+    ) {
         nowMs += 50.0
-        walk.frame(poseAt(x = x), ViewportFixture.projection(), true, nowMs)
+        walk.frame(poseAt(x = x, z = z), ViewportFixture.projection(), true, nowMs)
     }
 
     private fun poseAt(
@@ -208,6 +238,9 @@ class WebWalkTest {
 
     private fun objects(): List<SceneOffsetMeters> =
         SceneJsonCodec.parseJson(assertNotNull(engine.activeSceneFile()).json).objects.map { it.position }
+
+    private fun cubeDistance(): Float =
+        engine.draws(nowMs).first { it.meshKey == "METER_CUBE" }.mvpMatrix[15]
 
     private fun cubeOnScreen(): Float {
         val mvp = engine.draws(nowMs).first { it.meshKey == "METER_CUBE" }.mvpMatrix

@@ -25,7 +25,7 @@ The web app could only look around (3DoF): objects turn with the phone but slide
 
 `WalkAlignment` turns WebXR poses into the world the look-around mode uses. The first good pose is paired with the way the phone pointed at that moment, so objects and the 360 picture keep their direction. When the ground is found, it is put 1.2 m below the origin, where look-around assumes it. Saved scenes therefore need no new format.
 
-- A scene without a saved spot keeps its place when walking starts. When walking stops, it is shifted by where the person stood, so it stays where it was around them.
+- A scene without a saved spot keeps its place when walking starts. When walking stops, it is shifted by where the person stood, so it stays where it was around them. Hiding the app stops walking in the same way, and looking around keeps the shift when the app is hidden and shown again.
 - A scene with a saved spot is measured again in each new world, as on Android.
 - Dragging the empty background turns the view in look-around, but does nothing while walking, because there the real world decides the direction. **Align** still turns the scene.
 

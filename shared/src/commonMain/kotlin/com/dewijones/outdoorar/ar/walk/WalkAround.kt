@@ -58,6 +58,11 @@ class WalkAround {
         diary.notePhase(before, phase)
     }
 
+    fun putAway() {
+        dispatch(WalkAction.StopRequested(WalkEnding.INTERRUPTED))
+        forgetWalk()
+    }
+
     fun frame(frame: WalkFrame) {
         if (phase is WalkPhase.Off || phase is WalkPhase.Ending) return
         val camera = frame.camera

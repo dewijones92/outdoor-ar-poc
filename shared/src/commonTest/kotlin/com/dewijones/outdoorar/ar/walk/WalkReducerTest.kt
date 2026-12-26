@@ -31,7 +31,7 @@ class WalkReducerTest {
         assertEquals(WalkPhase.Starting, phase)
         phase = after(phase, WalkAction.PoseFound)
         assertIs<WalkPhase.FindingGround>(phase)
-        phase = (0..8).fold(phase) { current, index -> after(current, sightingAt(index * 60.0)) }
+        phase = (0..8).fold<Int, WalkPhase>(phase) { current, index -> after(current, sightingAt(index * 60.0)) }
         assertEquals(-1.4f, assertIs<WalkPhase.Walking>(phase).ground.height.value)
         phase = after(phase, WalkAction.StopRequested(WalkEnding.ASKED))
         assertEquals(WalkPhase.Ending(WalkEnding.ASKED), phase)

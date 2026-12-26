@@ -159,6 +159,7 @@ class WebEngine {
     fun resume() = dispatch(ArEngineAction.LifecycleResumed)
 
     fun pause() {
+        changeWalk { walk.putAway() }
         orientations.clear()
         drawnOrientation = null
         lensSetup = LensSetup.Off
@@ -707,8 +708,7 @@ class WebEngine {
         return ViewportCamera(projection = projection, worldView = view, skyView = view)
     }
 
-    private fun ground(): GroundReference =
-        if (walk.view == null) GroundReference.BelowCamera else WalkAlignment.GROUND
+    private fun ground(): GroundReference = if (walk.view == null) GroundReference.BelowCamera else WalkAlignment.GROUND
 
     private fun mayTouchGround(): Boolean = walk.view == null || walk.phase is WalkPhase.Walking
 

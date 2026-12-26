@@ -449,6 +449,24 @@ class ScenePlacementReducerTest {
     }
 
     @Test
+    fun hidingTheAppWhileLookingAroundKeepsAMovedSceneButLeavingArCoreDoesNot() {
+        dispatch(
+            ArEngineAction.LifecycleResumed,
+            ArEngineAction.OpenScene(unanchored),
+            ArEngineAction.MoveScene(SceneMoveDirection.RIGHT, cameraFacing = Degrees.ZERO),
+            ArEngineAction.LifecyclePaused,
+            ArEngineAction.LifecycleResumed,
+        )
+        assertVecEquals(Vec3(0.5f, 0.3f, -4f), drawn(cube))
+
+        dispatch(ArEngineAction.SelectArCoreLive, ArEngineAction.ArCoreSessionResumed)
+        dispatch(ArEngineAction.MoveScene(SceneMoveDirection.RIGHT, cameraFacing = Degrees.ZERO))
+        assertVecEquals(Vec3(0.5f, 0.3f, -4f), drawn(cube))
+        dispatch(ArEngineAction.LifecyclePaused, ArEngineAction.LifecycleResumed)
+        assertVecEquals(Vec3(0f, 0.3f, -4f), drawn(cube))
+    }
+
+    @Test
     fun aSceneWithASpotIsMeasuredAgainForWalkingAndForLookingAround() {
         dispatch(ArEngineAction.LifecycleResumed, ArEngineAction.OpenScene(anchored))
         finish(GeoFixture.survey())

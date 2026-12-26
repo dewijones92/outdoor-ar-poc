@@ -63,7 +63,7 @@ internal object ScenePlacementReducer {
         val editor = next.sceneEditor
         val scene = editor.activeScene ?: return next
         val interrupted = editor.survey?.purpose
-        val kept = transformKeptBy(action, editor.placement.transform)
+        val kept = transformKept(previous, next, action)
         return when {
             scene.anchor != null -> locate(next).withBannerIfSaveWasInterrupted(interrupted)
             interrupted == SurveyPurpose.SAVE_NEW_SCENE && scene.objects.isEmpty() -> anchorNewScene(next)
@@ -72,15 +72,22 @@ internal object ScenePlacementReducer {
         }
     }
 
-    private fun transformKeptBy(
+    private fun transformKept(
+        previous: ArEngineState,
+        next: ArEngineState,
         action: ArEngineAction,
-        transform: SceneTransform,
-    ): SceneTransform =
-        when (action) {
+    ): SceneTransform {
+        val transform = previous.sceneEditor.placement.transform
+        val wasLookingAround = previous.trackingWorld == TrackingWorld.GYRO
+        val isLookingAround = next.trackingWorld == TrackingWorld.GYRO
+        return when (action) {
             is ArEngineAction.WalkAroundStarted -> transform
             is ArEngineAction.WalkAroundEnded -> transform.shiftedBy(-action.stoodAt)
+            is ArEngineAction.LifecyclePaused -> if (wasLookingAround) transform else SceneTransform()
+            is ArEngineAction.LifecycleResumed -> if (isLookingAround) transform else SceneTransform()
             else -> SceneTransform()
         }
+    }
 
     private fun ArEngineState.withBannerIfSaveWasInterrupted(interrupted: SurveyPurpose?): ArEngineState =
         if (interrupted == SurveyPurpose.SAVE_SPOT) {
