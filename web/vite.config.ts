@@ -118,7 +118,12 @@ export default defineConfig({
           {
             urlPattern: new RegExp(`/${walkEngine.folder.replaceAll('.', '\\.')}`),
             handler: 'CacheFirst',
-            options: { cacheName: `${walkEngine.cachePrefix}${engineVersion}` },
+            // Only the page stores the engine's files. If the service worker did too, a late request could bring back
+            // what the person has just deleted.
+            options: {
+              cacheName: `${walkEngine.cachePrefix}${engineVersion}`,
+              plugins: [{ cacheWillUpdate: () => Promise.resolve(null) }],
+            },
           },
         ],
       },

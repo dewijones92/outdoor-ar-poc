@@ -50,13 +50,14 @@ A download that fails or stalls for 30 seconds, an engine that does not get read
 ### 5. Where the engine's files come from
 
 - The npm package `@8thwall/engine-binary` is pinned to one exact version. The build copies its `dist` folder, unchanged and with its licence, to `engine/8thwall-<version>/` on our own site. The files are not in this repository.
-- They are not in the list that every visitor downloads. After the first use they stay in a cache of their own whose name holds the version, so walking also works in a field without signal. A new version has a new address, and the old copy is deleted.
+- They are not in the list that every visitor downloads. After the first use the page keeps them in a cache of their own whose name holds the version. The service worker only reads that cache, so a late request cannot bring back files that were deleted. That way, walking also works in a field without signal. A new version has a new address, and the old copy is deleted.
 
 ### 6. Privacy
 
 The engine's documentation says nothing about telemetry, and its licence does not allow looking inside. So the app does not trust it:
 
-- **A lock.** Both pages carry a Content-Security-Policy that only allows connections to our own site. It holds for the whole app, with the switch on or off.
+- **A lock.** Both pages carry a Content-Security-Policy that stops web requests, sockets and beacons to any other site. It holds for the whole app, with the switch on or off.
+- **What the lock cannot stop.** Browsers have no such lock for direct calls between browsers (WebRTC). Only the watch below looks for those, and it sees one short run with a made-up camera.
 - **A watch.** A browser test uses the real engine twice, once with the lock and once without, and records every request, socket, beacon, peer connection and worker. An address that is not our own fails it, and so does anything the lock had to stop. That test must never be loosened. If it goes red, the experiment stops until the owner has decided.
 - A recording names the engine, its version, its tracking status and the poses, as in ADR 0012. It holds no coordinates and no camera picture from the walk.
 

@@ -189,6 +189,19 @@ test('the engine is not among the files that every visitor downloads', async ({ 
   }
 });
 
+test('the service worker never keeps the engine by itself, so deleted files stay deleted', async ({ page }) => {
+  await page.goto('./');
+  await page.evaluate(async () => void (await navigator.serviceWorker.ready));
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+
+  const bytes = await page.evaluate(async (url) => (await (await fetch(url)).blob()).size, `./${ENGINE}xr.js`);
+  await page.waitForTimeout(2_000);
+
+  expect(bytes).toBeGreaterThan(500_000);
+  expect(await keptEngineCaches(page)).toEqual([]);
+});
+
 test('after the first use the real engine also starts without internet, until it is turned off', async ({
   page,
   context,
