@@ -153,11 +153,15 @@ object WalkReducer {
             is WalkAction.FindGroundAgain,
             is WalkAction.SpaceMoved,
             -> reduceGroundUnknown(phase)
-            is WalkAction.StopRequested ->
-                if (phase is WalkPhase.Off || phase is WalkPhase.Ending) phase else WalkPhase.Ending(action.why)
+            is WalkAction.StopRequested -> reduceStop(phase, action.why)
             is WalkAction.SessionEnded -> reduceEnded(phase)
             is WalkAction.MessageSeen -> if (phase is WalkPhase.Off) WalkPhase.Off() else phase
         }
+
+    private fun reduceStop(
+        phase: WalkPhase,
+        why: WalkEnding,
+    ): WalkPhase = if (phase is WalkPhase.Off || phase is WalkPhase.Ending) phase else WalkPhase.Ending(why)
 
     private fun reduceFailed(
         phase: WalkPhase,
