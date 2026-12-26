@@ -31,7 +31,12 @@ import { askForNewName, askToDelete } from './sceneSheets';
 import { SCENE_KEY_PREFIX, SceneStore } from './sceneStore';
 import { openSheet } from './sheets';
 import { LocationPermission } from './sensors/locationPermission';
-import { requestMotionPermission, startOrientation, type OrientationFeed } from './sensors/orientation';
+import {
+  requestMotionPermission,
+  startOrientation,
+  type MotionAnswer,
+  type OrientationFeed,
+} from './sensors/orientation';
 import { SurveyRun } from './sensors/survey';
 import { SphereUi } from './sphere/sphereUi';
 import { ScreenAwake } from './wakeLock';
@@ -75,6 +80,7 @@ export class App {
   private renderer: SceneRenderer | null = null;
   private survey: SurveyRun | null = null;
   private orientation: OrientationFeed | null = null;
+  private motion: MotionAnswer | null = null;
   private cameraGeneration = 0;
   private suspended = false;
   private stopped = false;
@@ -119,8 +125,7 @@ export class App {
 
   async start(): Promise<void> {
     this.bindLifecycle();
-    const motion = await requestMotionPermission();
-    this.access.motionAnswered(motion === 'refused');
+    const motion = await this.askForMotion();
     this.refreshFromStorage('start');
     this.lens.restore();
     element('start').hidden = true;
@@ -186,11 +191,17 @@ export class App {
     this.orientation = startOrientation(this.engine, this.diagnostics.motion, () => this.orientationReadings++);
   }
 
+  private async askForMotion(): Promise<MotionAnswer> {
+    this.motion = await requestMotionPermission();
+    this.access.motionAnswered(this.motion === 'refused');
+    return this.motion;
+  }
+
   private async askAgain(): Promise<void> {
-    const motion = await requestMotionPermission();
-    this.access.motionAnswered(motion === 'refused');
+    const wasRefused = this.motion === 'refused';
+    const motion = await this.askForMotion();
     if (this.suspended || this.stopped || !this.walk.isOff) return;
-    if (motion === 'allowed') this.startMotion();
+    if (wasRefused && motion === 'allowed') this.startMotion();
     if (!this.video.srcObject) this.startCamera();
   }
 
@@ -325,6 +336,7 @@ export class App {
   private draw(target: DrawTarget | null): void {
     const draws = this.engine.draws(performance.now());
     this.renderer?.draw(draws, this.sphere.draw(), target);
+    this.lens.noteLens();
     this.diagnostics.frame(this.engine, this.survey !== null);
   }
 

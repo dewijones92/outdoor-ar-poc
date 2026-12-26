@@ -12,6 +12,7 @@ export class LensUi {
   private readonly dialog = element<HTMLDialogElement>('lens-dialog');
   private message: string | null = null;
   private messageTimer: number | undefined;
+  private noted = '';
 
   constructor(
     private readonly engine: WebEngine,
@@ -75,7 +76,10 @@ export class LensUi {
     this.onChanged();
   }
 
-  private noteLens(): void {
-    this.note('camera', 'lensDegrees', `${this.engine.lensDegrees()} ${this.match.explanation}`);
+  noteLens(): void {
+    const lens = `${this.engine.lensDegrees().toFixed(2)} ${this.match.explanation}`;
+    if (lens === this.noted) return;
+    this.noted = lens;
+    this.note('camera', 'lensDegrees', lens);
   }
 }

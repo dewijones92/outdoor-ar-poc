@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { logBrowser, shot, startAr, waitForNoticesToGo } from './phone';
+import { downloadedBytes, logBrowser, shot, startAr, unzip, waitForNoticesToGo } from './phone';
 import { turnInAMadeUpWorld } from './turningWorld';
 
 test.use({ viewport: { width: 412, height: 915 } });
@@ -24,6 +24,17 @@ test('turning the phone matches the app to its camera, and the phone remembers i
   await expect(page.locator('#lens-state')).toContainText('has matched itself');
   await expect(page.locator('#lens-reset')).toBeVisible();
   await shot(page, '33-matched-by-itself');
+
+  await page.keyboard.press('Escape');
+  await page.locator('.hud [data-record="record-menu"]').click();
+  await page.locator('[data-record="record-last-minute"]').click();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('[data-record="capture-save"]').click(),
+  ]);
+  const facts = unzip(await downloadedBytes(download)).get('capture_metadata.json') ?? '';
+  expect(facts).toContain('has matched itself');
+  expect(facts).not.toContain("It hasn't yet");
 
   await page.reload();
   const usedAgain = /camera-match\] remembered=v1.*used=true/;

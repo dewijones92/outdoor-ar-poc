@@ -21,6 +21,14 @@ async function takeCameraAway(page: Page): Promise<void> {
   });
 }
 
+function countMotionStops(page: Page): () => number {
+  let stops = 0;
+  page.on('console', (message) => {
+    if (message.text().includes('[orientation] feed stopped')) stops++;
+  });
+  return () => stops;
+}
+
 async function pinchOpen(page: Page, selector: string): Promise<number> {
   const box = await page.locator(selector).boundingBox();
   if (!box) throw new Error(`No box for ${selector}`);
@@ -45,6 +53,7 @@ test('a refused camera says how to allow it, and Try again brings it back', asyn
       return real(wanted);
     };
   });
+  const motionStops = countMotionStops(page);
   await page.goto('./');
   await holdPhoneUpright(page);
   await startAr(page);
@@ -59,6 +68,7 @@ test('a refused camera says how to allow it, and Try again brings it back', asyn
 
   await expect(card).toBeHidden();
   await expect.poll(() => pictureId(page)).not.toBeNull();
+  expect(motionStops(), 'motion that works must go on, or everything placed swings round').toBe(0);
 });
 
 test('a camera that another app took comes back by itself', async ({ page }) => {
@@ -83,6 +93,7 @@ test('refused motion sensors are explained, and Try again asks for them again', 
     const answers = ['denied', 'granted'];
     Object.assign(DeviceOrientationEvent, { requestPermission: async () => answers.shift() ?? 'granted' });
   });
+  const motionStops = countMotionStops(page);
   await page.goto('./');
   await startAr(page);
 
@@ -91,6 +102,7 @@ test('refused motion sensors are explained, and Try again asks for them again', 
   await card.getByRole('button', { name: 'Try again' }).click();
 
   await expect(card).toBeHidden();
+  await expect.poll(motionStops).toBe(1);
 });
 
 test('pinching the words over the camera never zooms the page', async ({ page, context }) => {
