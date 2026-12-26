@@ -32,6 +32,8 @@ const WIDTH = 412;
 const MIDDLE = WIDTH / 2;
 const ACROSS_THE_CUBE = 0.66;
 
+type OtherAppsWindow = Window & { openedOtherApps?: string[] };
+
 test.use({ viewport: { width: WIDTH, height: 915 }, geolocation: HERE });
 
 test.beforeEach(({ page }) => logBrowser(page));
@@ -157,18 +159,40 @@ test('every sheet can be reached and used while walking', async ({ page }) => {
   await waitForNoticesToGo(page);
   await startWalking(page);
 
-  for (const [opener, dialog] of [
-    ['[data-action="show-scenes"]', '#scenes-dialog'],
-    ['[data-action="show-sphere"]:visible', '#sphere-dialog'],
-    ['.hud [data-record="record-menu"]', '#record-dialog'],
-  ]) {
-    await page.locator(opener).click();
-    await expect(page.locator(dialog)).toBeVisible();
-    await page.locator(`${dialog} [data-close]`).click();
-    await expect(page.locator(dialog)).toBeHidden();
-  }
+  await openPictureSheet(page);
+  await page.locator('#sphere-built-in').getByRole('button', { name: 'Garden Sample 360' }).click();
+  await expect(page.locator('#sphere-bar')).toBeVisible();
+  await page.locator('[data-action="close-sphere-controls"]').click();
+
+  await page.locator('.hud [data-record="record-menu"]').click();
+  await page.locator('[data-record="record-last-minute"]').click();
+  await expect(page.locator('#capture-size')).toContainText('KB');
+  await page.locator('#capture-dialog [data-close]').click();
+  await expect(page.locator('#capture-dialog')).toBeHidden();
+
   await createScene(page, 'Made while walking');
+  await findTheGround(page);
+  await page.locator('[data-action="show-assets"]').click();
+  await page.locator('#assets-dialog').getByRole('button', { name: 'Meter Cube' }).click();
+  await expect(page.locator('#assets-dialog')).toBeHidden();
+  await page.mouse.click(MIDDLE, 640);
+  await expect(page.locator('#selected-name')).toHaveText('Meter Cube');
+  await page.locator('[data-action="clear-selection"]').click();
+
+  await page.locator('[data-action="close-scene"]').click();
+  await page.locator('[data-action="show-scenes"]').click();
+  const list = page.locator('#scene-list');
+  await list.getByRole('button', { name: 'Rename' }).click();
+  await page.locator('#rename-name').fill('Renamed while walking');
+  await page.locator('#rename-dialog button[value="yes"]').click();
+  await expect(list).toContainText('Renamed while walking');
+  await list.getByRole('button', { name: 'Delete' }).click();
+  await page.locator('#delete-dialog button[value="yes"]').click();
+  await expect(page.locator('#scene-list-empty')).toBeVisible();
+  await page.locator('#scenes-dialog [data-close]').click();
+
   await expect(page.locator('#walk-stop')).toBeVisible();
+  expect((await fakeXrFacts(page)).sessionsOpen).toBe(1);
 });
 
 test('losing track keeps drawing, follows the gyro and comes back without a jump', async ({ page }) => {
@@ -267,13 +291,19 @@ test('objects are still drawn when the graphics start again before or during wal
 
 test('sharing or choosing a picture leaves walk-around first', async ({ page }) => {
   await page.addInitScript(() => {
-    const seen = window as Window & { sharedWhileWalking?: boolean };
+    const seen = window as OtherAppsWindow;
+    seen.openedOtherApps = [];
+    const note = (what: string) => {
+      const { fakeXr } = window as Window & { fakeXr?: { sessionsOpen: number } };
+      seen.openedOtherApps?.push(`${what} with ${fakeXr?.sessionsOpen} sessions open`);
+    };
     Object.defineProperty(navigator, 'canShare', { value: () => true });
-    Object.defineProperty(navigator, 'share', {
-      value: async () => {
-        seen.sharedWhileWalking = document.documentElement.classList.contains('is-walking');
-      },
-    });
+    Object.defineProperty(navigator, 'share', { value: async () => note('share') });
+    const click = HTMLInputElement.prototype.click;
+    HTMLInputElement.prototype.click = function clickAndNote(this: HTMLInputElement) {
+      if (this.type === 'file') note('choose');
+      click.call(this);
+    };
   });
   await openWalkable(page);
   await waitForNoticesToGo(page);
@@ -282,8 +312,8 @@ test('sharing or choosing a picture leaves walk-around first', async ({ page }) 
   await page.locator('[data-record="record-last-minute"]').click();
   await page.locator('[data-record="capture-share"]').click();
   await expect(page.locator('#capture-status')).toContainText('Shared.');
-  const wasWalking = () => (window as Window & { sharedWhileWalking?: boolean }).sharedWhileWalking;
-  expect(await page.evaluate(wasWalking)).toBe(false);
+  const openedOtherApps = () => page.evaluate(() => (window as OtherAppsWindow).openedOtherApps);
+  expect(await openedOtherApps()).toEqual(['share with 0 sessions open']);
   await expect(page.locator('#walk-message')).toContainText("can't show anything else on top of it");
   await page.locator('#capture-dialog [data-close]').click();
   await expectLookingAround(page);
@@ -294,7 +324,7 @@ test('sharing or choosing a picture leaves walk-around first', async ({ page }) 
     page.waitForEvent('filechooser'),
     page.locator('[data-action="choose-sphere-file"]').click(),
   ]);
-  expect((await fakeXrFacts(page)).sessionsOpen).toBe(0);
+  expect(await openedOtherApps()).toEqual(['share with 0 sessions open', 'choose with 0 sessions open']);
 });
 
 test('saving a spot leaves walk-around first when the phone would ask about location', async ({ page }) => {
