@@ -15,7 +15,7 @@ Enforce a **PR-only workflow** on `main` using GitHub Repository Rulesets and tw
    - Require Pull Requests before merging (`required_approving_review_count: 0` so the solo maintainer can merge once checks are green).
    - Leave review threads to the `AI review` gate, which blocks while one that a person started is open.
    - Block force pushes and branch deletion on `main`.
-   - Require passing status checks: `pr-quality / pr-quality` and `android-ci`.
+   - Require passing status checks: `pr-quality / pr-quality`, `android-ci` and `web-ci`.
    - Enable `delete_branch_on_merge` and squash merging with PR title/body as commit message.
 2. **PR Quality Workflow (`.github/workflows/pr-quality.yml`):**
    - Validates Conventional Commit PR title and non-empty PR description.
@@ -34,4 +34,4 @@ Enforce a **PR-only workflow** on `main` using GitHub Repository Rulesets and tw
 
 ### Negative / Trade-offs
 - Minor overhead to create a branch and PR even for small documentation or configuration updates.
-- Required check names (`pr-quality / pr-quality`, `android-ci`) must remain synchronized with workflow job names.
+- Required check names (`pr-quality / pr-quality`, `android-ci`, `web-ci`) must remain synchronized with workflow job names.

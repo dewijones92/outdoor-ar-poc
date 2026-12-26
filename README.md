@@ -80,7 +80,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## Development Workflow
 
-Every change is a pull request, by the [rules all of Dewi's repositories share](https://github.com/dewijones92/semel-scriptum-ubique-valet). It merges when `pr-quality`, `android-ci` and `AI review` are green.
+Every change is a pull request, by the [rules all of Dewi's repositories share](https://github.com/dewijones92/semel-scriptum-ubique-valet). It merges when `pr-quality`, `android-ci`, `web-ci` and `AI review` are green.
 
 - [AGENTS.md](AGENTS.md) -- Repository rules and domain invariants for AI coding agents.
 - [docs/architecture.md](docs/architecture.md) -- Pixel 7 sensor constraints, dual-layer pipeline, anti-jump rules, and Dinefwr Park roadmap.
