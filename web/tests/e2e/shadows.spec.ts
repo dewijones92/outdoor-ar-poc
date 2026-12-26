@@ -54,14 +54,14 @@ test('an evening sun throws shadows to the east, and two together are no darker 
   expect((await besideTheCube(page)).left, 'the side towards the sun').toBeLessThan(3);
   const alone = await shadowsOnScreen(page);
   expect(alone.darkest).toBeGreaterThan(SHADE - 10);
-  await shot(page, '60-evening-shadow');
+  await shot(page, '70-evening-shadow');
 
   await placeObject(page, 'Meter Cube', 0.25, 0.7);
   await page.locator('[data-action="clear-selection"]').click();
   await expect.poll(async () => (await sceneRow(page, 0.66))[70][3], 'the second cube is there').toBe(255);
   const together = await shadowsOnScreen(page);
   expect(together.darkest).toBeLessThanOrEqual(alone.darkest + 2);
-  await shot(page, '61-two-shadows-together');
+  await shot(page, '71-two-shadows-together');
 
   await loseAndRestoreGraphics(page);
   await expect.poll(async () => (await besideTheCube(page)).right).toBeGreaterThan(SHADE - 25);
@@ -83,5 +83,5 @@ test('a phone that cannot make a shadow map still gets soft spots under the obje
 
   await expect.poll(async () => (await shadowsOnScreen(page)).pixels).toBeGreaterThan(300);
   expect((await shadowsOnScreen(page)).darkest).toBeLessThan(0.32 * 255);
-  await shot(page, '62-soft-spot-shadow');
+  await shot(page, '72-soft-spot-shadow');
 });

@@ -1,6 +1,6 @@
 # ADR 0009: Problem Recordings in the Web App
 
-- **Status:** Accepted, extended by [ADR 0012](0012-web-walk-around-ar.md) (what a recording holds while walking around)
+- **Status:** Accepted, extended by [ADR 0012](0012-web-walk-around-ar.md) (what a recording holds while walking around) and [ADR 0017](0017-web-photo-button.md) (a photo is the second thing that can leave the app, and is never part of a recording)
 - **Date:** 2026-12-25
 
 ## Context

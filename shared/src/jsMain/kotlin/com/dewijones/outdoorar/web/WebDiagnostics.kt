@@ -90,19 +90,21 @@ class WebCapture internal constructor(
 
     fun wholePart(): WebRecordingPart = snapshot.toWebPart()
 
-    fun fileName(nowMs: Double): String {
-        val now = Date(nowMs)
-        val day = digits(now.getUTCFullYear(), now.getUTCMonth() + 1, now.getUTCDate())
-        val time = digits(now.getUTCHours(), now.getUTCMinutes(), now.getUTCSeconds())
-        return CaptureBundleFormat.fileName("${day}_$time", facts.buildInfo().gitSha)
-    }
-
-    private fun digits(
-        first: Int,
-        second: Int,
-        third: Int,
-    ): String = listOf(first, second, third).joinToString("") { it.toString().padStart(2, '0') }
+    fun fileName(nowMs: Double): String = CaptureBundleFormat.fileName(utcStamp(nowMs), facts.buildInfo().gitSha)
 }
+
+internal fun utcStamp(nowMs: Double): String {
+    val now = Date(nowMs)
+    val day = digits(now.getUTCFullYear(), now.getUTCMonth() + 1, now.getUTCDate())
+    val time = digits(now.getUTCHours(), now.getUTCMinutes(), now.getUTCSeconds())
+    return "${day}_$time"
+}
+
+private fun digits(
+    first: Int,
+    second: Int,
+    third: Int,
+): String = listOf(first, second, third).joinToString("") { it.toString().padStart(2, '0') }
 
 private fun CaptureTextFile.toWeb(): WebTextFile = WebTextFile(name = name, text = text)
 

@@ -6,6 +6,7 @@ import {
   WebShellTexts,
   WebSphere,
   assetCatalog,
+  type WebDraw,
   type WebSceneFile,
   type WebSceneSummary,
 } from './brain';
@@ -26,6 +27,7 @@ import { buzz } from './haptics';
 import { askToKeepStorage } from './keepStorage';
 import { LensUi } from './lensUi';
 import { PhoneAccessUi } from './phoneAccessUi';
+import { PhotoUi } from './photo/photoUi';
 import { drawAssetPictures } from './render/assetPictures';
 import { SceneRenderer, type DrawTarget } from './render/sceneRenderer';
 import { SlowestPicture } from './render/slowestPicture';
@@ -75,6 +77,7 @@ export class App {
   private readonly lens: LensUi;
   private readonly sphere: SphereUi;
   private readonly walk: WalkUi;
+  private readonly photo: PhotoUi;
   private readonly location = new LocationPermission();
   private readonly assetImages = new Map<string, HTMLImageElement>();
   private assetPicturesAsked = false;
@@ -126,6 +129,18 @@ export class App {
       releaseCamera: () => this.releaseCamera(),
       backToLookingAround: () => this.backToLookingAround(),
       onChanged: () => this.renderHud(),
+    });
+    this.photo = new PhotoUi(this.engine, {
+      video: this.video,
+      scene: this.canvas,
+      renderer: () => this.renderer,
+      isWalking: () => !this.walk.isOff,
+      draw: (draws, nowMs) => this.paint(draws, nowMs, null),
+      putScreenBack: () => {
+        this.resize();
+        this.draw(null);
+      },
+      openOtherApp: (action) => otherApps.open(action),
     });
     otherApps.leaveFirstWith(() => this.walk.leaveForOtherApp());
   }
@@ -291,6 +306,7 @@ export class App {
     this.suspended = true;
     console.info(`[app] suspend reason=${reason} pendingWrites=${this.pendingWrites.size}`);
     this.persistActiveScene(true);
+    this.photo.interrupt();
     this.walk.interrupt();
     this.stopSensors();
     this.engine.pause();
@@ -351,14 +367,17 @@ export class App {
 
   private draw(target: DrawTarget | null): void {
     const nowMs = performance.now();
-    const draws = this.engine.draws(nowMs);
-    const light = this.light.at(nowMs);
-    const shadows = this.light.shadows() ?? null;
-    this.renderer?.draw({ draws, light, shadows, sphere: this.sphere.draw() }, target);
+    this.paint(this.engine.draws(nowMs), nowMs, target);
     this.slowestPicture.drawn(nowMs);
     this.light.drainNews().forEach((line) => console.info(line));
     this.lens.noteLens();
     this.diagnostics.frame(this.engine, this.survey !== null);
+  }
+
+  private paint(draws: WebDraw[], nowMs: number, target: DrawTarget | null): void {
+    const light = this.light.at(nowMs);
+    const shadows = this.light.shadows() ?? null;
+    this.renderer?.draw({ draws, light, shadows, sphere: this.sphere.draw() }, target);
   }
 
   private resize(): void {
@@ -621,6 +640,7 @@ export class App {
     banner.hidden = !bannerText;
 
     this.walk.render();
+    this.photo.walkChanged();
 
     const open = view.sceneName != null;
     const aligning = view.tool === 'align';
@@ -665,6 +685,7 @@ export class App {
       ...this.access.actions,
       ...this.sphere.actions,
       ...this.walk.actions,
+      ...this.photo.actions,
     };
     document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((control) => {
       const action = control.dataset.action ?? '';
@@ -687,6 +708,7 @@ export class App {
     });
     this.renderAssetPicker();
     this.sphere.bind();
+    this.photo.bind();
   }
 
   private withLocation(action: () => void): void {

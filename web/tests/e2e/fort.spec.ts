@@ -46,18 +46,18 @@ test('the fort stands with its gate before the person and can be walked into', a
   await page.locator('[data-action="clear-selection"]').click();
 
   await expect.poll(() => paintedPixels(page), { message: 'the gate fills much of the picture' }).toBeGreaterThan(60_000);
-  await shot(page, '63-fort-before-the-gate');
+  await shot(page, '73-fort-before-the-gate');
 
   await changeWorld(page, { z: -18 });
   await expect
     .poll(async () => (await wallsAhead(page)).thinnest, { message: 'walls all along the horizon' })
     .toBeGreaterThan(200);
-  await shot(page, '64-fort-inside');
+  await shot(page, '74-fort-inside');
 
   await changeWorld(page, { yaw: 180 });
   await expect.poll(async () => (await wallsAhead(page)).middle, { message: 'out through the gate' }).toBe(0);
   expect((await wallsAhead(page)).sides, 'the towers beside the gate').toBeGreaterThan(200);
-  await shot(page, '65-fort-gate-from-inside');
+  await shot(page, '75-fort-gate-from-inside');
 });
 
 test('inside the fort a tap reaches the ground and the things on it', async ({ page }) => {

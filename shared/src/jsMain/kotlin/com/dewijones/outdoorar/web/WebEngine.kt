@@ -146,7 +146,8 @@ class WebEngine {
     private val pictureTiming = PictureTiming(cameraMatch::delayMs)
     private var drawnOrientation: DisplayAlignedRotation? = null
 
-    private var viewport = PixelSize(1, 1)
+    internal var viewport = PixelSize(1, 1)
+        private set
     private var picture: PixelSize? = null
     private var lensSetup: LensSetup = LensSetup.Off
     private var projection = PictureLens.projection(cameraMatch.state.fov, picture, viewport)
@@ -158,6 +159,8 @@ class WebEngine {
 
     internal var sceneDraws: List<SceneDraw> = emptyList()
         private set
+
+    internal var showsSelection = true
 
     internal val walk = WalkAround()
     internal val light = LightFollower()
@@ -279,7 +282,8 @@ class WebEngine {
         drawnOrientation =
             pictureTiming.poseTimeMs(nowMs)?.let { orientations.at(toNanos(it)) } ?: trackedOrientation
         val camera = camera()
-        sceneDraws = SceneDrawPlan.draws(state.sceneEditor.toRenderSnapshot())
+        val snapshot = state.sceneEditor.toRenderSnapshot()
+        sceneDraws = SceneDrawPlan.draws(if (showsSelection) snapshot else snapshot.copy(selectedObjectId = null))
         return sceneDraws
             .map { draw ->
                 WebDraw(

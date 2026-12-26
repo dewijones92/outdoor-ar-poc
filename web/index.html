@@ -53,6 +53,7 @@
               <div class="hud-status" id="scene-status" aria-live="polite"></div>
             </div>
             <button type="button" class="hud-button" data-action="show-lens" id="lens-button">Camera</button>
+            <button type="button" class="hud-button" data-action="take-photo" data-photo-text="take"></button>
             <button type="button" class="hud-button" data-record="record-menu">Record</button>
           </div>
           <div class="walk-row" id="walk-row" hidden>
@@ -69,6 +70,8 @@
         </header>
 
         <p id="camera-opening" class="working working-camera" role="status" hidden></p>
+
+        <p id="photo-advice" class="photo-advice" role="status" hidden></p>
 
         <section id="access-card" class="access-card" role="alert" hidden>
           <strong id="access-title"></strong>
@@ -270,6 +273,23 @@
         </div>
         <div class="stack">
           <button type="button" data-close>Close</button>
+        </div>
+      </dialog>
+
+      <dialog id="photo-dialog" class="panel" aria-labelledby="photo-title">
+        <h2 id="photo-title" tabindex="-1" data-photo-text="title"></h2>
+        <p id="photo-status" class="message" role="status" hidden></p>
+        <div data-needs-photo>
+          <img id="photo-picture" class="photo-picture" alt="" />
+          <p class="muted" data-photo-text="privacy"></p>
+          <div class="stack">
+            <button type="button" data-action="share-photo" data-photo-text="share" class="primary"></button>
+            <button type="button" data-action="save-photo" data-photo-text="save"></button>
+            <button type="button" data-action="delete-photo" data-photo-text="delete" class="danger"></button>
+          </div>
+        </div>
+        <div class="stack">
+          <button type="button" data-close data-photo-text="close"></button>
         </div>
       </dialog>
 
