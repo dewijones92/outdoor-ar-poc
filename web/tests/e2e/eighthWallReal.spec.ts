@@ -1,6 +1,14 @@
 import { devices, expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { keptEngineCaches, turnExperiment } from './fake8thWall';
-import { allowMotionSensors, holdPhoneUpright, logBrowser, shot, startAr, turnPhoneTo, waitForNoticesToGo } from './phone';
+import {
+  allowMotionSensors,
+  holdPhoneUpright,
+  logBrowser,
+  shot,
+  startAr,
+  turnPhoneTo,
+  waitForNoticesToGo,
+} from './phone';
 
 const ENGINE = 'engine/8thwall-1.0.0/';
 const READY_WITHIN_MS = 90_000;

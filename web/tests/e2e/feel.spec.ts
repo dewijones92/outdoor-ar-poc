@@ -4,11 +4,11 @@ import {
   holdPhoneUpright,
   logBrowser,
   loseAndRestoreGraphics,
+  matchTheCameraByHand,
   paintedPixels,
   placeCube,
   shot,
   startAr,
-  turnPhoneTo,
   waitForNoticesToGo,
 } from './phone';
 
@@ -119,20 +119,8 @@ test('two taps match the camera and the phone remembers it', async ({ page }) =>
   await page.locator('[data-action="start-lens"]').click();
   await expect(page.locator('#lens-words')).toContainText('far away');
   await shot(page, '13-match-the-camera');
-  const picture = await page.locator('#camera').evaluate((video) => {
-    const { videoWidth, videoHeight } = video as HTMLVideoElement;
-    return { width: videoWidth, height: videoHeight };
-  });
-  const cover = Math.max(915 / picture.width, 412 / picture.height);
-  const longSide = Math.max(picture.width, picture.height) * cover;
-  const radians = (degrees: number) => (degrees * Math.PI) / 180;
-  const focal = longSide / (2 * Math.tan(radians(70 / 2)));
-  await page.mouse.click(457.5, 206);
-  await expect(page.locator('#lens-words')).toContainText('near the edge');
-  await turnPhoneTo(page, 340);
-  await page.mouse.click(457.5 - focal * Math.tan(radians(20)), 206);
+  await matchTheCameraByHand(page, 70);
 
-  await expect(page.locator('#lens-words')).toContainText('Camera view matched');
   const stored = await page.evaluate(() => Number(window.localStorage.getItem('outdoor-ar.lens')));
   expect(stored).toBeGreaterThan(69);
   expect(stored).toBeLessThan(71);

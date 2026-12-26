@@ -13,16 +13,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  web-ci:
-    name: web-ci
+  site:
+    name: web-site
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: web
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Check out the version that people have now
+        working-directory: .
+        env:
+          PUSHED_OVER: ${{ github.event.before }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ] && git fetch --depth=1 origin "$PUSHED_OVER"; then
+            before="$PUSHED_OVER"
+          else
+            before="$(git rev-parse HEAD^1)"
+          fi
+          echo "dewidebug event=$GITHUB_EVENT_NAME before=$before now=$GITHUB_SHA"
+          git worktree add --detach "$RUNNER_TEMP/before" "$before"
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -37,7 +52,7 @@ jobs:
         working-directory: .
         run: |
           chmod +x ./gradlew
-          ./gradlew :shared:jsBrowserProductionLibraryDistribution --stacktrace
+          ./gradlew :shared:jsBrowserProductionLibraryDistribution --build-cache --stacktrace
           echo "Library output:"
           ls -la shared/build/dist/js/productionLibrary/
 
@@ -66,26 +81,32 @@ jobs:
       - name: Unit tests (capability detection and pop-up logic)
         run: npm run test:unit -- --reporter=default --reporter=github-actions --reporter=junit --outputFile.junit=test-results/unit/junit.xml
 
-      - name: Build the site for the smoke test
+      - name: Build the version that people have now
+        run: |
+          cd "$RUNNER_TEMP/before"
+          chmod +x ./gradlew
+          ./gradlew :shared:jsBrowserProductionLibraryDistribution --build-cache --stacktrace
+          cd web
+          npm ci
+          GITHUB_SHA="$(git rev-parse HEAD)" npm run build
+          mkdir -p "$GITHUB_WORKSPACE/web/sites"
+          cp -r dist "$GITHUB_WORKSPACE/web/sites/before"
+        env:
+          WEB_BASE: /
+
+      - name: Build the site for the browser tests
         run: npm run build
         env:
           WEB_BASE: /
 
-      - name: Install the Playwright browsers
-        run: npx playwright install --with-deps chromium webkit
-
-      - name: Playwright tests (Chromium with a fake camera, and Safari's engine without one)
-        run: npm run test:e2e
-
-      - name: Upload Playwright screenshots and report
-        if: always()
+      - name: Hand both versions to the browser tests
         uses: actions/upload-artifact@v4
         with:
-          name: web-playwright
+          name: web-sites
           path: |
-            web/test-results/
-            web/playwright-report/
-          if-no-files-found: warn
+            web/dist/
+            web/sites/
+          if-no-files-found: error
           retention-days: 14
 
       - name: Build the site for GitHub Pages
@@ -98,12 +119,133 @@ jobs:
         with:
           path: web/dist
 
+      - name: Keep the unit tests as evidence for the pull request
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: dewijones92/semel-scriptum-ubique-valet/evidence@main
+        with:
+          reports: web/test-results
+          folder: web/test-results/screenshots
+
+  browser:
+    name: web-browser (${{ matrix.part }})
+    needs: site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: app
+            projects: chromium
+            browsers: chromium
+          - part: walk-engine
+            projects: walk-engine
+            browsers: chromium
+          - part: safari-engine
+            projects: webkit
+            browsers: webkit
+          - part: update
+            projects: update
+            browsers: chromium
+          - part: pictures
+            projects: pictures-phone pictures-iphone
+            browsers: chromium webkit
+    defaults:
+      run:
+        working-directory: web
+    env:
+      PART: ${{ matrix.part }}
+      PROJECTS: ${{ matrix.projects }}
+      BROWSERS: ${{ matrix.browsers }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Get both versions of the site
+        uses: actions/download-artifact@v4
+        with:
+          name: web-sites
+          path: web
+
+      - name: Install the browsers of this part
+        run: npx playwright install --with-deps $BROWSERS
+
+      - name: Playwright tests
+        id: tests
+        run: npx playwright test $(printf -- '--project=%s ' $PROJECTS)
+
+      - name: Collect the pictures that are not approved
+        id: pictures
+        if: ${{ failure() && steps.tests.outcome == 'failure' && matrix.part == 'pictures' }}
+        run: |
+          for project in $PROJECTS; do
+            find test-results/e2e -path "*-$project/*-actual.png" | while read -r picture; do
+              name="$(basename "$picture" -actual.png)"
+              mkdir -p "pictures-to-approve/$project"
+              cp "$picture" "pictures-to-approve/$project/$name.png"
+              echo "dewidebug not approved yet: $project/$name"
+            done
+          done
+          if [ -d pictures-to-approve ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            message="Some screens differ from their approved pictures, or have none yet. Look at the artifact new-pictures. If they are right, run: tools/approve_pictures.sh $GITHUB_RUN_ID"
+            echo "::error title=Pictures to approve::$message"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Hand over the pictures to approve
+        if: ${{ failure() && steps.pictures.outputs.found == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: new-pictures
+          path: web/pictures-to-approve/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
+      - name: Upload Playwright screenshots and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-playwright-${{ matrix.part }}
+          path: |
+            web/test-results/
+            web/playwright-report/
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 14
+
       - name: Keep the tests and pictures as evidence for the pull request
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         uses: dewijones92/semel-scriptum-ubique-valet/evidence@main
         with:
           reports: web/test-results
           folder: web/test-results/screenshots
+
+  web-ci:
+    name: web-ci
+    if: ${{ always() }}
+    needs: [site, browser]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part must have passed (GitHub would count a skipped required job as passed)
+        env:
+          SITE: ${{ needs.site.result }}
+          BROWSER: ${{ needs.browser.result }}
+        run: |
+          echo "dewidebug site=$SITE browser=$BROWSER"
+          [ "$SITE" = success ] && [ "$BROWSER" = success ]
 
   deploy-pages:
     name: deploy-pages
@@ -117,6 +259,8 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     concurrency:
       group: pages
       cancel-in-progress: false
@@ -124,3 +268,51 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  live-site:
+    name: live-site
+    needs: deploy-pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Open the published site as a person would
+        run: npm run test:live
+        env:
+          LIVE_SITE: ${{ needs.deploy-pages.outputs.page_url }}
+
+      - name: Say what to do about a broken release
+        if: failure()
+        run: |
+          echo "::error title=The published site is not right::The live site at ${LIVE_SITE} failed its check. Read docs/testing-pyramid.md, part 'When the live site fails'."
+        env:
+          LIVE_SITE: ${{ needs.deploy-pages.outputs.page_url }}
+
+      - name: Upload what the browser saw
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-live-site
+          path: |
+            web/test-results/
+            web/playwright-report/
+          if-no-files-found: warn
+          retention-days: 14

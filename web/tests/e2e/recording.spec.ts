@@ -4,6 +4,7 @@ import {
   downloadedBytes,
   holdPhoneUpright,
   logBrowser,
+  saveSpot,
   setHidden,
   shot,
   startAr,
@@ -32,9 +33,7 @@ test('a recording is saved as one file that never says where the phone is', asyn
 
   await startAr(page);
   await createScene(page, SCENE_NAME);
-  await page.waitForTimeout(1_200);
-  await context.setGeolocation(ONE_STEP_AWAY);
-  await expect(page.locator('#scene-status')).toContainText('Spot saved', { timeout: 30_000 });
+  await saveSpot(page, context, ONE_STEP_AWAY);
   await waitForNoticesToGo(page);
   await expect(page.locator('#recording-time')).toHaveText(/^\d:\d\d$/);
   await shot(page, '06-recording');

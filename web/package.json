@@ -9,7 +9,10 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test:unit": "vitest run --config vitest.config.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test --project=chromium --project=walk-engine --project=webkit",
+    "test:update": "playwright test --project=update",
+    "test:pictures": "playwright test --project=pictures-phone --project=pictures-iphone",
+    "test:live": "playwright test --config playwright.live.config.ts"
   },
   "devDependencies": {
     "@8thwall/engine-binary": "1.0.0",
