@@ -18,7 +18,7 @@
     "@8thwall/engine-binary": "1.0.0",
     "@playwright/test": "^1.49.1",
     "@vite-pwa/assets-generator": "^0.2.6",
-    "typescript": "~5.7.2",
+    "typescript": "~7.1.2",
     "vite": "^6.0.7",
     "vite-plugin-pwa": "^0.21.1",
     "vitest": "^3.0.0"
