@@ -1,6 +1,6 @@
 import { devices, expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { keptEngineCaches, turnExperiment } from './fake8thWall';
-import { holdPhoneUpright, logBrowser, shot, startAr, turnPhoneTo, waitForNoticesToGo } from './phone';
+import { allowMotionSensors, holdPhoneUpright, logBrowser, shot, startAr, turnPhoneTo, waitForNoticesToGo } from './phone';
 
 const ENGINE = 'engine/8thwall-1.0.0/';
 const READY_WITHIN_MS = 90_000;
@@ -27,7 +27,10 @@ test.use({
   hasTouch: true,
 });
 test.describe.configure({ timeout: 240_000 });
-test.beforeEach(({ page }) => logBrowser(page));
+test.beforeEach(async ({ page }) => {
+  logBrowser(page);
+  await allowMotionSensors(page);
+});
 
 function isOurOwn(address: string, home: string): boolean {
   const url = new URL(address);
@@ -92,11 +95,12 @@ async function watchForLeaks(context: BrowserContext, page: Page, home: string):
   return seen;
 }
 
-function consoleSays(page: Page, words: string): Promise<unknown> {
-  return page.waitForEvent('console', {
-    predicate: (message) => message.text().includes(words),
+async function consoleSays(page: Page, words: string): Promise<void> {
+  const said = await page.waitForEvent('console', {
+    predicate: (message) => message.text().includes(words) || message.text().includes('[walk] not started'),
     timeout: READY_WITHIN_MS,
   });
+  expect(said.text()).toContain(words);
 }
 
 async function openWithTheExperimentOn(page: Page): Promise<void> {
@@ -108,11 +112,11 @@ async function openWithTheExperimentOn(page: Page): Promise<void> {
 }
 
 async function useTheRealEngine(page: Page): Promise<void> {
-  const ready = consoleSays(page, '[walk] engine ready version=');
-  const picture = consoleSays(page, '[walk] engine camera status=hasVideo');
-  await page.locator('#walk-start').click();
-  await ready;
-  await picture;
+  await Promise.all([
+    consoleSays(page, '[walk] engine ready version='),
+    consoleSays(page, '[walk] engine camera status=hasVideo'),
+    page.locator('#walk-start').click(),
+  ]);
   for (const alpha of [5, 12, 4, 0]) await turnPhoneTo(page, alpha);
   await page.waitForTimeout(12_000);
   await expect(page.locator('#walk-stop'), 'the engine is still running').toBeVisible();

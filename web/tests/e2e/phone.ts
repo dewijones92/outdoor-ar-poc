@@ -25,6 +25,14 @@ export async function holdPhoneUpright(page: Page): Promise<void> {
   });
 }
 
+export async function allowMotionSensors(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    for (const sensor of [window.DeviceOrientationEvent, window.DeviceMotionEvent]) {
+      Object.defineProperty(sensor, 'requestPermission', { configurable: true, value: async () => 'granted' });
+    }
+  });
+}
+
 export async function turnPhoneTo(page: Page, alpha: number): Promise<void> {
   await page.evaluate((next) => {
     (window as HeldWindow).heldAlpha = next;
