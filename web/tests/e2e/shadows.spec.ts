@@ -12,11 +12,12 @@ import {
   startAr,
   waitForNoticesToGo,
 } from './phone';
-import { sceneRow, shadowsOnScreen } from './pictures';
+import { cubeOnScreen, sceneRow, shadowsOnScreen } from './pictures';
 
 const HERE = { latitude: 52.34567, longitude: -4.76543, accuracy: 4 };
 const ONE_STEP_AWAY = { latitude: 52.34568, longitude: -4.76544, accuracy: 4 };
 const MIDSUMMER_EVENING = '2025-06-21T18:15:00Z';
+const MIDSUMMER_NOON = '2025-06-21T12:20:00Z';
 const GROUND_BESIDE_THE_CUBE = 0.7;
 const SHADE = 0.42 * 255;
 
@@ -65,6 +66,22 @@ test('an evening sun throws shadows to the east, and two together are no darker 
 
   await loseAndRestoreGraphics(page);
   await expect.poll(async () => (await besideTheCube(page)).right).toBeGreaterThan(SHADE - 25);
+});
+
+test('a midday sun leaves the ground on both sides of an object in the light', async ({ page, context }) => {
+  await pretendItIs(page, MIDSUMMER_NOON);
+  await openAr(page);
+  await createScene(page, 'Midday');
+  await saveSpot(page, context, ONE_STEP_AWAY);
+  await placeCube(page);
+  await page.locator('[data-action="clear-selection"]').click();
+
+  await expect.poll(async () => (await shadowsOnScreen(page)).pixels, 'the ground is drawn').toBeGreaterThan(100);
+  await shot(page, '79-midday-shadow');
+  const cube = await cubeOnScreen(page);
+  const { columnsWithoutSun } = await shadowsOnScreen(page);
+  const unexplained = columnsWithoutSun.filter((column) => Math.abs(column - cube.middle) > cube.width / 2 + 5);
+  expect(unexplained, 'columns of the screen with a shadow that nothing throws').toEqual([]);
 });
 
 test('a phone that cannot make a shadow map still gets soft spots under the objects', async ({ page }) => {
