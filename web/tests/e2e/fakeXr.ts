@@ -12,6 +12,7 @@ export interface FakeWorld {
   refusal: string | null;
   answerAfterMs: number;
   restartsGraphics: boolean;
+  pausesPage: boolean;
 }
 
 interface FakeXrState {
@@ -38,11 +39,13 @@ const START: FakeWorld = {
   refusal: null,
   answerAfterMs: 0,
   restartsGraphics: false,
+  pausesPage: false,
 };
 
 // A stand-in for the browser's WebXR, which has no device on a computer. It keeps to the parts of the standard that
 // the app relies on: a tap is needed, one session at a time, only features that were asked for, no pictures before
-// there is a layer or while hidden, no pose at first, and an overlay in the top layer. It draws on the page's canvas.
+// there is a layer or while hidden, no pose at first, and an overlay in the top layer. A browser may also stop the
+// page's own pictures during a session, which `pausesPage` does. It draws on the page's canvas.
 export async function installFakeXr(page: Page, changes: Partial<FakeWorld> = {}): Promise<void> {
   await page.addInitScript((world: FakeWorld) => {
     const win = window as unknown as FakeWindow;
@@ -58,6 +61,16 @@ export async function installFakeXr(page: Page, changes: Partial<FakeWorld> = {}
     };
     win.fakeXr = state;
     let isBusy = false;
+
+    const nextPicture = window.requestAnimationFrame.bind(window);
+    let heldBack: FrameRequestCallback[] = [];
+    window.requestAnimationFrame = (callback) =>
+      world.pausesPage && state.sessionsOpen > 0 ? -heldBack.push(callback) : nextPicture(callback);
+    const letThePageGoOn = () => {
+      const callbacks = heldBack;
+      heldBack = [];
+      callbacks.forEach((callback) => nextPicture(callback));
+    };
 
     const refuse = (name: string) => new DOMException('The fake said no', name);
 
@@ -144,6 +157,7 @@ export async function installFakeXr(page: Page, changes: Partial<FakeWorld> = {}
           hideOverlay();
           state.sessionsOpen--;
           isBusy = false;
+          letThePageGoOn();
           happenings.dispatchEvent(new Event('end'));
         },
       });
@@ -165,14 +179,14 @@ export async function installFakeXr(page: Page, changes: Partial<FakeWorld> = {}
       };
       const showPictures = (timeMs: number) => {
         if (isOver) return;
-        requestAnimationFrame(showPictures);
+        nextPicture(showPictures);
         if (!layer || session.visibilityState === 'hidden') return;
         const callbacks = waiting;
         waiting = [];
         const frame = { getViewerPose: viewerPose, getHitTestResults: groundAhead };
         callbacks.forEach((callback) => callback(timeMs, frame));
       };
-      requestAnimationFrame(showPictures);
+      nextPicture(showPictures);
       state.sessionsOpen++;
       state.startSpaceAgain = () => space.dispatchEvent(new Event('reset'));
       state.endSession = () => void session.end();

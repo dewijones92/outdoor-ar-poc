@@ -126,7 +126,7 @@ test('an object stays where it is while the person walks past it and up to it', 
 });
 
 test('nothing is placed before the ground is found, or by a tap on a button', async ({ page }) => {
-  await openWalkable(page);
+  await openWalkable(page, { pausesPage: true });
   await createScene(page, 'Walk');
   await startWalking(page);
   await page.locator('[data-action="show-assets"]').click();
@@ -148,6 +148,8 @@ test('nothing is placed before the ground is found, or by a tap on a button', as
 
   await page.mouse.click(MIDDLE, 457);
   await expect(page.locator('#selected-name')).toHaveText('Meter Cube');
+  await page.locator('#walk-stop').click();
+  await expectLookingAround(page);
 });
 
 test('every sheet can be reached and used while walking', async ({ page }) => {

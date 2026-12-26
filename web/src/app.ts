@@ -97,7 +97,7 @@ export class App {
     this.walk = new WalkUi(this.engine, {
       renderer: () => this.renderer,
       diagnostics,
-      draw: (target) => this.draw(target),
+      draw: (target) => this.drawWalk(target),
       releaseCamera: () => this.releaseCamera(),
       backToLookingAround: () => this.backToLookingAround(),
       onChanged: () => this.renderHud(),
@@ -256,6 +256,11 @@ export class App {
   private readonly frame = () => {
     requestAnimationFrame(this.frame);
     if (this.suspended) return;
+    this.keepUp();
+    if (!this.walk.isDrawing) this.draw(null);
+  };
+
+  private keepUp(): void {
     this.syncSurvey();
     this.retryPendingWrites();
     this.retryPendingRemovals();
@@ -266,8 +271,12 @@ export class App {
       this.persistActiveScene();
       this.renderHud();
     }
-    if (!this.walk.isDrawing) this.draw(null);
-  };
+  }
+
+  private drawWalk(target: DrawTarget): void {
+    if (!this.suspended) this.keepUp();
+    this.draw(target);
+  }
 
   private draw(target: DrawTarget | null): void {
     const draws = this.engine.draws(performance.now());
