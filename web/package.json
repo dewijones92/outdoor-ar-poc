@@ -12,6 +12,7 @@
     "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@8thwall/engine-binary": "1.0.0",
     "@playwright/test": "^1.49.1",
     "@vite-pwa/assets-generator": "^0.2.6",
     "typescript": "~5.7.2",
