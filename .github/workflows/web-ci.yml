@@ -58,7 +58,7 @@ jobs:
 
       - name: Upload the Kotlin/JS yarn lock
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: kotlin-js-store
           path: kotlin-js-store/
@@ -100,7 +100,7 @@ jobs:
           WEB_BASE: /
 
       - name: Hand both versions to the browser tests
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: web-sites
           path: |
@@ -202,7 +202,7 @@ jobs:
 
       - name: Hand over the pictures to approve
         if: ${{ failure() && steps.pictures.outputs.found == 'true' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: new-pictures
           path: web/pictures-to-approve/
@@ -212,7 +212,7 @@ jobs:
 
       - name: Upload Playwright screenshots and report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: web-playwright-${{ matrix.part }}
           path: |
@@ -305,7 +305,7 @@ jobs:
 
       - name: Upload what the browser saw
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: web-live-site
           path: |
