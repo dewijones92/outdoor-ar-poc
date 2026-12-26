@@ -16,14 +16,17 @@ import { buzz } from './haptics';
 import { askToKeepStorage } from './keepStorage';
 import { LensUi } from './lensUi';
 import { drawAssetPictures } from './render/assetPictures';
-import { SceneRenderer } from './render/sceneRenderer';
+import { SceneRenderer, type DrawTarget } from './render/sceneRenderer';
 import { askForNewName, askToDelete } from './sceneSheets';
 import { SCENE_KEY_PREFIX, SceneStore } from './sceneStore';
 import { openSheet } from './sheets';
+import { LocationPermission } from './sensors/locationPermission';
 import { requestMotionPermission, startOrientation, type OrientationFeed } from './sensors/orientation';
 import { SurveyRun } from './sensors/survey';
 import { SphereUi } from './sphere/sphereUi';
 import { ScreenAwake } from './wakeLock';
+import type { OtherApps } from './walk/otherApps';
+import { WalkUi } from './walk/walkUi';
 
 const MOTION_PROBE_MS = 2_500;
 const COMPASS_PROBE_MS = 4_000;
@@ -51,6 +54,8 @@ export class App {
   private readonly awake = new ScreenAwake(navigator.wakeLock);
   private readonly lens: LensUi;
   private readonly sphere: SphereUi;
+  private readonly walk: WalkUi;
+  private readonly location = new LocationPermission();
   private readonly assetImages = new Map<string, HTMLImageElement>();
   private assetPicturesAsked = false;
   private keepStorageAsked = false;
@@ -78,6 +83,7 @@ export class App {
   constructor(
     private readonly notices: CapabilityNotices,
     private readonly diagnostics: Diagnostics,
+    private readonly otherApps: OtherApps,
   ) {
     this.store = new SceneStore(window.localStorage);
     this.lens = new LensUi(this.engine, this.texts, diagnostics.fact, () => this.renderHud());
@@ -86,7 +92,17 @@ export class App {
       diagnostics,
       onChanged: () => this.renderHud(),
       onKept: () => this.askOnceToKeepStorage(),
+      openOtherApp: (action) => otherApps.open(action),
     });
+    this.walk = new WalkUi(this.engine, {
+      renderer: () => this.renderer,
+      diagnostics,
+      draw: (target) => this.draw(target),
+      releaseCamera: () => this.releaseCamera(),
+      backToLookingAround: () => this.backToLookingAround(),
+      onChanged: () => this.renderHud(),
+    });
+    otherApps.leaveFirstWith(() => this.walk.leaveForOtherApp());
   }
 
   async start(): Promise<void> {
@@ -118,6 +134,8 @@ export class App {
     this.resize();
     window.addEventListener('resize', () => this.resize());
     requestAnimationFrame(this.frame);
+    this.walk.bind();
+    void this.location.watch();
     void this.sphere.findKept();
   }
 
@@ -148,6 +166,10 @@ export class App {
     this.orientation?.stop();
     this.orientation = startOrientation(this.engine, this.diagnostics.motion, () => this.orientationReadings++);
     void this.awake.keep();
+    if (this.walk.isOff) this.startCamera();
+  }
+
+  private startCamera(): void {
     const generation = ++this.cameraGeneration;
     void startRearCamera(
       this.video,
@@ -169,13 +191,8 @@ export class App {
   private stopSensors(): void {
     this.orientation?.stop();
     this.orientation = null;
-    this.cameraGeneration++;
     void this.awake.letGo();
-    this.stopFollowingPicture?.();
-    this.stopFollowingPicture = null;
-    this.engine.pictureStopped();
-    stopCamera(this.video);
-    this.diagnostics.cameraStopped();
+    this.releaseCamera();
     this.diagnostics.framesPaused();
     if (this.survey) {
       console.info(`[survey] paused id=${this.survey.surveyId}`);
@@ -184,11 +201,26 @@ export class App {
     }
   }
 
+  private releaseCamera(): void {
+    this.cameraGeneration++;
+    this.stopFollowingPicture?.();
+    this.stopFollowingPicture = null;
+    this.engine.pictureStopped();
+    stopCamera(this.video);
+    this.diagnostics.cameraStopped();
+  }
+
+  private backToLookingAround(): void {
+    this.resize();
+    if (!this.suspended && !this.stopped) this.startCamera();
+  }
+
   private suspend(reason: string): void {
     if (this.suspended || this.stopped) return;
     this.suspended = true;
     console.info(`[app] suspend reason=${reason} pendingWrites=${this.pendingWrites.size}`);
     this.persistActiveScene(true);
+    this.walk.interrupt();
     this.stopSensors();
     this.engine.pause();
   }
@@ -234,10 +266,14 @@ export class App {
       this.persistActiveScene();
       this.renderHud();
     }
-    const draws = this.engine.draws(performance.now());
-    this.renderer?.draw(draws, this.sphere.draw());
-    this.diagnostics.frame(this.engine, this.survey !== null);
+    if (!this.walk.isDrawing) this.draw(null);
   };
+
+  private draw(target: DrawTarget | null): void {
+    const draws = this.engine.draws(performance.now());
+    this.renderer?.draw(draws, this.sphere.draw(), target);
+    this.diagnostics.frame(this.engine, this.survey !== null);
+  }
 
   private resize(): void {
     const ratio = window.devicePixelRatio || 1;
@@ -255,6 +291,7 @@ export class App {
     }
     if (id !== 0 && !this.survey) {
       this.survey = new SurveyRun(this.engine, id, {
+        mayUseLocation: () => this.walk.isOff || !this.location.wouldAsk,
         onChanged: () => {
           this.persistActiveScene(true);
           this.renderHud();
@@ -497,6 +534,8 @@ export class App {
     banner.textContent = bannerText ?? '';
     banner.hidden = !bannerText;
 
+    this.walk.render();
+
     const open = view.sceneName != null;
     const aligning = view.tool === 'align';
     const lensHasTheBar = this.lens.render();
@@ -518,8 +557,8 @@ export class App {
       'new-scene': () => this.showScenes(true),
       'show-assets': () => this.showAssets(),
       'toggle-align': () => this.engine.toggleAlign(),
-      'save-spot': () => this.engine.saveSpot(),
-      'locate-again': () => this.engine.locateAgain(),
+      'save-spot': () => this.withLocation(() => this.engine.saveSpot()),
+      'locate-again': () => this.withLocation(() => this.engine.locateAgain()),
       'close-scene': () => {
         this.beforeSceneSwitch();
         this.engine.closeScene();
@@ -538,6 +577,7 @@ export class App {
       'cancel-lens': () => this.engine.cancelLensSetup(),
       'reset-lens': () => this.lens.reset(),
       ...this.sphere.actions,
+      ...this.walk.actions,
     };
     document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((control) => {
       const action = control.dataset.action ?? '';
@@ -555,16 +595,25 @@ export class App {
     });
     element<HTMLFormElement>('new-scene-form').addEventListener('submit', (event) => {
       event.preventDefault();
-      const input = element<HTMLInputElement>('new-scene-name');
-      this.beforeSceneSwitch();
-      const file = this.engine.createScene(input.value, Date.now());
-      input.value = '';
-      this.writeAndRefresh(file, 'created');
-      this.renderHud();
       element<HTMLDialogElement>('scenes-dialog').close();
+      this.withLocation(() => this.createScene());
     });
     this.renderAssetPicker();
     this.sphere.bind();
+  }
+
+  private withLocation(action: () => void): void {
+    if (this.location.wouldAsk) this.otherApps.open(action);
+    else action();
+  }
+
+  private createScene(): void {
+    const input = element<HTMLInputElement>('new-scene-name');
+    this.beforeSceneSwitch();
+    const file = this.engine.createScene(input.value, Date.now());
+    input.value = '';
+    this.writeAndRefresh(file, 'created');
+    this.renderHud();
   }
 
   private showScenes(focusName = false): void {

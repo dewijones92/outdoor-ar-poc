@@ -104,6 +104,10 @@ export class Diagnostics {
     return this.core.isRecording();
   }
 
+  get isRecordingVideo(): boolean {
+    return this.isRecording && this.video !== null;
+  }
+
   get isAtTimeLimit(): boolean {
     return this.core.isAtTimeLimit(performance.now());
   }
@@ -175,6 +179,7 @@ export class Diagnostics {
     }
     this.video = new CameraVideo(type, (chunk, name) => this.store.addVideo(chunk, name, this.core.factList()));
     if (this.stream) this.video.cameraStarted(this.stream);
+    else this.event('camera-video', 'the camera is not on, so its picture starts when it is');
   }
 
   private savePart(): void {

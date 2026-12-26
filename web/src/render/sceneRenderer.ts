@@ -4,6 +4,11 @@ import { SpherePainter } from './spherePainter';
 
 const SMALLEST_WEBGL2_LIMIT = 2_048;
 
+export interface DrawTarget {
+  readonly framebuffer: WebGLFramebuffer | null;
+  readonly viewport: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+}
+
 export class SceneRenderer {
   // With antialiasing the browser averages the colours at an edge, and that average is only right for premultiplied
   // colour: otherwise the edge of an object over nothing, or over a half see-through picture, comes out dark.
@@ -23,7 +28,7 @@ export class SceneRenderer {
 
   private constructor(
     private readonly canvas: HTMLCanvasElement,
-    private readonly gl: WebGL2RenderingContext,
+    readonly gl: WebGL2RenderingContext,
     private painter: MeshPainter | null,
     private readonly onRebuilt: () => void,
   ) {
@@ -37,7 +42,6 @@ export class SceneRenderer {
       this.canvas.width = widthPx;
       this.canvas.height = heightPx;
     }
-    this.gl.viewport(0, 0, widthPx, heightPx);
   }
 
   showSphere(picture: HTMLCanvasElement): void {
@@ -53,12 +57,19 @@ export class SceneRenderer {
     this.spherePainter?.hide();
   }
 
-  draw(draws: readonly WebDraw[], sphere: WebSphereDraw | null = null): void {
+  draw(draws: readonly WebDraw[], sphere: WebSphereDraw | null = null, target: DrawTarget | null = null): void {
     if (!this.painter) return;
+    const { x, y, width, height } = target?.viewport ?? { x: 0, y: 0, ...this.size };
+    this.gl.bindFramebuffer(this.gl.FRAMEBUFFER, target?.framebuffer ?? null);
+    this.gl.viewport(x, y, width, height);
     this.gl.clearColor(0, 0, 0, 0);
     this.gl.clear(this.gl.COLOR_BUFFER_BIT | this.gl.DEPTH_BUFFER_BIT);
     if (sphere) this.spherePainter?.draw(sphere);
     this.painter.draw(draws);
+  }
+
+  private get size(): { width: number; height: number } {
+    return { width: this.canvas.width, height: this.canvas.height };
   }
 
   dispose(): void {
@@ -80,7 +91,6 @@ export class SceneRenderer {
   private readonly onRestored = (): void => {
     try {
       this.painter = new MeshPainter(this.gl);
-      this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
       console.info('dewidebug [render] the graphics context is back and everything was built again');
     } catch (error) {
       console.error('dewidebug [render] could not build everything again', error);

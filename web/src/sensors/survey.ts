@@ -10,6 +10,7 @@ type CompassEvent = DeviceOrientationEvent & {
 };
 
 export interface SurveyCallbacks {
+  readonly mayUseLocation: () => boolean;
   readonly onChanged: () => void;
   readonly onLocationDenied: () => void;
   readonly onFix: (coords: GeolocationCoordinates, ageMs: number) => void;
@@ -40,6 +41,11 @@ export class SurveyRun {
     this.timeoutHandle = window.setTimeout(() => this.finish('timeout'), SURVEY_TIMEOUT_MS);
     if (!('geolocation' in navigator)) {
       this.fail('LocationOff');
+      return;
+    }
+    if (!this.callbacks.mayUseLocation()) {
+      console.info(`dewidebug [survey] location not asked for while walking around id=${this.surveyId}`);
+      this.fail('PermissionMissing');
       return;
     }
     this.watchId = navigator.geolocation.watchPosition(this.onPosition, this.onPositionError, {
