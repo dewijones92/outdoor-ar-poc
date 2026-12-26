@@ -1,6 +1,9 @@
 package com.dewijones.outdoorar.ar.scene
 
+import com.dewijones.outdoorar.ar.scene.mesh.MeshData
 import com.dewijones.outdoorar.ar.scene.mesh.ProceduralMeshCatalog
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -8,12 +11,41 @@ import kotlin.test.assertTrue
 
 class ProceduralMeshCatalogTest {
     @Test
-    fun catalogDefinesExactlyThirtyAssetsWithExpectedCategoryDistribution() {
-        assertEquals(30, AssetId.entries.size)
-        assertEquals(6, AssetId.byCategory(AssetCategory.ANIMALS).size)
-        assertEquals(8, AssetId.byCategory(AssetCategory.ROMAN_FORT).size)
+    fun catalogDefinesExactlyThirtyTwoAssetsWithExpectedCategoryDistribution() {
+        assertEquals(32, AssetId.entries.size)
+        assertEquals(7, AssetId.byCategory(AssetCategory.ANIMALS).size)
+        assertEquals(9, AssetId.byCategory(AssetCategory.ROMAN_FORT).size)
         assertEquals(8, AssetId.byCategory(AssetCategory.GARDEN).size)
         assertEquals(8, AssetId.byCategory(AssetCategory.CALIBRATION).size)
+    }
+
+    @Test
+    fun theWellIsAsTallAsAPersonCanReachAndHasDarkWaterInsideItsWall() {
+        val well = ProceduralMeshCatalog.meshFor(AssetId.ROMAN_WELL)
+
+        assertEquals(2.42f, well.highest(), 1e-3f)
+        val water =
+            (0 until well.vertexCount).filter { vertex ->
+                val red = well.colors[vertex * 3]
+                val green = well.colors[vertex * 3 + 1]
+                val blue = well.colors[vertex * 3 + 2]
+                blue > red * 2f && blue > green && green < 0.2f
+            }
+        assertTrue(water.isNotEmpty(), "no water")
+        assertTrue(water.all { abs(well.positions[it * 3 + 1] - 0.45f) < 1e-4f }, "the water is level, below the rim")
+        assertTrue(water.all { hypot(well.positions[it * 3], well.positions[it * 3 + 2]) < 0.56f })
+    }
+
+    @Test
+    fun theFishIsLongAndThinSeenFromItsSideAndFloatsJustAboveTheGround() {
+        val fish = ProceduralMeshCatalog.meshFor(AssetId.FISH)
+        val aboveTheShadow = (0 until fish.vertexCount).filter { fish.positions[it * 3 + 1] > 0.01f }
+        val sideways = aboveTheShadow.map { abs(fish.positions[it * 3 + 2]) }
+        val along = aboveTheShadow.map { fish.positions[it * 3] }
+
+        assertEquals(0.10f, aboveTheShadow.minOf { fish.positions[it * 3 + 1] }, 1e-3f)
+        assertEquals(0.73f, along.max() - along.min(), 1e-3f)
+        assertTrue(sideways.max() * 2f < 0.31f, "it is as wide as ${sideways.max() * 2f}")
     }
 
     @Test
@@ -52,4 +84,6 @@ class ProceduralMeshCatalogTest {
         assertTrue(ring.vertexCount >= 60)
         assertTrue(ring.boundingRadius > 0.8f)
     }
+
+    private fun MeshData.highest(): Float = (0 until vertexCount).maxOf { positions[it * 3 + 1] }
 }

@@ -43,11 +43,34 @@ test('every object in the picker shows its own picture', async ({ page }) => {
   await page.locator('[data-action="show-assets"]').click();
 
   const pictures = page.locator('#asset-groups img:not([hidden])');
-  await expect(pictures).toHaveCount(30, { timeout: 20_000 });
+  await expect(pictures).toHaveCount(32, { timeout: 20_000 });
   const sources = await pictures.evaluateAll((images) => images.map((image) => (image as HTMLImageElement).src));
   expect(sources.every((source) => source.startsWith('data:image/png'))).toBe(true);
-  expect(new Set(sources).size).toBe(30);
+  expect(new Set(sources).size).toBe(32);
   await shot(page, '09-object-picker');
+});
+
+test('a Roman well and a fish stand on the ground in front of the person', async ({ page }) => {
+  await page.goto('./');
+  await holdPhoneUpright(page);
+  await startAr(page);
+  await createScene(page, 'Well and fish');
+  await waitForNoticesToGo(page);
+
+  let painted = 0;
+  for (const [name, x, y] of [
+    ['Roman Well', 0.62, 0.68],
+    ['Fish', 0.25, 0.8],
+  ] as const) {
+    await page.locator('[data-action="show-assets"]').click();
+    await page.locator('#assets-dialog').getByRole('button', { name }).click();
+    await page.mouse.click(412 * x, 915 * y);
+    await expect(page.locator('#selected-name')).toHaveText(name);
+    await expect.poll(() => paintedPixels(page)).toBeGreaterThan(painted + 1_000);
+    painted = await paintedPixels(page);
+  }
+  await page.locator('[data-action="clear-selection"]').click();
+  await shot(page, '32-roman-well-and-fish');
 });
 
 test('renaming and deleting a scene happen in sheets inside the app', async ({ page }) => {

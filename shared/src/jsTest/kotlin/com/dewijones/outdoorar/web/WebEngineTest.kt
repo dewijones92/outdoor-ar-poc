@@ -18,7 +18,7 @@ class WebEngineTest {
         assertEquals("walk-around-ar", capabilityTexts().last().id)
 
         val assets = assetCatalog()
-        assertEquals(30, assets.size)
+        assertEquals(32, assets.size)
         assets.forEach { asset ->
             val mesh = assertNotNull(meshFor(asset.id), "No mesh for ${asset.id}")
             assertTrue(mesh.vertexCount > 0)
