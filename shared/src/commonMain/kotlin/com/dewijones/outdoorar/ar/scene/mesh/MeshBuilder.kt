@@ -119,11 +119,11 @@ class MeshBuilder {
     fun addPart(
         at: Vec3,
         turn: Degrees = Degrees.ZERO,
-        build: MeshBuilder.() -> Unit,
+        addThings: MeshBuilder.() -> Unit,
     ) {
         val outer = part
         part = Part(outer.place(at), outer.turn + turn)
-        build()
+        addThings()
         part = outer
     }
 

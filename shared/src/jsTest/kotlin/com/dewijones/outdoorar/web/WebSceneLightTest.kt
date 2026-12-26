@@ -74,7 +74,7 @@ class WebSceneLightTest {
     }
 
     private fun lampLight(): ByteArray {
-        val colour = byteArrayOf(130.toByte(), 115, 105, 255.toByte())
+        val colour = byteArrayOf(118, 104, 95, 255.toByte())
         return ByteArray(160 * 90 * 4) { colour[it % 4] }
     }
 
