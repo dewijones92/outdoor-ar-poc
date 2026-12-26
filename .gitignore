@@ -65,3 +65,5 @@ web/dist/
 web/dev-dist/
 web/test-results/
 web/playwright-report/
+web/sites/
+web/pictures-to-approve/

@@ -38,11 +38,17 @@ npx playwright install chromium webkit
 npm run test:e2e
 ```
 
+`npm run test:update` needs the site of the version before in `web/sites/before`, and `npm run test:pictures` only fits the pictures that CI makes. `phonetest` needs an emulator. CI runs all three.
+
 ## Rules of This Repository
 
 - **Tests for the pure brain** use `kotlin.test` in `shared/src/commonTest` and must pass on both the JVM and JS. Tests for
   Android-side code use JUnit in `app/src/test`. Maths, coordinate transforms and tracking states need edge cases with a known
   answer.
+- **An update must never break what worked or lose what people made** (see [docs/testing-pyramid.md](docs/testing-pyramid.md) and
+  [docs/adr/0014-testing-pyramid.md](docs/adr/0014-testing-pyramid.md)). A repair starts with a failing test, at the lowest level
+  that can show the fault. A change to stored data keeps the update test and every frozen sample green: add samples, never change
+  old ones. Look at every new picture before you approve it. Never add a retry, or make a test looser, to get it green.
 - **Commit messages are Conventional Commits** too, not only pull request titles.
 - **A comment is welcome for one thing only:** maths, OpenGL or EGL order, or a hardware quirk that the code cannot show.
 - **A decision about tracking, rendering, a dependency or how this repository runs** gets a record in `docs/adr/`, in the same

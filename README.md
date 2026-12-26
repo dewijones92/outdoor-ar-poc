@@ -33,7 +33,7 @@ The app matches itself to the phone's camera while you turn, so objects stay put
 
 When the browser lacks something, a short notice says what is missing and what that means; tap it for the [capabilities page](web/capabilities.html), which explains each one. The Android app is still the full experience.
 
-Each pull request's `web-ci` run builds the site and uploads it as the `github-pages` artifact, along with Playwright screenshots in `web-playwright`.
+Each pull request's `web-ci` run builds the site and uploads it as the `github-pages` artifact, along with Playwright screenshots in the `web-playwright-…` artifacts.
 
 ## Modes and Capabilities
 
@@ -80,12 +80,13 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## Development Workflow
 
-Every change is a pull request, by the [rules all of Dewi's repositories share](https://github.com/dewijones92/semel-scriptum-ubique-valet). It merges when `pr-quality`, `android-ci` and `AI review` are green.
+Every change is a pull request, by the [rules all of Dewi's repositories share](https://github.com/dewijones92/semel-scriptum-ubique-valet). It merges when `pr-quality`, `android-ci`, `web-ci` and `AI review` are green.
 
 - [AGENTS.md](AGENTS.md) -- Repository rules and domain invariants for AI coding agents.
 - [docs/architecture.md](docs/architecture.md) -- Pixel 7 sensor constraints, dual-layer pipeline, anti-jump rules, and Dinefwr Park roadmap.
 - [docs/scene-editor.md](docs/scene-editor.md) -- Creating, placing, dragging, adjusting, aligning, and reopening 3D scenes, with current limits.
 - [docs/field-capture-and-releases.md](docs/field-capture-and-releases.md) -- Installing Pixel 7 APKs from GitHub Releases, Field Capture mode, Share/Drive & private GitHub upload, and CI replay.
+- [docs/testing-pyramid.md](docs/testing-pyramid.md) -- Where a test belongs, how to approve pictures, how to change stored data, and what to do when the live site fails.
 - [docs/adr/0001-hybrid-6dof-and-3dof-sky-dome.md](docs/adr/0001-hybrid-6dof-and-3dof-sky-dome.md) -- Hybrid 6DoF + 3DoF Sky Dome architecture decision.
 - [docs/adr/0002-native-kotlin-arcore-and-camerax.md](docs/adr/0002-native-kotlin-arcore-and-camerax.md) -- Native Kotlin, Jetpack Compose, ARCore, CameraX, and OpenGL ES choice.
 - [docs/adr/0003-pr-only-quality-gates.md](docs/adr/0003-pr-only-quality-gates.md) -- PR-only workflow and automated quality gates.
@@ -98,6 +99,7 @@ Every change is a pull request, by the [rules all of Dewi's repositories share](
 - [docs/adr/0010-web-picture-lens-delay-and-solid-shell.md](docs/adr/0010-web-picture-lens-delay-and-solid-shell.md) -- Web lens and picture delay, graphics loss, new versions, and Safari's engine in CI.
 - [docs/adr/0011-web-360-picture.md](docs/adr/0011-web-360-picture.md) -- The 360 picture in the web app: behind the objects, which pictures are accepted, and what is kept on the phone.
 - [docs/adr/0012-web-walk-around-ar.md](docs/adr/0012-web-walk-around-ar.md) -- Walk-around AR in the web app through WebXR: entering and leaving, one world for both modes, finding the ground, and what is still to be checked on a real phone.
+- [docs/adr/0014-testing-pyramid.md](docs/adr/0014-testing-pyramid.md) -- Which level of test catches what, and how an update is kept from breaking things or losing data.
 - [SECURITY.md](SECURITY.md) -- Privacy stance (on-device processing) and vulnerability reporting.
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -- Community participation standards.
 

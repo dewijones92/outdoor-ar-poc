@@ -68,11 +68,19 @@ You can upload capture archives directly to the private companion repository `de
 
 ## 4. Replaying Captured Traces in CI
 
-To turn a real garden capture into a deterministic JVM regression test:
+A recording from the Android app or the web app becomes a permanent regression test like this:
 
-1. Extract `sensor_trace.json` from any captured `.zip` archive.
-2. Parse it with `SensorTraceCodec.parseJson(jsonText)` and step each `SensorTraceFrame.toTrackingInput()` through `AntiJumpPoseFilter` (the same pipeline used by `SensorTraceReplayTest`).
-3. If `arcore_dataset.mp4` was captured, copy it to the Pixel 7 and load it via **ARCore Hybrid -> Replay MP4** to verify visual rendering deterministically offline.
+1. Turn it into a trace. The tool reads only `sensor_trace.json`, copies only the numbers of the motion, starts the clock at zero, and leaves coordinates, notes, scene names, dates and pictures behind:
+   ```bash
+   python3 tools/trace_from_recording.py capture_20261225_101500_abc1234.zip tent-slides-left \
+     --says "The tent slides left when the phone turns right" --from 12 --to 20
+   ```
+   Keep the part short with `--from` and `--to`, in seconds. The zip itself never goes into this repository.
+2. `RecordedProblemsReplayTest` now replays it through `SensorTraceCodec` and `AntiJumpPoseFilter`. It checks that every pose is a real direction and that looking around never lags behind the phone.
+3. Those checks hold for any recording, so they may pass although the problem is there. Add a test for what went wrong this time, see it fail, and then repair the code.
+4. If `arcore_dataset.mp4` was captured, copy it to the Pixel 7 and load it via **ARCore Hybrid -> Replay MP4** to check the picture as well.
+
+A trace holds how the phone moved and what was drawn. It cannot show a fault in the camera's picture, the screen or the browser: those need a browser test ([the testing pyramid](testing-pyramid.md)).
 
 ## 5. Recording a Problem in the Web App
 
