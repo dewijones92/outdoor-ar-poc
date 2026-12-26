@@ -7,6 +7,7 @@ import {
   logBrowser,
   paintedPixels,
   placeObject,
+  pretendItIs,
   saveSpot,
   startAr,
   waitForNoticesToGo,
@@ -16,10 +17,14 @@ import { FOUR_SIDES, FRONT, expectMiddleOfScreen, openPictureSheet, showPicture 
 const HERE = { latitude: 52.34567, longitude: -4.76543, accuracy: 4 };
 const ONE_STEP_AWAY = { latitude: 52.34568, longitude: -4.76544, accuracy: 4 };
 const SCENE = 'Picture scene';
+const SUNNY_AFTERNOON = '2025-06-21T15:00:00Z';
 
 test.use({ geolocation: HERE });
 
-test.beforeEach(({ page }) => logBrowser(page));
+test.beforeEach(async ({ page }) => {
+  logBrowser(page);
+  await pretendItIs(page, SUNNY_AFTERNOON);
+});
 
 async function openAr(page: Page): Promise<void> {
   await page.goto('./');

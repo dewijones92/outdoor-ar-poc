@@ -217,6 +217,44 @@ class SceneRayPickerTest {
         assertNull(SceneRayPicker.pickObject(viewport.raysAt(900f, 1800f), listOf(bird), transform))
     }
 
+    @Test
+    fun insideTheFortOnlyWhatIsReallyUnderTheFingerIsPicked() {
+        val fort = PlacedObject(PlacedObjectId("fort"), AssetId.SMALL_ROMAN_FORT, SceneOffsetMeters(0f, 0f, 0f))
+        val cube = PlacedObject(PlacedObjectId("cube"), AssetId.METER_CUBE, SceneOffsetMeters(1f, 0f, 3f))
+        val person = Vec3(0f, 1.5f, 6f)
+        val picked = { target: Vec3 ->
+            SceneRayPicker.pickObject(
+                sharedRay(person, requireNotNull((target - person).toUnitOrNull())),
+                listOf(fort, cube),
+            )
+        }
+
+        assertEquals(cube.id, picked(Vec3(1f, 0.5f, 3f)))
+        assertNull(picked(Vec3(0.2f, 0f, 5f)), "the ground of the yard is free")
+        assertNull(picked(Vec3(0f, 20f, 5f)), "so is the sky above it")
+        assertEquals(fort.id, picked(Vec3(-14f, 1.5f, 8f)), "its wall is not")
+    }
+
+    @Test
+    fun aTurnedAndShrunkenFortIsHitWhereItIsDrawn() {
+        val fort =
+            PlacedObject(
+                id = PlacedObjectId("fort"),
+                assetId = AssetId.SMALL_ROMAN_FORT,
+                position = SceneOffsetMeters(0f, 0f, 0f),
+                yaw = Degrees(60f),
+                scale = PositiveScale.clamped(0.5f),
+            )
+        val transform = SceneTransform(heading = Degrees(30f))
+        val distanceFrom = { x: Float ->
+            val towardsFort = if (x > 0f) -UnitVec3.UNIT_X else UnitVec3.UNIT_X
+            SceneRayPicker.pick(sharedRay(Vec3(x, 1f, 0f), towardsFort), listOf(fort), transform)?.distance?.value
+        }
+
+        assertEquals(20.3f, requireNotNull(distanceFrom(-20f)), 0.1f, "through the gate up to the standard")
+        assertEquals(12.9f, requireNotNull(distanceFrom(20f)), 0.1f, "up to the wall at the back")
+    }
+
     private fun sharedRay(
         origin: Vec3,
         direction: UnitVec3,

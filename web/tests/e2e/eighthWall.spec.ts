@@ -320,4 +320,10 @@ test('the experiment fits a phone 360 pixels wide', async ({ page }) => {
   }
   expect((await page.locator('.hud').boundingBox())?.height).toBeLessThan(280);
   await shot(page, '66-experiment-on-a-narrow-phone');
+
+  await page.locator('[data-action="take-photo"]').click();
+  await expect(page.locator('#photo-advice')).toContainText('Take a screenshot');
+  await expect(page.locator('#walk-stop')).toBeHidden({ timeout: 8_000 });
+  await shot(page, '78-experiment-controls-hidden');
+  await expect(page.locator('#walk-stop'), 'the controls come back').toBeVisible({ timeout: 10_000 });
 });

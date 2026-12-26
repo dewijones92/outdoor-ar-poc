@@ -19,6 +19,7 @@ The app then spends up to 15 seconds finding your position with GPS and north wi
 
 - Ground objects stand where your touch meets the ground, between 1 m and 15 m away. If you tap at or above the horizon, the object goes 3.5 m away in that direction.
 - The Fish is a ground object: it swims just above the ground. The Roman Well stands on it and is about as tall as a person can reach.
+- **Small Roman fort** is about 34 m across. Tap where you want its gate, with about 30 m of space behind it. The gate goes there, at least 10 m away, and faces you. Use **Walk around**, or ARCore Hybrid, to go in.
 - Sky objects (Bird, Crow and Floating Ring) go 12 m away in the direction you tapped.
 
 ### Drag an object
@@ -28,6 +29,8 @@ Put a finger on an object and drag. It is selected and moves until you lift your
 - Ground objects keep their height. Drag left or right to swing one around you, down to bring it closer and up to send it further away, between 1 m and 15 m. You can grab any part of the object, including the top of something tall.
 - A ground object whose base is level with the phone or higher, such as a cat lifted into a tree, only swings left and right. Its distance stays the same. Use **Z-**, **Z+**, **X-** and **X+** to change it.
 - Sky objects stay the same distance away and follow your finger.
+
+To move the Small Roman fort, tap one of its walls first and then drag the wall. Until it is selected, a drag on it counts as a drag where there is no object, so that you can look around and place things inside it.
 
 Dragging where there is no object nudges the yaw, as it does with no scene open.
 
@@ -67,6 +70,14 @@ Tap **Align** to show these controls:
 - **Left**, **Right**, **Nearer** and **Further** move the whole scene 0.5 m relative to the way you are facing. This corrects GPS error for now and is not saved. Nudging or rotating a scene from its saved spot updates the top status card to show it has been adjusted until you tap **Save this spot** or **Locate again**.
 - **Locate again** repeats the measurement and places the scene again.
 - **Save this spot** keeps the scene where you see it now. Use it after correcting the position, or to give an older scene a saved spot.
+
+## Taking a Photo in the Web App
+
+Tap **Photo** at the top of the camera view. You get the camera's picture with the objects in it and without buttons, to share, save or delete. While you walk around, the app cannot see the camera's picture, so the buttons go away for 7 seconds and you take a screenshot with the phone's own buttons.
+
+## Light and Shadows in the Web App
+
+When a scene stands at its saved spot, light and shadows come from where the sun is at that moment. Otherwise the light is soft and comes from high up. The app cannot see clouds, so on a grey day its shadows are stronger than the real ones.
 
 ## Current Limits
 

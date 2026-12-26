@@ -159,6 +159,7 @@ enum class AssetId(
     STONE_CAIRN("Stone Cairn", AssetCategory.ROMAN_FORT),
     STONE_ARCHWAY("Stone Archway", AssetCategory.ROMAN_FORT),
     ROMAN_WELL("Roman Well", AssetCategory.ROMAN_FORT),
+    SMALL_ROMAN_FORT("Small Roman fort", AssetCategory.ROMAN_FORT),
 
     OAK_TREE("Oak Tree", AssetCategory.GARDEN),
     LAUREL_BUSH("Laurel Bush", AssetCategory.GARDEN),

@@ -12,6 +12,7 @@ import com.dewijones.outdoorar.ar.scene.mesh.GroundReference
 import com.dewijones.outdoorar.ar.scene.mesh.SceneDragStep
 import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectDrag
 import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectDragger
+import com.dewijones.outdoorar.ar.scene.mesh.SceneRayPicker
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.test.Test
@@ -169,6 +170,30 @@ class SceneObjectDraggerTest {
     fun grabReturnsNullWhenNothingIsUnderTheFinger() {
         val cube = objectAt(Vec3(1f, 0.4f, -2f), AssetId.METER_CUBE)
         assertNull(SceneObjectDragger.grab(viewport.raysAt(540f, 100f), listOf(cube), transform))
+    }
+
+    @Test
+    fun theFortMovesOnlyOnceItIsSelectedAndThenByTheWallUnderTheFinger() {
+        val middle = Vec3(camera.x, 0f, camera.z - 22f)
+        val fort =
+            PlacedObject(
+                id = PlacedObjectId("fort"),
+                assetId = AssetId.SMALL_ROMAN_FORT,
+                position = transform.toLocal(middle, AnchorKind.GROUND_6DOF),
+                yaw = -transform.heading,
+            )
+        val touch = touchAt(bearing = 22f, pitch = 0f)
+        val distance = requireNotNull(SceneRayPicker.pick(touch, listOf(fort), transform)).distance.value
+        assertEquals(8.4f, distance, 0.15f, "a tower of the gate")
+
+        assertNull(SceneObjectDragger.grab(touch, listOf(fort), transform))
+        val drag = requireNotNull(SceneObjectDragger.grab(touch, listOf(fort), transform, selectedId = fort.id))
+        assertVecEquals(middle, worldPosition(step(drag, fort, touch)))
+
+        val moved = step(drag, fort, touchAt(bearing = 35f, pitch = 0f))
+        val heldBefore = fromCamera(bearing = 22f, distance = distance, y = 0f)
+        val heldAfter = fromCamera(bearing = 35f, distance = distance, y = 0f)
+        assertVecEquals(middle + heldAfter - heldBefore, worldPosition(moved))
     }
 
     private fun grab(

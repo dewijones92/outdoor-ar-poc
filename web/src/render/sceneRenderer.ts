@@ -1,5 +1,5 @@
-import type { WebDraw, WebSphereDraw } from '../brain';
-import { MeshPainter } from './meshPainter';
+import type { WebSphereDraw } from '../brain';
+import { MeshPainter, type Scenery } from './meshPainter';
 import type { RealDepth } from './realDepthTexture';
 import { SpherePainter } from './spherePainter';
 
@@ -16,6 +16,10 @@ export interface DrawTarget {
   readonly framebuffer: WebGLFramebuffer | null;
   readonly viewport: DrawArea;
   readonly realDepth: RealDepth | null;
+}
+
+export interface ScenePicture extends Scenery {
+  readonly sphere: WebSphereDraw | null;
 }
 
 export class SceneRenderer {
@@ -66,20 +70,30 @@ export class SceneRenderer {
     this.spherePainter?.hide();
   }
 
-  draw(draws: readonly WebDraw[], sphere: WebSphereDraw | null = null, target: DrawTarget | null = null): void {
+  draw(picture: ScenePicture, target: DrawTarget | null = null): void {
     if (!this.painter) return;
-    const area = target?.viewport ?? { x: 0, y: 0, ...this.size };
-    this.gl.bindFramebuffer(this.gl.FRAMEBUFFER, target?.framebuffer ?? null);
-    this.gl.viewport(area.x, area.y, area.width, area.height);
-    this.gl.clearColor(0, 0, 0, 0);
-    this.gl.clear(this.gl.COLOR_BUFFER_BIT | this.gl.DEPTH_BUFFER_BIT);
-    if (sphere) this.spherePainter?.draw(sphere);
-    if (target?.realDepth) this.painter.drawBehind(draws, target.realDepth, area);
-    else this.painter.draw(draws);
+    const area = target?.viewport ?? this.wholeCanvas;
+    this.painter.prepare(picture.shadows);
+    this.startPicture(target?.framebuffer ?? null, area);
+    if (picture.sphere) this.spherePainter?.draw(picture.sphere);
+    if (target?.realDepth) this.painter.drawBehind(picture, target.realDepth, area);
+    else this.painter.draw(picture);
   }
 
-  private get size(): { width: number; height: number } {
-    return { width: this.canvas.width, height: this.canvas.height };
+  clear(): void {
+    this.startPicture(null, this.wholeCanvas);
+  }
+
+  private startPicture(framebuffer: WebGLFramebuffer | null, area: DrawArea): void {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.viewport(area.x, area.y, area.width, area.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  }
+
+  private get wholeCanvas(): DrawArea {
+    return { x: 0, y: 0, width: this.canvas.width, height: this.canvas.height };
   }
 
   dispose(): void {

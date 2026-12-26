@@ -36,7 +36,16 @@ export interface XrDepthInformation {
   readonly normDepthBufferFromNormView: { readonly matrix: Float32Array };
 }
 
+export type XrLightProbe = EventTarget;
+
+// The first three numbers are the light from all around, as red, green and blue.
+export interface XrLightEstimate {
+  readonly sphericalHarmonicsCoefficients: Float32Array;
+  readonly primaryLightIntensity: DOMPointReadOnly;
+}
+
 export interface XrFrame {
+  getLightEstimate?(probe: XrLightProbe): XrLightEstimate | null | undefined;
   getDepthInformation?(view: XrView): XrDepthInformation | null | undefined;
   getViewerPose(space: XrReferenceSpace): XrViewerPose | null | undefined;
   getHitTestResults(source: XrHitTestSource): readonly XrHitTestResult[];
@@ -62,6 +71,7 @@ export interface XrSession extends EventTarget {
   readonly visibilityState: 'visible' | 'visible-blurred' | 'hidden';
   requestReferenceSpace(type: 'local' | 'viewer'): Promise<XrReferenceSpace>;
   requestHitTestSource(options: { space: XrReferenceSpace }): Promise<XrHitTestSource>;
+  requestLightProbe?(): Promise<XrLightProbe>;
   requestAnimationFrame(callback: (timeMs: number, frame: XrFrame) => void): number;
   updateRenderState(state: { baseLayer: XrWebGlLayer }): void;
   end(): Promise<void>;

@@ -3,6 +3,8 @@
 package com.dewijones.outdoorar.web
 
 import com.dewijones.outdoorar.ar.scene.mesh.RealDepthShaders
+import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectShaders
+import com.dewijones.outdoorar.ar.scene.mesh.ShadowShaders
 import com.dewijones.outdoorar.ar.walk.RealThings
 import com.dewijones.outdoorar.ar.walk.RealThingsAction
 import com.dewijones.outdoorar.ar.walk.RealThingsReducer
@@ -10,8 +12,8 @@ import com.dewijones.outdoorar.ar.walk.RealThingsText
 
 @JsExport
 class WebRealDepthShaders {
-    val vertex: String = RealDepthShaders.VERTEX
-    val fragment: String = RealDepthShaders.FRAGMENT
+    val fragment: String = SceneObjectShaders.FRAGMENT_BEHIND_REAL_THINGS
+    val groundFragment: String = ShadowShaders.GROUND_FRAGMENT_BEHIND_REAL_THINGS
     val realDepthUniform: String = RealDepthShaders.REAL_DEPTH_UNIFORM
     val depthFromViewUniform: String = RealDepthShaders.DEPTH_FROM_VIEW_UNIFORM
     val viewportUniform: String = RealDepthShaders.VIEWPORT_UNIFORM

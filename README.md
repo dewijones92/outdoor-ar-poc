@@ -29,7 +29,9 @@ Once GitHub Pages is switched on for this repository, the PWA is published from 
 
 Tap **360 picture** to lay a see-through 360 picture over the camera: the Roman fort (used with its maker's permission), the garden sample, or one of your own that is twice as wide as it is high. **Roman fort** also has its own button in the camera view, so it is one tap away. Your own picture stays on the phone and is offered again next time, until you remove it. Point the phone and tap **Put the middle here** each time you open the app, because it cannot remember which way you were facing.
 
-The app matches itself to the phone's camera while you turn, so objects stay put against the background. If they still slide, tap **Camera**, then **Match the camera**. If something goes wrong, tap **Record**: you get one file to send, as described in the [field capture guide](docs/field-capture-and-releases.md#5-recording-a-problem-in-the-web-app).
+Objects have the light of the place they stand in and throw shadows on the ground. When a scene stands at its saved spot, the light comes from where the sun is. **Small Roman fort**, in the list of objects, is about 34 m across and has a gate you can walk through. It is a typical fort, not a copy of a real one ([ADR 0016](docs/adr/0016-light-shadows-surfaces-and-the-fort.md)).
+
+The app matches itself to the phone's camera while you turn, so objects stay put against the background. If they still slide, tap **Camera**, then **Match the camera**. Tap **Photo** to take a picture of what you see and share or save it; while you walk around, it hides the buttons so that you can take a screenshot ([ADR 0017](docs/adr/0017-web-photo-button.md)). If something goes wrong, tap **Record**: you get one file to send, as described in the [field capture guide](docs/field-capture-and-releases.md#5-recording-a-problem-in-the-web-app).
 
 When the browser lacks something, a short notice says what is missing and what that means; tap it for the [capabilities page](web/capabilities.html), which explains each one. The Android app is still the full experience.
 
@@ -99,8 +101,11 @@ Every change is a pull request, by the [rules all of Dewi's repositories share](
 - [docs/adr/0010-web-picture-lens-delay-and-solid-shell.md](docs/adr/0010-web-picture-lens-delay-and-solid-shell.md) -- Web lens and picture delay, graphics loss, new versions, and Safari's engine in CI.
 - [docs/adr/0011-web-360-picture.md](docs/adr/0011-web-360-picture.md) -- The 360 picture in the web app: behind the objects, which pictures are accepted, and what is kept on the phone.
 - [docs/adr/0012-web-walk-around-ar.md](docs/adr/0012-web-walk-around-ar.md) -- Walk-around AR in the web app through WebXR: entering and leaving, one world for both modes, finding the ground, and what is still to be checked on a real phone.
+- [docs/adr/0013-web-matches-its-camera-and-hides-behind-real-things.md](docs/adr/0013-web-matches-its-camera-and-hides-behind-real-things.md) -- How the web app measures its camera's lens and delay by itself, and how real things hide objects in walk-around AR.
 - [docs/adr/0014-testing-pyramid.md](docs/adr/0014-testing-pyramid.md) -- Which level of test catches what, and how an update is kept from breaking things or losing data.
 - [docs/adr/0015-walk-around-on-iphone-with-8th-wall.md](docs/adr/0015-walk-around-on-iphone-with-8th-wall.md) -- The walk-around experiment for iPhone and iPad: why it is off by default, how privacy is guarded, what the engine's licence asks for, and how to take it out.
+- [docs/adr/0016-light-shadows-surfaces-and-the-fort.md](docs/adr/0016-light-shadows-surfaces-and-the-fort.md) -- Light from the sun and the camera, real shadows, surfaces, the fort to walk through, and what is still to be checked on a real phone.
+- [docs/adr/0017-web-photo-button.md](docs/adr/0017-web-photo-button.md) -- The photo button in the web app: how the photo is put together, what happens while walking around, and why it never says where you are.
 - [SECURITY.md](SECURITY.md) -- Privacy stance (on-device processing) and vulnerability reporting.
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -- Community participation standards.
 

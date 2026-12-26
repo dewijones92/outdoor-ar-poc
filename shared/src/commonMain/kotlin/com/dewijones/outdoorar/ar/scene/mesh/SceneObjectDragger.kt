@@ -22,9 +22,12 @@ data class GroundGrip(
     val grabDistance: Meters,
 )
 
+// The finger holds a place on the ground. That is the middle of the object, or for one that people stand in the ground
+// under the touched wall. The middle is then `fromHeldPlace` further on.
 data class SceneObjectDrag(
     val objectId: PlacedObjectId,
     val groundGrip: GroundGrip? = null,
+    val fromHeldPlace: Vec3 = Vec3.ZERO,
 )
 
 data class SceneDragStep(
@@ -40,10 +43,21 @@ object SceneObjectDragger {
         rays: ViewportRays,
         objects: List<PlacedObject>,
         transform: SceneTransform,
+        selectedId: PlacedObjectId? = null,
+        meshProvider: AssetMeshProvider = ProceduralMeshCatalog,
     ): SceneObjectDrag? {
-        val pickedId = SceneRayPicker.pickObject(rays, objects, transform) ?: return null
-        val picked = objects.first { it.id == pickedId }
-        return step(SceneObjectDrag(pickedId), picked, rays, transform).drag
+        val touched = SceneRayPicker.pick(rays, objects, transform, meshProvider) ?: return null
+        val picked = objects.first { it.id == touched.id }
+        val isAllAround = meshProvider.meshFor(picked.assetId).canBeEntered
+        if (isAllAround && touched.id != selectedId) return null
+        val fromHeldPlace =
+            if (isAllAround) {
+                val wall = rays.world.origin + rays.world.direction * touched.distance.value
+                (transform.toWorld(picked.position, picked.anchorKind) - wall).copy(y = 0f)
+            } else {
+                Vec3.ZERO
+            }
+        return step(SceneObjectDrag(touched.id, fromHeldPlace = fromHeldPlace), picked, rays, transform).drag
     }
 
     fun step(
@@ -73,7 +87,7 @@ object SceneObjectDragger {
         if (touch.elevation.abs() > MAX_TOUCH_PITCH) return ignored
 
         val camera = rays.world.origin
-        val base = transform.toWorld(placedObject.position, placedObject.anchorKind)
+        val base = transform.toWorld(placedObject.position, placedObject.anchorKind) - drag.fromHeldPlace
         val grip = drag.groundGrip ?: gripAt(touch, camera, base) ?: return ignored
 
         val cameraHeight = Meters(camera.y - base.y)
@@ -92,7 +106,10 @@ object SceneObjectDragger {
             )
         return SceneDragStep(
             drag = drag.copy(groundGrip = grip),
-            position = transform.toLocal(target, placedObject.anchorKind).copy(y = placedObject.position.y),
+            position =
+                transform
+                    .toLocal(target + drag.fromHeldPlace, placedObject.anchorKind)
+                    .copy(y = placedObject.position.y),
         )
     }
 

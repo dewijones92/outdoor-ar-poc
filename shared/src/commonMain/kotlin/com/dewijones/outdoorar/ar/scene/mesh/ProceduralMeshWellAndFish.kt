@@ -15,26 +15,36 @@ private const val FISH_SEGMENTS = 12
 
 internal fun buildRomanWellMesh(): MeshData =
     MeshBuilder().apply {
-        val timber = RgbColor(0.46f, 0.30f, 0.17f)
-        val roof = RgbColor(0.70f, 0.30f, 0.19f)
-        val rope = RgbColor(0.80f, 0.70f, 0.48f)
-        val bucket = RgbColor(0.58f, 0.40f, 0.22f)
         addGroundShadowDisc(1.0f)
-        addWellWall()
-        for (side in listOf(-1f, 1f)) {
-            addBox(Vec3(side * 0.65f, 1.42f, 0f), Vec3(0.12f, 1.16f, 0.12f), timber)
-        }
-        addBox(Vec3(0f, 1.78f, 0f), Vec3(1.42f, 0.11f, 0.11f), timber)
-        addGabledRoof(halfWidth = 0.92f, halfDepth = 0.62f, eavesHeight = 1.98f, ridgeHeight = 2.42f, color = roof)
-        addBox(Vec3(0f, 1.50f, 0f), Vec3(0.035f, 0.56f, 0.035f), rope)
-        addCylinder(Vec3(0f, 0.96f, 0f), 0.13f, 0.17f, 0.26f, bucket, 10)
+        addWell()
     }.build()
+
+internal fun MeshBuilder.addWell() {
+    val timber = Surface(0.46f, 0.30f, 0.17f, Material.WOOD)
+    val rope = Surface(0.80f, 0.70f, 0.48f)
+    val bucket = Surface(0.58f, 0.40f, 0.22f, Material.WOOD)
+    addWellWall()
+    for (side in listOf(-1f, 1f)) {
+        addBox(Vec3(side * 0.65f, 1.42f, 0f), Vec3(0.12f, 1.16f, 0.12f), timber)
+    }
+    addBox(Vec3(0f, 1.78f, 0f), Vec3(1.42f, 0.11f, 0.11f), timber)
+    addHipRoof(
+        center = Vec3(0f, 1.98f, 0f),
+        halfX = 0.92f,
+        halfZ = 0.62f,
+        height = 0.44f,
+        color = RomanSurfaces.TILES,
+        halfRidge = 0.92f,
+    )
+    addBox(Vec3(0f, 1.50f, 0f), Vec3(0.035f, 0.56f, 0.035f), rope)
+    addCylinder(Vec3(0f, 0.96f, 0f), 0.13f, 0.17f, 0.26f, bucket, 10)
+}
 
 internal fun buildFishMesh(): MeshData =
     MeshBuilder().apply {
-        val fin = RgbColor(0.86f, 0.46f, 0.32f)
-        val white = RgbColor(0.97f, 0.97f, 0.94f)
-        val pupil = RgbColor(0.08f, 0.09f, 0.10f)
+        val fin = Surface(0.86f, 0.46f, 0.32f)
+        val white = Surface(0.97f, 0.97f, 0.94f)
+        val pupil = Surface(0.08f, 0.09f, 0.10f)
         addGroundShadowDisc(0.24f)
         addFishBody()
         addTriangle(Vec3(0.20f, 0.30f, 0f), Vec3(0.40f, 0.45f, 0f), Vec3(0.33f, 0.30f, 0f), fin)
@@ -54,9 +64,9 @@ internal fun buildFishMesh(): MeshData =
     }.build()
 
 private fun MeshBuilder.addWellWall() {
-    val stone = RgbColor(0.66f, 0.63f, 0.57f)
-    val darkStone = RgbColor(0.53f, 0.51f, 0.47f)
-    val water = RgbColor(0.06f, 0.17f, 0.22f)
+    val stone = Surface(0.66f, 0.63f, 0.57f, Material.ROCK)
+    val darkStone = Surface(0.53f, 0.51f, 0.47f, Material.ROCK)
+    val water = Surface(0.06f, 0.17f, 0.22f)
     val middle = Vec3(0f, WELL_WATER_HEIGHT, 0f)
     for (segment in 0 until WELL_SEGMENTS) {
         for (course in 0 until WELL_COURSES) {
@@ -102,26 +112,6 @@ private fun onWell(
     return Vec3(radius * cos(angle), height, radius * sin(angle))
 }
 
-private fun MeshBuilder.addGabledRoof(
-    halfWidth: Float,
-    halfDepth: Float,
-    eavesHeight: Float,
-    ridgeHeight: Float,
-    color: RgbColor,
-) {
-    val frontLeft = Vec3(-halfWidth, eavesHeight, halfDepth)
-    val frontRight = Vec3(halfWidth, eavesHeight, halfDepth)
-    val backLeft = Vec3(-halfWidth, eavesHeight, -halfDepth)
-    val backRight = Vec3(halfWidth, eavesHeight, -halfDepth)
-    val ridgeLeft = Vec3(-halfWidth, ridgeHeight, 0f)
-    val ridgeRight = Vec3(halfWidth, ridgeHeight, 0f)
-    addQuad(frontLeft, frontRight, ridgeRight, ridgeLeft, color)
-    addQuad(backRight, backLeft, ridgeLeft, ridgeRight, color)
-    addTriangle(frontRight, backRight, ridgeRight, color)
-    addTriangle(backLeft, frontLeft, ridgeLeft, color)
-    addQuad(backLeft, backRight, frontRight, frontLeft, color)
-}
-
 private class FishSlice(
     val x: Float,
     val halfWidth: Float,
@@ -158,11 +148,11 @@ private fun MeshBuilder.addFishBody() {
     }
 }
 
-private fun fishColor(segment: Int): RgbColor {
+private fun fishColor(segment: Int): Surface {
     val height = sin(2.0 * PI * segment / FISH_SEGMENTS)
     return when {
-        height > 0.4 -> RgbColor(0.40f, 0.50f, 0.36f)
-        height > -0.1 -> RgbColor(0.90f, 0.55f, 0.50f)
-        else -> RgbColor(0.92f, 0.90f, 0.82f)
+        height > 0.4 -> Surface(0.40f, 0.50f, 0.36f)
+        height > -0.1 -> Surface(0.90f, 0.55f, 0.50f)
+        else -> Surface(0.92f, 0.90f, 0.82f)
     }
 }

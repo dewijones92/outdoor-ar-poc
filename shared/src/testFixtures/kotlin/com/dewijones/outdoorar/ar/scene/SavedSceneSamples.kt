@@ -57,7 +57,7 @@ object SavedSceneSamples {
                 ),
         )
 
-    val NEWEST =
+    private val BEFORE_THE_FORT =
         Sample(
             writtenBy = "the version of December 2026",
             json =
@@ -132,5 +132,59 @@ object SavedSceneSamples {
                 ),
         )
 
-    val ALL = listOf(BEFORE_SPOTS_WERE_SAVED, NEWEST)
+    val NEWEST =
+        Sample(
+            writtenBy = "the version that brought the small Roman fort",
+            json =
+                """
+                {
+                  "id": "scene_fort",
+                  "name": "A fort to walk through",
+                  "latitude": 52.1234567,
+                  "longitude": -3.7654321,
+                  "accuracyMeters": 4.25,
+                  "sceneNorthDeg": 30.000,
+                  "calibrationHeadingDeg": 0.000,
+                  "createdAtEpochMs": 1767225600000,
+                  "updatedAtEpochMs": 1767225660000,
+                  "objects": [
+                    {
+                      "objId": "obj_fort",
+                      "assetId": "SMALL_ROMAN_FORT",
+                      "x": 3.5000,
+                      "y": -1.2000,
+                      "z": -23.2500,
+                      "yawDeg": -12.500,
+                      "scale": 1.000,
+                      "anchorKind": "GROUND_6DOF"
+                    }
+                  ]
+                }
+                """.trimIndent() + "\n",
+            scene =
+                ArScene(
+                    id = SceneId("scene_fort"),
+                    name = "A fort to walk through",
+                    origin =
+                        GeoOrigin(
+                            latitude = Latitude.clamped(52.1234567),
+                            longitude = Longitude.clamped(-3.7654321),
+                            accuracyMeters = PositiveMeters.require(4.25f),
+                        ),
+                    sceneNorth = Degrees(30f),
+                    createdAtEpochMs = 1_767_225_600_000L,
+                    updatedAtEpochMs = 1_767_225_660_000L,
+                    objects =
+                        listOf(
+                            PlacedObject(
+                                id = PlacedObjectId("obj_fort"),
+                                assetId = AssetId.SMALL_ROMAN_FORT,
+                                position = SceneOffsetMeters(x = 3.5f, y = -1.2f, z = -23.25f),
+                                yaw = Degrees(-12.5f),
+                            ),
+                        ),
+                ),
+        )
+
+    val ALL = listOf(BEFORE_SPOTS_WERE_SAVED, BEFORE_THE_FORT, NEWEST)
 }

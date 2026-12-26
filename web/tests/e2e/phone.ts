@@ -25,6 +25,15 @@ export async function holdPhoneUpright(page: Page): Promise<void> {
   });
 }
 
+// Only the date changes. The clock that pictures and sensors run on stays as it is.
+export async function pretendItIs(page: Page, moment: string): Promise<void> {
+  await page.addInitScript((wantedMs) => {
+    const realNow = Date.now.bind(Date);
+    const shiftMs = wantedMs - realNow();
+    Date.now = () => realNow() + shiftMs;
+  }, Date.parse(moment));
+}
+
 export async function allowMotionSensors(page: Page): Promise<void> {
   await page.addInitScript(() => {
     for (const sensor of [window.DeviceOrientationEvent, window.DeviceMotionEvent]) {

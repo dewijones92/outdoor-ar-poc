@@ -1,7 +1,8 @@
-import { WebPose, type WebRealThings, type WebWalk } from '../brain';
+import { WebPose, type WebRealThings, type WebSceneLight, type WebWalk } from '../brain';
 import type { RealDepth } from '../render/realDepthTexture';
 import { errorName } from '../errorName';
 import { DepthReader } from './depthReader';
+import { LightReader } from './lightReader';
 import type { PlayingWalk, WalkPicture } from './walkFrames';
 import type {
   XrFrame,
@@ -16,7 +17,7 @@ import type {
 } from './xrTypes';
 
 const REQUIRED_FEATURES = ['local', 'hit-test', 'dom-overlay'];
-const OPTIONAL_FEATURES = ['depth-sensing'];
+const OPTIONAL_FEATURES = ['depth-sensing', 'light-estimation'];
 
 // The two formats are the same 16-bit numbers under two names, and phones with ARCore only hand them to the processor.
 const DEPTH_SENSING = {
@@ -52,15 +53,19 @@ async function layerFor(session: XrSession, gl: WebGL2RenderingContext): Promise
   return new layerType(session, gl);
 }
 
+export interface WalkSenses {
+  readonly realThings: WebRealThings;
+  readonly light: WebSceneLight;
+}
+
 export class WalkSession implements PlayingWalk {
   private viewport: XrViewport;
-  private readonly depth: DepthReader;
   private over = false;
 
   static async prepare(
     session: XrSession,
     walk: WebWalk,
-    realThings: WebRealThings,
+    { realThings, light }: WalkSenses,
     picture: WalkPicture,
   ): Promise<WalkSession> {
     const layer = await layerFor(session, picture.gl);
@@ -70,20 +75,21 @@ export class WalkSession implements PlayingWalk {
       session.requestReferenceSpace('viewer'),
     ]);
     const hits = await session.requestHitTestSource({ space: viewer });
-    return new WalkSession(session, walk, realThings, picture, layer, space, hits);
+    const lightReader = await LightReader.prepare(session, light);
+    return new WalkSession(session, walk, new DepthReader(realThings), lightReader, picture, layer, space, hits);
   }
 
   private constructor(
     private readonly session: XrSession,
     private readonly walk: WebWalk,
-    realThings: WebRealThings,
+    private readonly depth: DepthReader,
+    private readonly light: LightReader,
     private readonly picture: WalkPicture,
     private readonly layer: XrWebGlLayer,
     private readonly space: XrReferenceSpace,
     private readonly hits: XrHitTestSource,
   ) {
     this.viewport = { x: 0, y: 0, width: layer.framebufferWidth, height: layer.framebufferHeight };
-    this.depth = new DepthReader(realThings);
   }
 
   run(): void {
@@ -95,6 +101,7 @@ export class WalkSession implements PlayingWalk {
 
   stop(): void {
     this.over = true;
+    this.light.stop();
     this.space.removeEventListener('reset', this.onReset);
     this.session.removeEventListener('visibilitychange', this.onVisibility);
     this.graphics.removeEventListener('webglcontextlost', this.onGraphicsLost);
@@ -117,6 +124,7 @@ export class WalkSession implements PlayingWalk {
     this.session.requestAnimationFrame(this.onFrame);
     const nowMs = performance.now();
     const realDepth = this.follow(frame, nowMs);
+    this.light.read(frame, nowMs);
     this.picture.draw({ framebuffer: this.layer.framebuffer, viewport: this.viewport, realDepth }, nowMs);
   };
 

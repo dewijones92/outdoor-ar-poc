@@ -43,10 +43,10 @@ test('every object in the picker shows its own picture', async ({ page }) => {
   await page.locator('[data-action="show-assets"]').click();
 
   const pictures = page.locator('#asset-groups img:not([hidden])');
-  await expect(pictures).toHaveCount(32, { timeout: 20_000 });
+  await expect(pictures).toHaveCount(33, { timeout: 20_000 });
   const sources = await pictures.evaluateAll((images) => images.map((image) => (image as HTMLImageElement).src));
   expect(sources.every((source) => source.startsWith('data:image/png'))).toBe(true);
-  expect(new Set(sources).size).toBe(32);
+  expect(new Set(sources).size).toBe(33);
   await shot(page, '09-object-picker');
 });
 

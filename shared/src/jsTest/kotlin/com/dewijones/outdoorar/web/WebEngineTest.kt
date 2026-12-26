@@ -18,13 +18,14 @@ class WebEngineTest {
         assertEquals("walk-around-ar", capabilityTexts().last().id)
 
         val assets = assetCatalog()
-        assertEquals(32, assets.size)
+        assertEquals(33, assets.size)
         assets.forEach { asset ->
             val mesh = assertNotNull(meshFor(asset.id), "No mesh for ${asset.id}")
             assertTrue(mesh.vertexCount > 0)
             assertEquals(mesh.vertexCount * 3, mesh.positions.size)
             assertEquals(mesh.vertexCount * 3, mesh.normals.size)
             assertEquals(mesh.vertexCount * 3, mesh.colors.size)
+            assertEquals(mesh.vertexCount * 4, mesh.surfaces.size)
             assertEquals(asset.id, assetPicture(asset.id)?.meshKey)
         }
         assertNotNull(meshFor("SELECTION_RING"))

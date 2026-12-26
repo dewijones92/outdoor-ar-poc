@@ -97,6 +97,48 @@ export async function sceneRow(page: Page, heightShare = 0.5): Promise<Pixel[]> 
   return pixels;
 }
 
+const DARKER_THAN_A_SOFT_SPOT = 90;
+
+export interface ShadowsOnScreen {
+  readonly darkest: number;
+  readonly pixels: number;
+  readonly columnsWithoutSun: readonly number[];
+}
+
+// A shadow is black with nothing else in it, so how dark it is is how solid it is, from 0 to 255.
+export async function shadowsOnScreen(page: Page): Promise<ShadowsOnScreen> {
+  return page.evaluate(
+    (darkerThanASoftSpot) =>
+      new Promise<ShadowsOnScreen>((resolve, reject) => {
+        requestAnimationFrame(() => {
+          const scene = document.querySelector<HTMLCanvasElement>('#scene');
+          const copy = document.createElement('canvas');
+          copy.width = scene?.width ?? 1;
+          copy.height = scene?.height ?? 1;
+          const flat = copy.getContext('2d');
+          if (!scene || !flat) {
+            reject(new Error('No canvas'));
+            return;
+          }
+          flat.drawImage(scene, 0, 0);
+          const { data } = flat.getImageData(0, 0, copy.width, copy.height);
+          let darkest = 0;
+          let pixels = 0;
+          const columns = new Set<number>();
+          for (let at = 0; at < data.length; at += 4) {
+            const isShadow = data[at + 3] > 0 && data[at] + data[at + 1] + data[at + 2] === 0;
+            if (!isShadow) continue;
+            pixels++;
+            darkest = Math.max(darkest, data[at + 3]);
+            if (data[at + 3] > darkerThanASoftSpot) columns.add((at / 4) % copy.width);
+          }
+          resolve({ darkest, pixels, columnsWithoutSun: [...columns] });
+        });
+      }),
+    DARKER_THAN_A_SOFT_SPOT,
+  );
+}
+
 export async function cubeOnScreen(page: Page): Promise<{ middle: number; width: number }> {
   const row = await sceneRow(page, ACROSS_THE_CUBE);
   const columns = row.flatMap(([, , , alpha], column) => (alpha > 128 ? [column] : []));

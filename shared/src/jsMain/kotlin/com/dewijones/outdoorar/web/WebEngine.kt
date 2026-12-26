@@ -12,6 +12,7 @@ import com.dewijones.outdoorar.ar.geo.ScenePlacement
 import com.dewijones.outdoorar.ar.geo.SurveyOutcome
 import com.dewijones.outdoorar.ar.geo.SurveyProblem
 import com.dewijones.outdoorar.ar.geo.SurveySession
+import com.dewijones.outdoorar.ar.light.LightFollower
 import com.dewijones.outdoorar.ar.match.CameraMatcher
 import com.dewijones.outdoorar.ar.math.Degrees
 import com.dewijones.outdoorar.ar.math.DeviceOrientationMath
@@ -40,6 +41,7 @@ import com.dewijones.outdoorar.ar.scene.AssetId
 import com.dewijones.outdoorar.ar.scene.PlacedObjectId
 import com.dewijones.outdoorar.ar.scene.SceneJsonCodec
 import com.dewijones.outdoorar.ar.scene.mesh.GroundReference
+import com.dewijones.outdoorar.ar.scene.mesh.SceneDraw
 import com.dewijones.outdoorar.ar.scene.mesh.SceneDrawPlan
 import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectDrag
 import com.dewijones.outdoorar.ar.state.ArEngineAction
@@ -66,6 +68,7 @@ class WebDraw(
     val mvpMatrix: FloatArray,
     val modelMatrix: FloatArray,
     val highlight: Float,
+    val takesShadow: Boolean,
 )
 
 @JsExport
@@ -143,7 +146,8 @@ class WebEngine {
     private val pictureTiming = PictureTiming(cameraMatch::delayMs)
     private var drawnOrientation: DisplayAlignedRotation? = null
 
-    private var viewport = PixelSize(1, 1)
+    internal var viewport = PixelSize(1, 1)
+        private set
     private var picture: PixelSize? = null
     private var lensSetup: LensSetup = LensSetup.Off
     private var projection = PictureLens.projection(cameraMatch.state.fov, picture, viewport)
@@ -153,7 +157,13 @@ class WebEngine {
     private var isDraggingObject = false
     private var survey: ActiveSurvey? = null
 
+    internal var sceneDraws: List<SceneDraw> = emptyList()
+        private set
+
+    internal var showsSelection = true
+
     internal val walk = WalkAround()
+    internal val light = LightFollower()
 
     fun changeCount(): Int = changes
 
@@ -236,6 +246,7 @@ class WebEngine {
         picture = null
         pictureTiming.pictureStopped()
         cameraMatch.pictureStopped()
+        light.sourceGone()
         fitLens()
     }
 
@@ -271,7 +282,9 @@ class WebEngine {
         drawnOrientation =
             pictureTiming.poseTimeMs(nowMs)?.let { orientations.at(toNanos(it)) } ?: trackedOrientation
         val camera = camera()
-        return SceneDrawPlan.draws(state.sceneEditor.toRenderSnapshot())
+        val snapshot = state.sceneEditor.toRenderSnapshot()
+        sceneDraws = SceneDrawPlan.draws(if (showsSelection) snapshot else snapshot.copy(selectedObjectId = null))
+        return sceneDraws
             .map { draw ->
                 WebDraw(
                     meshKey = draw.mesh.name,
@@ -282,6 +295,7 @@ class WebEngine {
                         },
                     modelMatrix = draw.modelMatrix,
                     highlight = draw.highlight,
+                    takesShadow = draw.takesShadow,
                 )
             }.toTypedArray()
     }
@@ -579,7 +593,11 @@ class WebEngine {
 
     internal fun activeScene(): ArScene? = state.sceneEditor.activeScene
 
+    internal fun placement(): ScenePlacement = state.sceneEditor.placement
+
     internal fun groundFacing(): Degrees = camera().groundFacing()
+
+    internal fun worldMvp(modelMatrix: FloatArray): FloatArray = camera().worldMvp(modelMatrix)
 
     internal fun skyMvp(modelMatrix: FloatArray): FloatArray = camera().skyMvp(modelMatrix)
 
