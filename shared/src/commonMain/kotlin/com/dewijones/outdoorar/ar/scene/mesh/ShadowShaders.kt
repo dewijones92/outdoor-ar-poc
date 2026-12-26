@@ -24,7 +24,8 @@ object ShadowShaders {
         """
 
     // A surface must not lie in its own shadow because the map is a little coarse. So a reading is taken a little way
-    // off the surface, by more when the map is coarser.
+    // off the surface, by more when the map is coarser. Not every graphics chip caps the distance asked for at the map's
+    // furthest one, and without that cap all ground behind the last object would be dark.
     internal const val SHADOWS = """
             precision highp sampler2DShadow;
             uniform sampler2DShadow uShadowMap;
@@ -40,11 +41,12 @@ object ShadowShaders {
                 if (any(lessThan(at.xy, vec2(0.0))) || any(greaterThan(at.xy, vec2(1.0)))) {
                     return 1.0;
                 }
+                float away = min(at.z, 1.0);
                 vec2 apart = 1.5 / vec2(textureSize(uShadowMap, 0));
                 float sum = 0.0;
                 for (int x = -1; x <= 1; x++) {
                     for (int y = -1; y <= 1; y++) {
-                        sum += textureLod(uShadowMap, vec3(at.xy + vec2(x, y) * apart, at.z), 0.0);
+                        sum += textureLod(uShadowMap, vec3(at.xy + vec2(x, y) * apart, away), 0.0);
                     }
                 }
                 return sum / 9.0;
