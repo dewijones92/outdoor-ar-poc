@@ -101,6 +101,7 @@ Every change is a pull request, by the [rules all of Dewi's repositories share](
 - [docs/adr/0012-web-walk-around-ar.md](docs/adr/0012-web-walk-around-ar.md) -- Walk-around AR in the web app through WebXR: entering and leaving, one world for both modes, finding the ground, and what is still to be checked on a real phone.
 - [docs/adr/0014-testing-pyramid.md](docs/adr/0014-testing-pyramid.md) -- Which level of test catches what, and how an update is kept from breaking things or losing data.
 - [docs/adr/0015-walk-around-on-iphone-with-8th-wall.md](docs/adr/0015-walk-around-on-iphone-with-8th-wall.md) -- The walk-around experiment for iPhone and iPad: why it is off by default, how privacy is guarded, what the engine's licence asks for, and how to take it out.
+- [docs/adr/0016-renovate-keeps-dependencies-up-to-date.md](docs/adr/0016-renovate-keeps-dependencies-up-to-date.md) -- What updates the dependencies, what merges by itself, and what waits for a person.
 - [SECURITY.md](SECURITY.md) -- Privacy stance (on-device processing) and vulnerability reporting.
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -- Community participation standards.
 
