@@ -16,7 +16,7 @@ export function drawAssetPictures(images: ReadonlyMap<string, HTMLImageElement>)
     for (const [assetId, image] of waiting.splice(0, PICTURES_PER_FRAME)) {
       const draw = assetPicture(assetId);
       if (!draw) continue;
-      renderer.draw({ draws: [draw], light, sphere: null });
+      renderer.draw({ draws: [draw], light, shadows: null, sphere: null });
       image.src = canvas.toDataURL('image/png');
       image.hidden = false;
     }

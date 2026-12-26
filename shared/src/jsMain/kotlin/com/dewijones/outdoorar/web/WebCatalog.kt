@@ -36,12 +36,13 @@ class WebMesh(
     val normals: FloatArray,
     val colors: FloatArray,
     val vertexCount: Int,
+    val shadowDiscVertices: Int,
 )
 
 @JsExport
 class WebShaders {
     val vertex: String = SceneObjectShaders.VERTEX
-    val fragment: String = SceneObjectShaders.FRAGMENT
+    val fragment: String = SceneObjectShaders.FRAGMENT_WITH_SHADOWS
     val positionAttribute: String = SceneObjectShaders.POSITION_ATTRIBUTE
     val normalAttribute: String = SceneObjectShaders.NORMAL_ATTRIBUTE
     val colorAttribute: String = SceneObjectShaders.COLOR_ATTRIBUTE
@@ -106,6 +107,7 @@ fun assetPicture(assetId: String): WebDraw? {
         mvpMatrix = picture.mvpMatrix,
         modelMatrix = picture.modelMatrix,
         highlight = 0f,
+        takesShadow = false,
     )
 }
 
@@ -121,4 +123,10 @@ fun installAdvice(
 }
 
 private fun MeshData.toWebMesh(): WebMesh =
-    WebMesh(positions = positions, normals = normals, colors = colors, vertexCount = vertexCount)
+    WebMesh(
+        positions = positions,
+        normals = normals,
+        colors = colors,
+        vertexCount = vertexCount,
+        shadowDiscVertices = shadowDiscVertices,
+    )

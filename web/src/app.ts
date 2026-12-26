@@ -28,6 +28,7 @@ import { LensUi } from './lensUi';
 import { PhoneAccessUi } from './phoneAccessUi';
 import { drawAssetPictures } from './render/assetPictures';
 import { SceneRenderer, type DrawTarget } from './render/sceneRenderer';
+import { SlowestPicture } from './render/slowestPicture';
 import { askForNewName, askToDelete } from './sceneSheets';
 import { SCENE_KEY_PREFIX, SceneStore } from './sceneStore';
 import { openSheet } from './sheets';
@@ -80,6 +81,7 @@ export class App {
   private keepStorageAsked = false;
   private stopFollowingPicture: (() => void) | null = null;
   private renderer: SceneRenderer | null = null;
+  private readonly slowestPicture = new SlowestPicture();
   private survey: SurveyRun | null = null;
   private orientation: OrientationFeed | null = null;
   private motion: MotionAnswer | null = null;
@@ -350,7 +352,10 @@ export class App {
   private draw(target: DrawTarget | null): void {
     const nowMs = performance.now();
     const draws = this.engine.draws(nowMs);
-    this.renderer?.draw({ draws, light: this.light.at(nowMs), sphere: this.sphere.draw() }, target);
+    const light = this.light.at(nowMs);
+    const shadows = this.light.shadows() ?? null;
+    this.renderer?.draw({ draws, light, shadows, sphere: this.sphere.draw() }, target);
+    this.slowestPicture.drawn(nowMs);
     this.light.drainNews().forEach((line) => console.info(line));
     this.lens.noteLens();
     this.diagnostics.frame(this.engine, this.survey !== null);

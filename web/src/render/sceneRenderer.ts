@@ -1,5 +1,5 @@
-import type { WebDraw, WebLight, WebSphereDraw } from '../brain';
-import { MeshPainter } from './meshPainter';
+import type { WebSphereDraw } from '../brain';
+import { MeshPainter, type Scenery } from './meshPainter';
 import type { RealDepth } from './realDepthTexture';
 import { SpherePainter } from './spherePainter';
 
@@ -18,9 +18,7 @@ export interface DrawTarget {
   readonly realDepth: RealDepth | null;
 }
 
-export interface ScenePicture {
-  readonly draws: readonly WebDraw[];
-  readonly light: WebLight;
+export interface ScenePicture extends Scenery {
   readonly sphere: WebSphereDraw | null;
 }
 
@@ -72,13 +70,14 @@ export class SceneRenderer {
     this.spherePainter?.hide();
   }
 
-  draw({ draws, light, sphere }: ScenePicture, target: DrawTarget | null = null): void {
+  draw(picture: ScenePicture, target: DrawTarget | null = null): void {
     if (!this.painter) return;
     const area = target?.viewport ?? this.wholeCanvas;
+    this.painter.prepare(picture.shadows);
     this.startPicture(target?.framebuffer ?? null, area);
-    if (sphere) this.spherePainter?.draw(sphere);
-    if (target?.realDepth) this.painter.drawBehind(draws, light, target.realDepth, area);
-    else this.painter.draw(draws, light);
+    if (picture.sphere) this.spherePainter?.draw(picture.sphere);
+    if (target?.realDepth) this.painter.drawBehind(picture, target.realDepth, area);
+    else this.painter.draw(picture);
   }
 
   clear(): void {

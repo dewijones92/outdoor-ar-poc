@@ -13,11 +13,20 @@ data class RgbColor(
     val b: Float,
 )
 
+data class Footprint(
+    val centerX: Float,
+    val centerZ: Float,
+    val halfX: Float,
+    val halfZ: Float,
+)
+
 data class MeshData(
     val positions: FloatArray,
     val normals: FloatArray,
     val colors: FloatArray,
     val vertexCount: Int,
+    val shadowDiscVertices: Int,
+    val footprints: List<Footprint>,
     val boundingRadius: Float,
     val boundingCenterY: Float,
 ) {
@@ -25,6 +34,8 @@ data class MeshData(
         if (this === other) return true
         if (other !is MeshData) return false
         return vertexCount == other.vertexCount &&
+            shadowDiscVertices == other.shadowDiscVertices &&
+            footprints == other.footprints &&
             boundingRadius == other.boundingRadius &&
             boundingCenterY == other.boundingCenterY &&
             positions.contentEquals(other.positions) &&
@@ -41,10 +52,36 @@ data class MeshData(
     }
 }
 
+private class FloatRow {
+    private var values = FloatArray(1_536)
+    private var size = 0
+
+    fun add(
+        x: Float,
+        y: Float,
+        z: Float,
+    ) {
+        if (size + 3 > values.size) values = values.copyOf(values.size * 2)
+        values[size] = x
+        values[size + 1] = y
+        values[size + 2] = z
+        size += 3
+    }
+
+    fun toFloatArray(): FloatArray = values.copyOf(size)
+}
+
+private class VertexRows {
+    val positions = FloatRow()
+    val normals = FloatRow()
+    val colors = FloatRow()
+}
+
 class MeshBuilder {
-    private val pos = ArrayList<Float>(512)
-    private val norm = ArrayList<Float>(512)
-    private val col = ArrayList<Float>(512)
+    private val body = VertexRows()
+    private val shadowDisc = VertexRows()
+    private val footprints = mutableListOf<Footprint>()
+    private var rows = body
 
     fun addTriangle(
         a: Vec3,
@@ -203,10 +240,12 @@ class MeshBuilder {
         }
     }
 
+    // Only for apps that draw no real shadows. It comes first in the mesh, so that an app that does can leave it out.
     fun addGroundShadowDisc(
         radius: Float,
         yOffset: Float = 0.006f,
     ) {
+        rows = shadowDisc
         val shadowColor = RgbColor(0.08f, 0.10f, 0.11f)
         val segments = 12
         val center = Vec3(0f, yOffset, 0f)
@@ -217,32 +256,56 @@ class MeshBuilder {
             val p1 = Vec3(radius * cos(a1), yOffset, radius * sin(a1))
             addTriangle(center, p1, p0, shadowColor)
         }
+        rows = body
+    }
+
+    fun addFootprint(footprint: Footprint) {
+        footprints += footprint
     }
 
     fun build(): MeshData {
-        val vertexCount = pos.size / 3
+        val disc = shadowDisc.positions.toFloatArray()
+        val positions = disc + body.positions.toFloatArray()
+        val vertexCount = positions.size / 3
         var minY = Float.POSITIVE_INFINITY
         var maxY = Float.NEGATIVE_INFINITY
         for (i in 0 until vertexCount) {
-            val y = pos[i * 3 + 1]
+            val y = positions[i * 3 + 1]
             if (y < minY) minY = y
             if (y > maxY) maxY = y
         }
         val centerY = if (vertexCount > 0) (minY + maxY) * 0.5f else 0f
         var maxDistSq = 0.04f
         for (i in 0 until vertexCount) {
-            val x = pos[i * 3]
-            val y = pos[i * 3 + 1] - centerY
-            val z = pos[i * 3 + 2]
+            val x = positions[i * 3]
+            val y = positions[i * 3 + 1] - centerY
+            val z = positions[i * 3 + 2]
             maxDistSq = max(maxDistSq, x * x + y * y + z * z)
         }
         return MeshData(
-            positions = pos.toFloatArray(),
-            normals = norm.toFloatArray(),
-            colors = col.toFloatArray(),
+            positions = positions,
+            normals = shadowDisc.normals.toFloatArray() + body.normals.toFloatArray(),
+            colors = shadowDisc.colors.toFloatArray() + body.colors.toFloatArray(),
             vertexCount = vertexCount,
+            shadowDiscVertices = disc.size / 3,
+            footprints = footprints.ifEmpty { listOfNotNull(footprintOf(body.positions.toFloatArray())) },
             boundingRadius = sqrt(maxDistSq),
             boundingCenterY = centerY,
+        )
+    }
+
+    private fun footprintOf(positions: FloatArray): Footprint? {
+        val low = (positions.indices step 3).filter { positions[it + 1] < TOUCHES_GROUND_BELOW }
+        if (low.isEmpty()) return null
+        val left = low.minOf { positions[it] }
+        val right = low.maxOf { positions[it] }
+        val back = low.minOf { positions[it + 2] }
+        val front = low.maxOf { positions[it + 2] }
+        return Footprint(
+            centerX = (left + right) * 0.5f,
+            centerZ = (back + front) * 0.5f,
+            halfX = (right - left) * 0.5f,
+            halfZ = (front - back) * 0.5f,
         )
     }
 
@@ -253,14 +316,12 @@ class MeshBuilder {
         nz: Float,
         color: RgbColor,
     ) {
-        pos.add(p.x)
-        pos.add(p.y)
-        pos.add(p.z)
-        norm.add(nx)
-        norm.add(ny)
-        norm.add(nz)
-        col.add(color.r)
-        col.add(color.g)
-        col.add(color.b)
+        rows.positions.add(p.x, p.y, p.z)
+        rows.normals.add(nx, ny, nz)
+        rows.colors.add(color.r, color.g, color.b)
+    }
+
+    private companion object {
+        const val TOUCHES_GROUND_BELOW = 0.3f
     }
 }

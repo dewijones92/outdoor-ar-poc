@@ -18,6 +18,9 @@ data class SceneLight(
     val isSunny: Boolean
         get() = sunshine > 0.5f
 
+    val shadowDarkness: Float
+        get() = SOFT_SHADOW + (SUN_SHADOW - SOFT_SHADOW) * sunshine
+
     companion object {
         private val SOFT_DIRECTION = UnitVec3.require(Vec3(0.21f, 1f, 0.16f))
         private val SOFT =
@@ -36,6 +39,8 @@ data class SceneLight(
         private const val FULL_SUNSHINE_HEIGHT = 0.17f
         private const val WARM_UNTIL_HEIGHT = 0.5f
         private const val WARMTH_TINT = 0.1f
+        private const val SOFT_SHADOW = 0.24f
+        private const val SUN_SHADOW = 0.42f
 
         val NEUTRAL = of(towardsSun = null, estimate = LightEstimate.NEUTRAL)
         val PICTURE =

@@ -41,6 +41,7 @@ import com.dewijones.outdoorar.ar.scene.AssetId
 import com.dewijones.outdoorar.ar.scene.PlacedObjectId
 import com.dewijones.outdoorar.ar.scene.SceneJsonCodec
 import com.dewijones.outdoorar.ar.scene.mesh.GroundReference
+import com.dewijones.outdoorar.ar.scene.mesh.SceneDraw
 import com.dewijones.outdoorar.ar.scene.mesh.SceneDrawPlan
 import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectDrag
 import com.dewijones.outdoorar.ar.state.ArEngineAction
@@ -67,6 +68,7 @@ class WebDraw(
     val mvpMatrix: FloatArray,
     val modelMatrix: FloatArray,
     val highlight: Float,
+    val takesShadow: Boolean,
 )
 
 @JsExport
@@ -153,6 +155,9 @@ class WebEngine {
     private var grabbed: SceneObjectDrag? = null
     private var isDraggingObject = false
     private var survey: ActiveSurvey? = null
+
+    internal var sceneDraws: List<SceneDraw> = emptyList()
+        private set
 
     internal val walk = WalkAround()
     internal val light = LightFollower()
@@ -274,7 +279,8 @@ class WebEngine {
         drawnOrientation =
             pictureTiming.poseTimeMs(nowMs)?.let { orientations.at(toNanos(it)) } ?: trackedOrientation
         val camera = camera()
-        return SceneDrawPlan.draws(state.sceneEditor.toRenderSnapshot())
+        sceneDraws = SceneDrawPlan.draws(state.sceneEditor.toRenderSnapshot())
+        return sceneDraws
             .map { draw ->
                 WebDraw(
                     meshKey = draw.mesh.name,
@@ -285,6 +291,7 @@ class WebEngine {
                         },
                     modelMatrix = draw.modelMatrix,
                     highlight = draw.highlight,
+                    takesShadow = draw.takesShadow,
                 )
             }.toTypedArray()
     }
@@ -585,6 +592,8 @@ class WebEngine {
     internal fun placement(): ScenePlacement = state.sceneEditor.placement
 
     internal fun groundFacing(): Degrees = camera().groundFacing()
+
+    internal fun worldMvp(modelMatrix: FloatArray): FloatArray = camera().worldMvp(modelMatrix)
 
     internal fun skyMvp(modelMatrix: FloatArray): FloatArray = camera().skyMvp(modelMatrix)
 

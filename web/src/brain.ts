@@ -12,6 +12,7 @@ export {
   WebRealThings,
   WebRecordingPart,
   WebSceneLight,
+  WebShadowShaders,
   WebShaders,
   WebShellTexts,
   WebSphere,
@@ -45,6 +46,7 @@ export type {
   WebMesh,
   WebSceneFile,
   WebSceneSummary,
+  WebShadows,
   WebSphereDraw,
   WebSphereSize,
 } from '@shared/brain';

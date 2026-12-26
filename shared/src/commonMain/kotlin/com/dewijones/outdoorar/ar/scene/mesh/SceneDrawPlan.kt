@@ -23,7 +23,10 @@ class SceneDraw(
     val anchorKind: AnchorKind,
     val modelMatrix: FloatArray,
     val highlight: Float,
-)
+) {
+    val takesShadow: Boolean
+        get() = mesh is SceneMeshKey.Asset && anchorKind == AnchorKind.GROUND_6DOF
+}
 
 object SceneDrawPlan {
     const val SELECTED_HIGHLIGHT = 0.22f

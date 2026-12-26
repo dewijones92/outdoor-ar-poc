@@ -9,6 +9,7 @@ import com.dewijones.outdoorar.ar.light.PictureLight
 import com.dewijones.outdoorar.ar.light.SceneLight
 import com.dewijones.outdoorar.ar.light.SceneSun
 import com.dewijones.outdoorar.ar.scene.mesh.LightShaders
+import com.dewijones.outdoorar.ar.scene.mesh.ShadowFollower
 import kotlin.js.Date
 
 private const val COLOURS = 3
@@ -32,6 +33,8 @@ class WebLightUniforms {
 @JsExport
 class WebSceneLight(private val engine: WebEngine) {
     private val sun = SceneSun()
+    private val shadowFollower = ShadowFollower()
+    private var latest = SceneLight.NEUTRAL
 
     fun wantsPicture(nowMs: Double): Boolean = engine.light.wantsPicture(nowMs)
 
@@ -55,14 +58,19 @@ class WebSceneLight(private val engine: WebEngine) {
 
     fun drainNews(): Array<String> = engine.light.drainNews().toTypedArray()
 
-    fun at(nowMs: Double): WebLight = lightAt(nowMs).toWebLight()
-
-    internal fun lightAt(nowMs: Double): SceneLight {
+    fun at(nowMs: Double): WebLight {
         engine.light.timePassed(nowMs)
-        return SceneLight.of(
-            towardsSun = sun.towardsSun(engine.activeScene()?.anchor, engine.placement(), Date.now()),
-            estimate = engine.light.state.shown,
-        )
+        latest =
+            SceneLight.of(
+                towardsSun = sun.towardsSun(engine.activeScene()?.anchor, engine.placement(), Date.now()),
+                estimate = engine.light.state.shown,
+            )
+        return latest.toWebLight()
+    }
+
+    fun shadows(): WebShadows? {
+        val plan = shadowFollower.planFor(engine.sceneDraws, latest) ?: return null
+        return plan.toWebShadows(shadowFollower.version, latest.shadowDarkness, engine::worldMvp)
     }
 
     private fun FloatArray.toLight(): LinearColor = LinearColor(this[0], this[1], this[2])
@@ -71,7 +79,7 @@ class WebSceneLight(private val engine: WebEngine) {
 @JsExport
 fun assetPictureLight(): WebLight = SceneLight.PICTURE.toWebLight()
 
-internal fun SceneLight.toWebLight(): WebLight =
+private fun SceneLight.toWebLight(): WebLight =
     WebLight(
         towardsLight = floatArrayOf(towardsLight.x, towardsLight.y, towardsLight.z),
         sun = sun.toFloatArray(),

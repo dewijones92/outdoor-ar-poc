@@ -1,14 +1,20 @@
 package com.dewijones.outdoorar.ar.scene.mesh
 
-// Draws objects like SceneObjectShaders, but lets nearer real things hide them. The phone measures how far away the
-// real things are, as whole numbers in a small texture, from the plane of the camera. That is what clip-space w is for
-// a perspective camera, so 1 / gl_FragCoord.w is the distance of the object to compare with. 0 means not measured.
+// Lets nearer real things hide what is drawn. The phone measures how far away the real things are, as whole numbers in a
+// small texture, from the plane of the camera. That is what clip-space w is for a perspective camera, so
+// 1 / gl_FragCoord.w is the distance of the object to compare with. 0 means not measured.
 //
 // The phone's distances are rough and get rougher further away, so a real thing has to be nearer by more than a margin
 // that grows with the distance. Where an object stands on the ground the ground is always about as near as the object,
 // so the margin is doubled there, or its feet and its shadow would flicker. The four nearest distances each give their
 // own answer and the answers are blended. Blending the distances instead would invent things between near and far.
 object RealDepthShaders {
+    internal const val ALL_VISIBLE = """
+            float visibility() {
+                return 1.0;
+            }
+        """
+
     internal const val VISIBILITY = """
             uniform usampler2D uRealDepth;
             uniform mat4 uDepthFromView;
@@ -46,17 +52,6 @@ object RealDepthShaders {
                     share.x
                 );
                 return mix(one, other, share.y);
-            }
-        """
-
-    const val FRAGMENT =
-        SceneObjectShaders.FRAGMENT_START + LightShaders.LIGHTING + VISIBILITY + """
-            void main() {
-                float visible = visibility();
-                if (visible < 0.01) {
-                    discard;
-                }
-                fragColor = vec4(lit(vColor, facing(vNormal), 1.0, uHighlight), 1.0) * visible;
             }
         """
 

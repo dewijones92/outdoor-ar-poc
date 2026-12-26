@@ -2,6 +2,8 @@ package com.dewijones.outdoorar.web
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class WebSceneLightTest {
@@ -30,6 +32,38 @@ class WebSceneLightTest {
         light.phoneLight(floatArrayOf(1f), floatArrayOf(1f, 1f, 1f), 0.0)
 
         assertEquals(0, light.drainNews().size)
+    }
+
+    @Test
+    fun anObjectOnTheGroundThrowsAShadowAndABirdDoesNot() {
+        engine.resize(1080, 2400)
+        engine.updateOrientationEuler(0.0, 90.0, 0.0, 0, 0.0)
+        engine.createScene("Garden", 0.0)
+        engine.startPlacing("BIRD")
+        engine.tap(540.0, 1200.0, 0.0)
+        assertEquals(listOf(false, false), engine.draws(0.0).map { it.takesShadow })
+        assertNull(light.shadows())
+
+        engine.startPlacing("METER_CUBE")
+        engine.tap(540.0, 1800.0, 0.0)
+        engine.draws(16.0)
+        val shadows = assertNotNull(light.shadows())
+
+        assertEquals(listOf("METER_CUBE"), shadows.casters.map { it.meshKey })
+        val ground = shadows.grounds.single()
+        assertEquals(1, ground.contactCount)
+        assertEquals(4, ground.contactPlaces.size)
+        assertEquals(3, ground.contactSizes.size)
+        assertEquals(shadows.version, assertNotNull(light.shadows()).version)
+    }
+
+    @Test
+    fun aMeshSaysWhereItsPaintedShadowEnds() {
+        val cube = assertNotNull(meshFor("METER_CUBE"))
+
+        assertEquals(36, cube.shadowDiscVertices)
+        assertTrue((0 until 36).all { cube.positions[it * 3 + 1] < 0.01f })
+        assertEquals(0, assertNotNull(meshFor("BIRD")).shadowDiscVertices)
     }
 
     private fun after(seconds: Int): WebLight {
