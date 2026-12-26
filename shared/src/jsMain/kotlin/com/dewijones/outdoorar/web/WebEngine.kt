@@ -3,6 +3,7 @@
 package com.dewijones.outdoorar.web
 
 import com.dewijones.outdoorar.ar.capture.DiagnosticsFrame
+import com.dewijones.outdoorar.ar.capture.WalkTracking
 import com.dewijones.outdoorar.ar.geo.CompassPairing
 import com.dewijones.outdoorar.ar.geo.CompassTrust
 import com.dewijones.outdoorar.ar.geo.GeoFix
@@ -17,7 +18,6 @@ import com.dewijones.outdoorar.ar.math.DisplayAlignedRotation
 import com.dewijones.outdoorar.ar.math.DisplayRotation
 import com.dewijones.outdoorar.ar.math.LensSetup
 import com.dewijones.outdoorar.ar.math.LongSideFov
-import com.dewijones.outdoorar.ar.math.Mat4
 import com.dewijones.outdoorar.ar.math.OrientationHistory
 import com.dewijones.outdoorar.ar.math.PictureLens
 import com.dewijones.outdoorar.ar.math.PictureTiming
@@ -26,15 +26,18 @@ import com.dewijones.outdoorar.ar.math.PreciseDegrees
 import com.dewijones.outdoorar.ar.math.RotationMath
 import com.dewijones.outdoorar.ar.math.SensorWorldRotation
 import com.dewijones.outdoorar.ar.math.SightedPoint
+import com.dewijones.outdoorar.ar.math.TrackedPose
 import com.dewijones.outdoorar.ar.math.UnitQuaternion
 import com.dewijones.outdoorar.ar.math.Vec3
 import com.dewijones.outdoorar.ar.math.ViewportCamera
 import com.dewijones.outdoorar.ar.math.ViewportPoint
 import com.dewijones.outdoorar.ar.math.ViewportRays
+import com.dewijones.outdoorar.ar.scene.AnchorKind
 import com.dewijones.outdoorar.ar.scene.ArScene
 import com.dewijones.outdoorar.ar.scene.AssetId
 import com.dewijones.outdoorar.ar.scene.PlacedObjectId
 import com.dewijones.outdoorar.ar.scene.SceneJsonCodec
+import com.dewijones.outdoorar.ar.scene.mesh.GroundReference
 import com.dewijones.outdoorar.ar.scene.mesh.SceneDrawPlan
 import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectDrag
 import com.dewijones.outdoorar.ar.state.ArEngineAction
@@ -46,6 +49,13 @@ import com.dewijones.outdoorar.ar.state.ScenePlacementLog
 import com.dewijones.outdoorar.ar.state.ScenePlacementText
 import com.dewijones.outdoorar.ar.state.SceneTool
 import com.dewijones.outdoorar.ar.state.SceneViewportInteractions
+import com.dewijones.outdoorar.ar.walk.DeviceCamera
+import com.dewijones.outdoorar.ar.walk.WalkAction
+import com.dewijones.outdoorar.ar.walk.WalkAlignment
+import com.dewijones.outdoorar.ar.walk.WalkAround
+import com.dewijones.outdoorar.ar.walk.WalkFrame
+import com.dewijones.outdoorar.ar.walk.WalkPhase
+import com.dewijones.outdoorar.ar.walk.WalkText
 import kotlin.js.Date
 
 @JsExport
@@ -90,7 +100,9 @@ private const val PROBLEM_LOCATION_OFF = "LocationOff"
 private const val PROBLEM_NO_COMPASS = "NoCompass"
 private const val TAP_LENS_POINT = "lens-point"
 private const val TAP_LENS_MEASURED = "lens-measured"
+private const val TAP_NO_GROUND = "no-ground"
 private const val NANOS_PER_MILLI = 1_000_000.0
+private const val GYRO_IS_SILENT_AFTER_MS = 500.0
 private val UPRIGHT_BETA = PreciseDegrees(90.0)
 private val LEVEL = PreciseDegrees(0.0)
 
@@ -138,6 +150,8 @@ class WebEngine {
     private var isDraggingObject = false
     private var survey: ActiveSurvey? = null
 
+    internal val walk = WalkAround()
+
     fun changeCount(): Int = changes
 
     fun drainLog(): Array<String> = pendingLog.toTypedArray().also { pendingLog.clear() }
@@ -151,7 +165,7 @@ class WebEngine {
         dispatch(ArEngineAction.LifecyclePaused)
     }
 
-    fun hasOrientation(): Boolean = trackedOrientation != null
+    fun hasOrientation(): Boolean = trackedOrientation != null || walk.view != null
 
     fun updateOrientationQuaternion(
         x: Double,
@@ -246,12 +260,16 @@ class WebEngine {
     fun draws(nowMs: Double): Array<WebDraw> {
         drawnOrientation =
             pictureTiming.poseTimeMs(nowMs)?.let { orientations.at(toNanos(it)) } ?: trackedOrientation
-        val view = viewMatrix()
+        val camera = camera()
         return SceneDrawPlan.draws(state.sceneEditor.toRenderSnapshot())
             .map { draw ->
                 WebDraw(
                     meshKey = draw.mesh.name,
-                    mvpMatrix = Mat4.multiply(projection, Mat4.multiply(view, draw.modelMatrix)),
+                    mvpMatrix =
+                        when (draw.anchorKind) {
+                            AnchorKind.GROUND_6DOF -> camera.worldMvp(draw.modelMatrix)
+                            AnchorKind.SKY_DOME_3DOF -> camera.skyMvp(draw.modelMatrix)
+                        },
                     modelMatrix = draw.modelMatrix,
                     highlight = draw.highlight,
                 )
@@ -265,8 +283,13 @@ class WebEngine {
     ): String {
         if (lensSetup.isActive) return sightForLens(x, y)
         val before = state.sceneEditor
+        val tool = before.activeTool
+        if (!mayTouchGround() && tool is SceneTool.Place && tool.assetId.defaultAnchorKind == AnchorKind.GROUND_6DOF) {
+            changeWalk { walk.dispatch(WalkAction.PlacedTooEarly) }
+            return TAP_NO_GROUND
+        }
         val rays = raysAt(x, y) ?: return SceneEdit.NONE.name.lowercase()
-        SceneViewportInteractions.handleViewportTap(before, rays, nowMs.toLong(), ::dispatch)
+        SceneViewportInteractions.handleViewportTap(before, rays, nowMs.toLong(), ::dispatch, ground())
         return SceneEdit.between(before, state.sceneEditor).name.lowercase()
     }
 
@@ -274,7 +297,7 @@ class WebEngine {
         x: Double,
         y: Double,
     ): Boolean {
-        if (lensSetup.isActive) return false
+        if (lensSetup.isActive || !mayTouchGround()) return false
         grabbed = raysAt(x, y)?.let { SceneViewportInteractions.grabObject(state.sceneEditor, it) }
         isDraggingObject = false
         return grabbed != null
@@ -285,13 +308,21 @@ class WebEngine {
         y: Double,
         nowMs: Double,
     ) {
-        val drag = grabbed ?: return
+        val drag = grabbed?.takeIf { mayTouchGround() } ?: return
         if (!isDraggingObject) {
             isDraggingObject = true
             dispatch(ArEngineAction.SelectObject(drag.objectId))
         }
         val rays = raysAt(x, y) ?: return
-        grabbed = SceneViewportInteractions.handleObjectDrag(state.sceneEditor, drag, rays, nowMs.toLong(), ::dispatch)
+        grabbed =
+            SceneViewportInteractions.handleObjectDrag(
+                state.sceneEditor,
+                drag,
+                rays,
+                nowMs.toLong(),
+                ::dispatch,
+                ground(),
+            )
     }
 
     fun release() {
@@ -310,8 +341,10 @@ class WebEngine {
             activeTool = state.sceneEditor.activeTool,
             nowEpochMs = nowMs.toLong(),
             onYawNudge = { delta ->
-                yawNudge = (yawNudge + delta).normalizedSigned()
-                changes++
+                if (walk.view == null) {
+                    yawNudge = (yawNudge + delta).normalizedSigned()
+                    changes++
+                }
             },
             dispatch = ::dispatch,
         )
@@ -466,12 +499,12 @@ class WebEngine {
         nowMs: Double,
     ): Boolean {
         val session = sessionFor(surveyId) ?: return false
-        if (trackedOrientation == null) return session.isComplete
+        val pose = surveyPose() ?: return session.isComplete
         val place = geoOriginOrNull(latitude, longitude, altitude, accuracy) ?: return session.isComplete
         session.addFix(
             GeoFix(
                 position = place,
-                cameraPosition = Vec3.ZERO,
+                cameraPosition = pose.position,
                 measuredAtMillis = measuredAtMs.toLong(),
                 ageMillis = (nowMs - measuredAtMs).toLong().coerceAtLeast(0L),
             ),
@@ -517,10 +550,11 @@ class WebEngine {
             sensorMs = trackedAtNanos / NANOS_PER_MILLI,
             hasMotion = trackedOrientation != null,
             live = trackedOrientation ?: uprightFacingNorth,
-            drawn = viewOrientation(),
+            drawn = walk.view?.pose?.orientation ?: viewOrientation(),
             displayRotation = trackedDisplay,
             yawNudge = yawNudge,
             frameDeltaMs = frameDeltaMs.toFloat(),
+            walk = walk.view?.let { if (it.isTracked) WalkTracking.FOUND else WalkTracking.LOST },
         )
 
     internal fun pictureSummary(nowMs: Double): String = pictureTiming.summary(nowMs)
@@ -529,8 +563,42 @@ class WebEngine {
 
     internal fun groundFacing(): Degrees = camera().groundFacing()
 
-    internal fun skyMvp(modelMatrix: FloatArray): FloatArray =
-        Mat4.multiply(projection, Mat4.multiply(viewMatrix(), modelMatrix))
+    internal fun skyMvp(modelMatrix: FloatArray): FloatArray = camera().skyMvp(modelMatrix)
+
+    internal fun walkFrame(
+        camera: DeviceCamera?,
+        nowMs: Double,
+    ) = changeWalk {
+        val sinceGyroMs = nowMs - trackedAtNanos / NANOS_PER_MILLI
+        walk.frame(
+            WalkFrame(
+                camera = camera,
+                lookAround = nudged(trackedOrientation),
+                gyro = trackedOrientation?.takeIf { sinceGyroMs <= GYRO_IS_SILENT_AFTER_MS },
+                atMs = nowMs,
+            ),
+        )
+        if (walk.view?.isTracked == true) noteSurveyPose()
+    }
+
+    internal fun changeWalk(change: () -> Unit) {
+        val phaseBefore = walk.phase
+        val viewBefore = walk.view
+        val turnBefore = walk.lookAroundTurn
+        change()
+        if (viewBefore == null && walk.view != null) {
+            lensSetup = LensSetup.Off
+            release()
+            dispatch(ArEngineAction.WalkAroundStarted)
+        }
+        if (viewBefore != null && walk.view == null) {
+            yawNudge = turnBefore ?: yawNudge
+            drawnOrientation = null
+            release()
+            dispatch(ArEngineAction.WalkAroundEnded(stoodAt = viewBefore.pose.position))
+        }
+        if (WalkText.messageFor(phaseBefore) != WalkText.messageFor(walk.phase)) changes++
+    }
 
     private fun isCurrentSurvey(
         surveyId: Int,
@@ -552,7 +620,7 @@ class WebEngine {
             ArEngineAction.SurveyFinished(
                 surveyId = surveyId,
                 outcome = outcome,
-                yawNudge = yawNudge,
+                yawNudge = if (walk.view == null) yawNudge else Degrees.ZERO,
                 updatedAtEpochMs = nowMs.toLong(),
             ),
         )
@@ -566,12 +634,13 @@ class WebEngine {
         headingAccuracy: Double,
     ): Boolean {
         val session = sessionFor(surveyId) ?: return false
-        val tracked = trackedOrientation ?: return session.isComplete
+        val pose = surveyPose() ?: return session.isComplete
         val compassAtNanos = toNanos(timestampMs)
-        if (!CompassPairing.isPaired(compassAtNanos, trackedAtNanos)) return session.isComplete
+        val poseAtNanos = pose.sensorTimestampNanos ?: return session.isComplete
+        if (!CompassPairing.isPaired(compassAtNanos, poseAtNanos)) return session.isComplete
         session.addCompass(
             compass = RotationMath.toDisplayAligned(compass, DisplayRotation.fromDegrees(screenAngle)),
-            tracked = tracked,
+            tracked = pose.orientation,
             trust = CompassTrust.fromHeadingAccuracy(headingAccuracy.takeUnless { it.isNaN() }?.let(::PreciseDegrees)),
             timestampNanos = compassAtNanos,
         )
@@ -594,7 +663,16 @@ class WebEngine {
         trackedOrientation = RotationMath.toDisplayAligned(rotation, trackedDisplay)
         trackedAtNanos = toNanos(timestampMs)
         trackedOrientation?.let { orientations.add(it, trackedDisplay, trackedAtNanos) }
+        if (walk.view == null) noteSurveyPose()
+    }
+
+    private fun noteSurveyPose() {
         state.sceneEditor.survey?.let { request -> sessionFor(request.id)?.poseSeen() }
+    }
+
+    private fun surveyPose(): TrackedPose? {
+        val walking = walk.view ?: return trackedOrientation?.let { TrackedPose(it, Vec3.ZERO, trackedAtNanos) }
+        return walking.pose.takeIf { walking.isTracked }
     }
 
     private fun fitLens() {
@@ -617,15 +695,22 @@ class WebEngine {
         return TAP_LENS_MEASURED
     }
 
-    private fun viewOrientation(): DisplayAlignedRotation =
-        RotationMath.applyYawNudge(drawnOrientation ?: trackedOrientation ?: uprightFacingNorth, yawNudge)
+    private fun viewOrientation(): DisplayAlignedRotation = nudged(drawnOrientation ?: trackedOrientation)
 
-    private fun viewMatrix(): FloatArray = RotationMath.toOpenGlViewMatrix(viewOrientation())
+    private fun nudged(orientation: DisplayAlignedRotation?): DisplayAlignedRotation =
+        RotationMath.applyYawNudge(orientation ?: uprightFacingNorth, yawNudge)
 
-    private fun camera(): ViewportCamera {
-        val view = viewMatrix()
+    private fun camera(): ViewportCamera = walk.view?.camera ?: lookAroundCamera()
+
+    private fun lookAroundCamera(): ViewportCamera {
+        val view = RotationMath.toOpenGlViewMatrix(viewOrientation())
         return ViewportCamera(projection = projection, worldView = view, skyView = view)
     }
+
+    private fun ground(): GroundReference =
+        if (walk.view == null) GroundReference.BelowCamera else WalkAlignment.GROUND
+
+    private fun mayTouchGround(): Boolean = walk.view == null || walk.phase is WalkPhase.Walking
 
     private fun raysAt(
         x: Double,
@@ -642,7 +727,7 @@ class WebEngine {
         changes++
     }
 
-    private fun toNanos(timestampMs: Double): Long = (timestampMs * NANOS_PER_MILLI).toLong()
+    internal fun toNanos(timestampMs: Double): Long = (timestampMs * NANOS_PER_MILLI).toLong()
 
     private fun ArScene.toFile(): WebSceneFile = WebSceneFile(id = id.value, json = SceneJsonCodec.toJson(this))
 }
