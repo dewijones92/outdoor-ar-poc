@@ -1,6 +1,6 @@
 # ADR 0009: Problem Recordings in the Web App
 
-- **Status:** Accepted
+- **Status:** Accepted, extended by [ADR 0012](0012-web-walk-around-ar.md) (what a recording holds while walking around)
 - **Date:** 2026-12-25
 
 ## Context
@@ -26,8 +26,8 @@ One zip, `capture_<date>_<time>_<commit>.zip`, in the Android app's format plus 
 | `capture_metadata.json` | App version and commit, browser, screen, permissions, what the browser lacks, camera settings, lens, source of motion readings, scene id and number of objects, whether a 360 picture was on ([ADR 0011](0011-web-360-picture.md)), the person's note |
 | `telemetry.csv`, `sensor_trace.json` | One line per frame: the pose the picture was drawn with, in the Android format, so the same replay code reads it |
 | `motion.csv` | Every motion and compass reading as the browser gave it, with the time of the event and the time it arrived |
-| `events.jsonl` | Taps, drags, buttons, log lines, errors, frame rate, picture delay, page and camera changes, survey results |
-| `camera.mp4` or `camera.webm` | Only if the person ticked it for this recording. The camera stops while the app is hidden, so the picture goes on in `camera-2`, `camera-3` and so on |
+| `events.jsonl` | Taps, drags, buttons, log lines, errors, frame rate, picture delay, page and camera changes, survey results, and in walk-around AR the phases and how many metres the phone moved |
+| `camera.mp4` or `camera.webm` | Only if the person ticked it for this recording. The camera stops while the app is hidden and during walk-around AR, so the picture goes on in `camera-2`, `camera-3` and so on |
 
 `motion.csv` has `webkitCompassHeading`, its accuracy, `beta` and `gamma` in one row, which is what the open question in ADR 0008 needs: hold the phone past upright towards a known heading and compare.
 
