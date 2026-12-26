@@ -1,0 +1,25 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>dewijones92/semel-scriptum-ubique-valet"],
+  "packageRules": [
+    {
+      "description": "ARCore and CameraX draw the camera and follow the phone. No CI proves that on a real phone (ADR 0014), so a person tries these first.",
+      "matchPackageNames": ["com.google.ar:**", "androidx.camera:**"],
+      "groupName": "camera and tracking",
+      "automerge": false,
+      "labels": ["dependencies", "needs-review"]
+    },
+    {
+      "description": "The closed 8th Wall engine is pinned to one exact version, for its licence and for privacy (ADR 0015).",
+      "matchPackageNames": ["@8thwall/engine-binary"],
+      "automerge": false,
+      "labels": ["dependencies", "needs-review"]
+    },
+    {
+      "description": "Kotlin and the Android build tools decide how everything is built, and must fit each other and Gradle.",
+      "matchPackageNames": ["org.jetbrains.kotlin:**", "org.jetbrains.kotlin.**", "com.android.**"],
+      "automerge": false,
+      "labels": ["dependencies", "needs-review"]
+    }
+  ]
+}
