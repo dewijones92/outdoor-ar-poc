@@ -1,6 +1,31 @@
 import { expect, test } from '@playwright/test';
-import { downloadedBytes, logBrowser, shot, startAr, unzip, waitForNoticesToGo } from './phone';
-import { FOUR_SIDES, FRONT, expectMiddleOfScreen, openPictureSheet, showPicture } from './pictures';
+import {
+  changeEngineWorld,
+  engineFacts,
+  findTheEnginesGround,
+  installFake8thWall,
+  pretendToBeAWholePhone,
+  startWalkingWithTheEngine,
+  turnExperiment,
+} from './fake8thWall';
+import {
+  createScene,
+  downloadedBytes,
+  logBrowser,
+  placeCube,
+  shot,
+  startAr,
+  unzip,
+  waitForNoticesToGo,
+} from './phone';
+import {
+  FOUR_SIDES,
+  FRONT,
+  cubeOnScreen,
+  expectMiddleOfScreen,
+  openPictureSheet,
+  showPicture,
+} from './pictures';
 
 test.beforeEach(({ page }) => logBrowser(page));
 
@@ -57,4 +82,50 @@ test('Safari engine: a chosen 360 picture shows, is offered after a reload and c
   await expectMiddleOfScreen(page, FRONT);
   await page.locator('[data-action="remove-sphere"]').click();
   await expectMiddleOfScreen(page, [0, 0, 0, 0]);
+});
+
+test.describe('the walk-around experiment', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('Safari engine: with the experiment on, an object gets bigger when you walk up to it', async ({ page }) => {
+    await pretendToBeAWholePhone(page);
+    await installFake8thWall(page, { camera: 'none' });
+    await page.goto('./');
+    await turnExperiment(page, true);
+    await startAr(page);
+    await createScene(page, 'Garden');
+    await waitForNoticesToGo(page);
+    await startWalkingWithTheEngine(page);
+    await findTheEnginesGround(page);
+    await placeCube(page);
+    await page.locator('[data-action="clear-selection"]').click();
+    const fromAfar = await cubeOnScreen(page);
+    expect(fromAfar.width).toBeGreaterThan(0);
+
+    await changeEngineWorld(page, { z: -2.7 });
+
+    await expect.poll(async () => (await cubeOnScreen(page)).width).toBeGreaterThan(fromAfar.width * 1.6);
+    await shot(page, '67-safari-engine-walking');
+    await page.locator('#walk-stop').click();
+    await expect(page.locator('#walk-start')).toBeVisible();
+    await expect(page.locator('.walk-camera')).toHaveCount(0);
+    expect((await engineFacts(page)).isRunning).toBe(false);
+  });
+
+  test('Safari engine: the real 8th Wall engine loads and gets ready', async ({ page }) => {
+    test.setTimeout(120_000);
+    await pretendToBeAWholePhone(page);
+    await page.goto('./');
+    await turnExperiment(page, true);
+    await startAr(page);
+    await waitForNoticesToGo(page);
+    const ready = page.waitForEvent('console', {
+      predicate: (message) => message.text().includes('[walk] engine ready version='),
+      timeout: 60_000,
+    });
+
+    await page.locator('#walk-start').click();
+
+    await ready;
+  });
 });

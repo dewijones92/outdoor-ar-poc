@@ -9,6 +9,8 @@ export interface Band {
 }
 
 export const FILE_NAME = 'Secret place.png';
+const ACROSS_THE_CUBE = 0.66;
+
 export const FRONT: Pixel = [200, 40, 40, 255];
 export const RIGHT: Pixel = [40, 180, 60, 128];
 export const LEFT: Pixel = [40, 60, 200, 255];
@@ -93,6 +95,20 @@ export async function sceneRow(page: Page, heightShare = 0.5): Promise<Pixel[]> 
     pixels.push([numbers[at], numbers[at + 1], numbers[at + 2], numbers[at + 3]]);
   }
   return pixels;
+}
+
+export async function cubeOnScreen(page: Page): Promise<{ middle: number; width: number }> {
+  const row = await sceneRow(page, ACROSS_THE_CUBE);
+  const columns = row.flatMap(([, , , alpha], column) => (alpha > 128 ? [column] : []));
+  if (columns.length === 0) return { middle: Number.NaN, width: 0 };
+  const first = columns[0];
+  const last = columns[columns.length - 1];
+  return { middle: (first + last) / 2, width: last - first + 1 };
+}
+
+export async function expectCubeAt(page: Page, wanted: number, tolerance: number): Promise<void> {
+  const farOff = async () => Math.abs((await cubeOnScreen(page)).middle - wanted);
+  await expect.poll(farOff, { message: `the cube is about ${wanted} pixels from the left` }).toBeLessThan(tolerance);
 }
 
 export function difference(first: Pixel, second: Pixel): number {

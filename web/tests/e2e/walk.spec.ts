@@ -24,13 +24,12 @@ import {
   unzip,
   waitForNoticesToGo,
 } from './phone';
-import { openPictureSheet, sceneRow } from './pictures';
+import { cubeOnScreen, expectCubeAt, openPictureSheet } from './pictures';
 
 const HERE = { latitude: 52.34567, longitude: -4.76543, accuracy: 4 };
 const ONE_STEP_AWAY = { latitude: 52.34568, longitude: -4.76544, accuracy: 4 };
 const WIDTH = 412;
 const MIDDLE = WIDTH / 2;
-const ACROSS_THE_CUBE = 0.66;
 
 type OtherAppsWindow = Window & { openedOtherApps?: string[] };
 
@@ -52,20 +51,6 @@ async function walkWithACube(page: Page): Promise<void> {
   await findTheGround(page);
   await placeCube(page);
   await page.locator('[data-action="clear-selection"]').click();
-}
-
-async function cubeOnScreen(page: Page): Promise<{ middle: number; width: number }> {
-  const row = await sceneRow(page, ACROSS_THE_CUBE);
-  const columns = row.flatMap(([, , , alpha], column) => (alpha > 128 ? [column] : []));
-  if (columns.length === 0) return { middle: Number.NaN, width: 0 };
-  const first = columns[0];
-  const last = columns[columns.length - 1];
-  return { middle: (first + last) / 2, width: last - first + 1 };
-}
-
-async function expectCubeAt(page: Page, wanted: number, tolerance: number): Promise<void> {
-  const farOff = async () => Math.abs((await cubeOnScreen(page)).middle - wanted);
-  await expect.poll(farOff, { message: `the cube is about ${wanted} pixels from the left` }).toBeLessThan(tolerance);
 }
 
 async function expectLookingAround(page: Page): Promise<void> {

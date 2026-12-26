@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { followPicture } from '../../src/camera';
 import { buzz } from '../../src/haptics';
-import { isAppleSafari } from '../../src/install';
+import { isAppleSafari, isAppleTouchDevice } from '../../src/install';
 import { askToKeepStorage } from '../../src/keepStorage';
 import { ScreenAwake, type AwakeHandle } from '../../src/wakeLock';
 
@@ -85,6 +85,16 @@ describe('spotting Safari on an iPhone or iPad', () => {
     expect(isAppleSafari(`Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) ${safari}`, 0)).toBe(false);
     expect(isAppleSafari('Mozilla/5.0 (iPhone; CPU iPhone OS 18_6) CriOS/140.0 Mobile Safari/604.1', 5)).toBe(false);
     expect(isAppleSafari('Mozilla/5.0 (Linux; Android 16; Pixel 7) Chrome/140.0 Mobile Safari/537.36', 5)).toBe(false);
+  });
+});
+
+describe('spotting an iPhone or iPad in any browser', () => {
+  it('also knows the app on the home screen, which leaves the word Safari out', () => {
+    const homeScreen = 'AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
+    expect(isAppleTouchDevice(`Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) ${homeScreen}`, 5)).toBe(true);
+    expect(isAppleTouchDevice(`Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) ${homeScreen}`, 5)).toBe(true);
+    expect(isAppleTouchDevice(`Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) ${homeScreen}`, 0)).toBe(false);
+    expect(isAppleTouchDevice('Mozilla/5.0 (Linux; Android 16; Pixel 7) Chrome/140.0 Mobile', 5)).toBe(false);
   });
 });
 
