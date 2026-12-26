@@ -61,7 +61,7 @@ object ProceduralMeshCatalog : AssetMeshProvider {
                 innerRadius = 0.85f,
                 outerRadius = 1.02f,
                 thickness = 0.03f,
-                color = RgbColor(0.98f, 0.82f, 0.18f),
+                color = Surface(0.98f, 0.82f, 0.18f),
                 segments = 20,
             )
         }.build()

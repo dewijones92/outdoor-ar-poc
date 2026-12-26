@@ -1,5 +1,6 @@
 package com.dewijones.outdoorar.ar.scene
 
+import com.dewijones.outdoorar.ar.scene.mesh.Material
 import com.dewijones.outdoorar.ar.scene.mesh.MeshData
 import com.dewijones.outdoorar.ar.scene.mesh.ProceduralMeshCatalog
 import kotlin.math.abs
@@ -57,6 +58,8 @@ class ProceduralMeshCatalogTest {
             assertEquals(mesh.vertexCount * 3, mesh.positions.size)
             assertEquals(mesh.vertexCount * 3, mesh.normals.size)
             assertEquals(mesh.vertexCount * 3, mesh.colors.size)
+            assertEquals(mesh.vertexCount * 4, mesh.surfaces.size)
+            assertTrue(mesh.surfaces.all { it.isFinite() }, "${assetId.name} grain must be finite")
             assertTrue(mesh.boundingRadius > 0.1f, "${assetId.name} boundingRadius must be positive")
             assertTrue(mesh.boundingRadius < 6.0f, "${assetId.name} boundingRadius must be reasonable")
 
@@ -83,6 +86,25 @@ class ProceduralMeshCatalogTest {
         val ring = ProceduralMeshCatalog.buildSelectionRingMesh()
         assertTrue(ring.vertexCount >= 60)
         assertTrue(ring.boundingRadius > 0.8f)
+    }
+
+    @Test
+    fun theRomanThingsAreMadeOfWhatTheyWereMadeOf() {
+        val expected =
+            mapOf(
+                AssetId.WATCHTOWER to setOf(Material.WOOD, Material.MASONRY, Material.TILE),
+                AssetId.PALISADE_WALL to setOf(Material.WOOD),
+                AssetId.FORT_GATEHOUSE to setOf(Material.WOOD, Material.MASONRY, Material.TILE, Material.METAL),
+                AssetId.ROMAN_TENT to setOf(Material.LEATHER, Material.WOOD),
+                AssetId.ROMAN_STANDARD to setOf(Material.CLOTH, Material.METAL, Material.WOOD),
+                AssetId.STONE_ARCHWAY to setOf(Material.MASONRY),
+            )
+
+        for ((asset, materials) in expected) {
+            val mesh = ProceduralMeshCatalog.meshFor(asset)
+            val codes = (0 until mesh.vertexCount).map { mesh.surfaces[it * 4 + 3] }.toSet()
+            assertTrue(codes.containsAll(materials.map { it.code.toFloat() }), "$asset has only $codes")
+        }
     }
 
     private fun MeshData.highest(): Float = (0 until vertexCount).maxOf { positions[it * 3 + 1] }

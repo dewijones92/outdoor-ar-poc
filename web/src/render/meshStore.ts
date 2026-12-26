@@ -10,6 +10,7 @@ export interface MeshBuffers {
 const POSITION = 0;
 const NORMAL = 1;
 const COLOR = 2;
+const SURFACE = 3;
 
 // Every program draws from the same buffers, so its attributes have to be in the same places.
 export class MeshStore {
@@ -22,6 +23,7 @@ export class MeshStore {
       [shaders.positionAttribute]: POSITION,
       [shaders.normalAttribute]: NORMAL,
       [shaders.colorAttribute]: COLOR,
+      [shaders.surfaceAttribute]: SURFACE,
     };
   }
 
@@ -42,6 +44,7 @@ export class MeshStore {
     fillAttribute(gl, POSITION, mesh.positions, 3);
     fillAttribute(gl, NORMAL, mesh.normals, 3);
     fillAttribute(gl, COLOR, mesh.colors, 3);
+    fillAttribute(gl, SURFACE, mesh.surfaces, 4);
     gl.bindVertexArray(null);
     return { vao, vertexCount: mesh.vertexCount, shadowDiscVertices: mesh.shadowDiscVertices };
   }

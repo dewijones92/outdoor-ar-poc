@@ -19,6 +19,7 @@ class SceneObjectRenderer(
         val positionBuffer: FloatBuffer,
         val normalBuffer: FloatBuffer,
         val colorBuffer: FloatBuffer,
+        val surfaceBuffer: FloatBuffer,
         val vertexCount: Int,
     )
 
@@ -26,6 +27,7 @@ class SceneObjectRenderer(
     private var positionHandle: Int = -1
     private var normalHandle: Int = -1
     private var colorHandle: Int = -1
+    private var surfaceHandle: Int = -1
     private var mvpMatrixHandle: Int = -1
     private var modelMatrixHandle: Int = -1
     private var highlightHandle: Int = -1
@@ -41,6 +43,7 @@ class SceneObjectRenderer(
         positionHandle = GLES30.glGetAttribLocation(programId, SceneObjectShaders.POSITION_ATTRIBUTE)
         normalHandle = GLES30.glGetAttribLocation(programId, SceneObjectShaders.NORMAL_ATTRIBUTE)
         colorHandle = GLES30.glGetAttribLocation(programId, SceneObjectShaders.COLOR_ATTRIBUTE)
+        surfaceHandle = GLES30.glGetAttribLocation(programId, SceneObjectShaders.SURFACE_ATTRIBUTE)
         mvpMatrixHandle = GLES30.glGetUniformLocation(programId, SceneObjectShaders.MVP_UNIFORM)
         modelMatrixHandle = GLES30.glGetUniformLocation(programId, SceneObjectShaders.MODEL_UNIFORM)
         highlightHandle = GLES30.glGetUniformLocation(programId, SceneObjectShaders.HIGHLIGHT_UNIFORM)
@@ -82,6 +85,7 @@ class SceneObjectRenderer(
         GLES30.glDisableVertexAttribArray(positionHandle)
         GLES30.glDisableVertexAttribArray(normalHandle)
         GLES30.glDisableVertexAttribArray(colorHandle)
+        GLES30.glDisableVertexAttribArray(surfaceHandle)
         GLES30.glEnable(GLES30.GL_CULL_FACE)
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
     }
@@ -135,6 +139,10 @@ class SceneObjectRenderer(
         GLES30.glEnableVertexAttribArray(colorHandle)
         GLES30.glVertexAttribPointer(colorHandle, 3, GLES30.GL_FLOAT, false, 0, buffers.colorBuffer)
 
+        buffers.surfaceBuffer.position(0)
+        GLES30.glEnableVertexAttribArray(surfaceHandle)
+        GLES30.glVertexAttribPointer(surfaceHandle, 4, GLES30.GL_FLOAT, false, 0, buffers.surfaceBuffer)
+
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, buffers.vertexCount)
     }
 
@@ -143,6 +151,7 @@ class SceneObjectRenderer(
             positionBuffer = toFloatBuffer(mesh.positions),
             normalBuffer = toFloatBuffer(mesh.normals),
             colorBuffer = toFloatBuffer(mesh.colors),
+            surfaceBuffer = toFloatBuffer(mesh.surfaces),
             vertexCount = mesh.vertexCount,
         )
 

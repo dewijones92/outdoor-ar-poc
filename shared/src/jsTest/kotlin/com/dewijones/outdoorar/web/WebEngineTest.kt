@@ -25,6 +25,7 @@ class WebEngineTest {
             assertEquals(mesh.vertexCount * 3, mesh.positions.size)
             assertEquals(mesh.vertexCount * 3, mesh.normals.size)
             assertEquals(mesh.vertexCount * 3, mesh.colors.size)
+            assertEquals(mesh.vertexCount * 4, mesh.surfaces.size)
             assertEquals(asset.id, assetPicture(asset.id)?.meshKey)
         }
         assertNotNull(meshFor("SELECTION_RING"))
