@@ -109,6 +109,7 @@ internal class SimulatedPhone(
     private val size: PixelSize = PixelSize(90, 160),
     private val clock: PictureClock = PictureClock.SHOWN,
     private val wobble: Double = 1.0,
+    private val pictureCostMs: Double = 1.0,
     private val look: (picture: Look) -> Double = { TestPanorama.levelAt(it.direction) },
 ) {
     private val noise = Random(5)
@@ -124,7 +125,7 @@ internal class SimulatedPhone(
             matcher.turned(DisplayAlignedRotation(poseAt(atMs)), DisplayRotation.ROTATION_0, toNanos(atMs))
             matcher.timePassed(atMs, mayMove = true)
             if (matcher.wantsPicture(atMs)) {
-                matcher.picture(pictureAt(atMs - delayMs), PictureMoment(clock, atMs), costMs = 1.0, nowMs = atMs)
+                matcher.picture(pictureAt(atMs - delayMs), PictureMoment(clock, atMs), pictureCostMs, nowMs = atMs)
             }
             atMs += SENSOR_STEP_MS
         }

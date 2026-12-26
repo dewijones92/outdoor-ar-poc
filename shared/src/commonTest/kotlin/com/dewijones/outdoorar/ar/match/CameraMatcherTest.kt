@@ -24,6 +24,14 @@ class CameraMatcherTest {
     }
 
     @Test
+    fun aSlowPhoneMeasuresItsCameraToo() {
+        SimulatedPhone(lensDegrees = 72.0, delayMs = 110.0, pictureCostMs = 230.0)
+            .lookAround(matcher, seconds = 25.0, until = { it.knowsBoth })
+
+        assertMeasured(lens = 72.0, delayMs = 110.0, clock = PictureClock.SHOWN)
+    }
+
+    @Test
     fun aNarrowLensAndAShortDelayAreMeasuredToo() {
         SimulatedPhone(lensDegrees = 52.0, delayMs = 20.0, clock = PictureClock.CAPTURED)
             .lookAround(matcher, seconds = 8.0, until = { it.knowsBoth })

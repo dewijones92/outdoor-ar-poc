@@ -24,11 +24,11 @@ export async function turnInAMadeUpWorld(page: Page, world: TurningWorld): Promi
     const panorama = document.createElement('canvas');
     panorama.width = 200 * pixelsPerDegree;
     panorama.height = Math.ceil((height / focal) * pixelsPerRadian);
-    const paint = panorama.getContext('2d');
+    const paint = panorama.getContext('2d', { willReadFrequently: true });
     const picture = document.createElement('canvas');
     picture.width = width;
     picture.height = height;
-    const flat = picture.getContext('2d');
+    const flat = picture.getContext('2d', { willReadFrequently: true });
     if (!paint || !flat) throw new Error('No 2D canvas');
     paint.fillStyle = 'rgb(128, 128, 128)';
     paint.fillRect(0, 0, panorama.width, panorama.height);
@@ -76,11 +76,20 @@ export async function turnInAMadeUpWorld(page: Page, world: TurningWorld): Promi
       drawImage.call(this, source instanceof HTMLVideoElement ? picture : source, ...rest);
     };
 
+    // A phone reads its motion sensors on time, however long the page is busy, and hands over every reading after that.
+    let lastReadingMs = performance.now();
+    const handOverReadings = () => {
+      for (; lastReadingMs <= performance.now(); lastReadingMs += 16) {
+        const alpha = (360 - turnedRightBy(lastReadingMs)) % 360;
+        const turn = new DeviceOrientationEvent('deviceorientation', { alpha, beta: 90, gamma: 0, absolute: false });
+        Object.defineProperty(turn, 'timeStamp', { value: lastReadingMs });
+        window.dispatchEvent(turn);
+      }
+    };
+
     const step = () => {
       requestAnimationFrame(step);
-      const alpha = (360 - turnedRightBy(performance.now())) % 360;
-      const turn = new DeviceOrientationEvent('deviceorientation', { alpha, beta: 90, gamma: 0, absolute: false });
-      window.dispatchEvent(turn);
+      handOverReadings();
       if (waiting.size === 0) return;
       const shownAtMs = performance.now();
       drawPicture(shownAtMs - delayMs);

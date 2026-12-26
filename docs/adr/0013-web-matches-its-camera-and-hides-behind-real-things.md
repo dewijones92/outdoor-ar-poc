@@ -17,7 +17,7 @@ Two things still gave the web app away:
 When the phone only turns, everything far away moves across the picture by an amount that depends on the turn and the lens alone. The gyro knows the turn, so the lens follows from the movement. While the speed of the turn changes, the delay shows as well, because the picture then lags by a different amount each time.
 
 - `web/src/cameraMatch.ts` copies the camera's picture to one small grey canvas, 160 pixels long, at most every 75 ms, and less often if copying is slow or the phone is still. All the rest is in `shared` (`ar/match`).
-- `CameraMatcher` keeps at most 30 of these pictures, for as long as it is looking. It pairs two that are 6 to 18 degrees and at most 2.5 seconds apart.
+- `CameraMatcher` keeps at most 30 of these pictures, for as long as it is looking. A picture that took long to look at makes it wait longer for the next one, but never more than 0.6 seconds while the phone turns: a slow phone would otherwise miss every turn. It pairs two that are 6 to 18 degrees and at most 2.5 seconds apart.
 - `PictureMatcher` finds how small blocks moved between the two. It leaves out what is more than 10 degrees below the horizon, because the ground is near. It gives a pair up when there is too little to hold on to, such as plain sky, or when the two do not look alike.
 - `CameraFit` looks for the one lens and the one delay that explain all pairs together.
 

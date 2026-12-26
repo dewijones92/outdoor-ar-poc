@@ -8,7 +8,6 @@ import com.dewijones.outdoorar.ar.math.PictureClock
 import com.dewijones.outdoorar.ar.math.PictureMoment
 import com.dewijones.outdoorar.ar.math.UnitQuaternion
 import kotlin.math.abs
-import kotlin.math.max
 import kotlin.math.min
 
 // Watches the camera picture and the gyroscope while the person looks around, and works out the camera's lens angle
@@ -77,7 +76,8 @@ class CameraMatcher {
         if (!state.isLooking) return false
         val waitedMs = nowMs - lastPictureAtMs
         val hasTurned = lastPictureTurn?.let { it.angularDistanceTo(turn).value >= SMALLEST_NEW_TURN } ?: true
-        val waitMs = if (hasTurned) max(SHORTEST_WAIT_MS, pictureCostMs * COST_SHARE) else WAIT_WHEN_STILL_MS
+        val waitWhenTurningMs = (pictureCostMs * COST_SHARE).coerceIn(SHORTEST_WAIT_MS, LONGEST_WAIT_WHEN_TURNING_MS)
+        val waitMs = if (hasTurned) waitWhenTurningMs else WAIT_WHEN_STILL_MS
         return waitedMs >= waitMs
     }
 
@@ -211,6 +211,7 @@ class CameraMatcher {
         const val MOST_MATCHES = 24
         const val MATCHES_PER_JUDGEMENT = 3
         const val SHORTEST_WAIT_MS = 75.0
+        const val LONGEST_WAIT_WHEN_TURNING_MS = 600.0
         const val WAIT_WHEN_STILL_MS = 400.0
         const val COST_SHARE = 10.0
         const val SMALLEST_NEW_TURN = 0.4f
