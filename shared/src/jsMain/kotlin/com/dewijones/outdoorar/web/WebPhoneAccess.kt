@@ -28,8 +28,7 @@ class WebPhoneAccess {
 
     fun cameraShown(atMs: Double) = dispatch(PhoneAccessAction.CameraShown(atMs))
 
-    fun cameraFailed(errorName: String) =
-        dispatch(PhoneAccessAction.CameraFailed(CameraProblem.ofErrorName(errorName)))
+    fun cameraFailed(errorName: String) = dispatch(PhoneAccessAction.CameraFailed(CameraProblem.ofErrorName(errorName)))
 
     fun cameraTaken(atMs: Double): Boolean {
         dispatch(PhoneAccessAction.CameraTaken(atMs))

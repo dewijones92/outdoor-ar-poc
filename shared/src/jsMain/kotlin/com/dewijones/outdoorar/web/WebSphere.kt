@@ -68,14 +68,14 @@ class WebSphereLabel(
 class WebSphereView(
     val message: String?,
     val isOpening: Boolean,
-    val isOff: Boolean,
     val hint: String,
     val opacityPercent: Int,
-    val opacityText: String,
     val controlsOpen: Boolean,
     val offersKept: Boolean,
     val isChosen: Boolean,
-)
+) {
+    val opacityText: String = "$opacityPercent%"
+}
 
 @JsExport
 fun builtInSpheres(): Array<WebBuiltInSphere> =
@@ -195,16 +195,15 @@ class WebSphere(private val engine: WebEngine) {
 
     fun forgetFinished(worked: Boolean) = dispatch(SpherePictureAction.ForgetFinished(worked))
 
+    fun isOff(): Boolean = state.phase is SpherePicturePhase.Off
+
     fun view(): WebSphereView {
         val showing = state.phase.resting
-        val percent = (showing?.opacity ?: Opacity.DEFAULT).percentInt()
         return WebSphereView(
             message = SpherePictureText.message(state),
             isOpening = state.phase is SpherePicturePhase.Opening,
-            isOff = state.phase is SpherePicturePhase.Off,
             hint = SpherePictureText.hint(state),
-            opacityPercent = percent,
-            opacityText = "$percent%",
+            opacityPercent = (showing?.opacity ?: Opacity.DEFAULT).percentInt(),
             controlsOpen = showing?.controls == ControlDeckMode.EXPANDED,
             offersKept = state.offersKept,
             isChosen = state.showsChosen,

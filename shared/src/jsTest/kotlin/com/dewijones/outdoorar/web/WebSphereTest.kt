@@ -106,13 +106,13 @@ class WebSphereTest {
     @Test
     fun theViewSaysWhenAPictureIsOnItsWay() {
         val sphere = WebSphere(upright())
-        assertTrue(sphere.view().isOff)
+        assertTrue(sphere.isOff())
         assertFalse(sphere.view().isOpening)
 
         val fort = sphere.openBuiltIn("roman-fort")
 
         assertTrue(sphere.view().isOpening)
-        assertFalse(sphere.view().isOff)
+        assertFalse(sphere.isOff())
         sphere.failed(fort, "not-fetched")
         assertFalse(sphere.view().isOpening)
         assertTrue(sphere.view().message.orEmpty().contains("couldn't be fetched"))

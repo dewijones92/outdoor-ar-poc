@@ -12,6 +12,7 @@ import com.dewijones.outdoorar.ar.geo.ScenePlacement
 import com.dewijones.outdoorar.ar.geo.SurveyOutcome
 import com.dewijones.outdoorar.ar.geo.SurveyProblem
 import com.dewijones.outdoorar.ar.geo.SurveySession
+import com.dewijones.outdoorar.ar.match.CameraMatcher
 import com.dewijones.outdoorar.ar.math.Degrees
 import com.dewijones.outdoorar.ar.math.DeviceOrientationMath
 import com.dewijones.outdoorar.ar.math.DisplayAlignedRotation
@@ -33,7 +34,6 @@ import com.dewijones.outdoorar.ar.math.Vec3
 import com.dewijones.outdoorar.ar.math.ViewportCamera
 import com.dewijones.outdoorar.ar.math.ViewportPoint
 import com.dewijones.outdoorar.ar.math.ViewportRays
-import com.dewijones.outdoorar.ar.match.CameraMatcher
 import com.dewijones.outdoorar.ar.scene.AnchorKind
 import com.dewijones.outdoorar.ar.scene.ArScene
 import com.dewijones.outdoorar.ar.scene.AssetId

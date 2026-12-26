@@ -265,7 +265,7 @@ export class SphereUi {
     element('sphere-opacity-text').textContent = view.opacityText;
     this.slider.value = String(view.opacityPercent);
     element('sphere-opening').hidden = !view.isOpening;
-    element('sphere-first').hidden = !view.isOff || this.offeredFirst === undefined;
+    element('sphere-first').hidden = !this.sphere.isOff() || this.offeredFirst === undefined;
   }
 
   private noteForRecording(): void {

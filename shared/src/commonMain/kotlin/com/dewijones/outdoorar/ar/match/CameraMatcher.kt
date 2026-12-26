@@ -200,8 +200,7 @@ class CameraMatcher {
         fun goesWith(
             next: GreyPicture,
             nextMoment: PictureMoment,
-        ): Boolean =
-            picture.size == next.size && moment.clock == nextMoment.clock && nextMoment.atMs > moment.atMs
+        ): Boolean = picture.size == next.size && moment.clock == nextMoment.clock && nextMoment.atMs > moment.atMs
     }
 
     private companion object {
