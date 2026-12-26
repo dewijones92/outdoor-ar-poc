@@ -2,15 +2,31 @@ package com.dewijones.outdoorar.ar.math
 
 import com.dewijones.outdoorar.ar.text.FixedDecimal
 
-class PictureTiming {
-    private var clock: Clock = Clock.NoPicture
+enum class PictureClock(
+    val label: String,
+    val usualDelayMs: Double,
+) {
+    CAPTURED(label = "measured", usualDelayMs = 0.0),
+    SHOWN(label = "estimated", usualDelayMs = PictureTiming.TYPICAL_DELAY_MS),
+}
+
+data class PictureMoment(
+    val clock: PictureClock,
+    val atMs: Double,
+)
+
+class PictureTiming(private val delayMs: (PictureClock) -> Double = PictureClock::usualDelayMs) {
+    private var latest: Latest = Latest.NoPicture
+
+    val moment: PictureMoment?
+        get() = (latest as? Latest.Frame)?.moment
 
     fun pictureStarted() {
-        clock = Clock.Untimed
+        latest = Latest.Untimed
     }
 
     fun pictureStopped() {
-        clock = Clock.NoPicture
+        latest = Latest.NoPicture
     }
 
     fun frameShown(
@@ -18,41 +34,44 @@ class PictureTiming {
         shownAtMs: Double,
     ) {
         val isBelievable = capturedAtMs != null && shownAtMs - capturedAtMs in 0.0..LONGEST_DELAY_MS
-        clock =
-            if (capturedAtMs != null && isBelievable) {
-                Clock.Frame(capturedAtMs, label = "measured")
-            } else {
-                Clock.Frame(shownAtMs - TYPICAL_DELAY_MS, label = "estimated")
-            }
+        latest =
+            Latest.Frame(
+                if (capturedAtMs != null && isBelievable) {
+                    PictureMoment(PictureClock.CAPTURED, capturedAtMs)
+                } else {
+                    PictureMoment(PictureClock.SHOWN, shownAtMs)
+                },
+            )
     }
 
     fun poseTimeMs(nowMs: Double): Double? =
-        when (val current = clock) {
-            is Clock.NoPicture -> null
-            is Clock.Untimed -> nowMs - TYPICAL_DELAY_MS
-            is Clock.Frame -> current.capturedAtMs.coerceAtLeast(nowMs - LONGEST_DELAY_MS)
+        when (val current = latest) {
+            is Latest.NoPicture -> null
+            is Latest.Untimed -> nowMs - delayMs(PictureClock.SHOWN)
+            is Latest.Frame ->
+                (current.moment.atMs - delayMs(current.moment.clock)).coerceAtLeast(nowMs - LONGEST_DELAY_MS)
         }
 
     fun summary(nowMs: Double): String {
-        val delayMs = poseTimeMs(nowMs)?.let { nowMs - it } ?: 0.0
-        return "picture_delay_ms=${FixedDecimal.format(delayMs, 1)} picture_clock=${clock.label}"
+        val behindMs = poseTimeMs(nowMs)?.let { nowMs - it } ?: 0.0
+        return "picture_delay_ms=${FixedDecimal.format(behindMs, 1)} picture_clock=${latest.label}"
     }
 
-    private sealed interface Clock {
+    private sealed interface Latest {
         val label: String
 
-        data object NoPicture : Clock {
+        data object NoPicture : Latest {
             override val label = "none"
         }
 
-        data object Untimed : Clock {
+        data object Untimed : Latest {
             override val label = "untimed"
         }
 
-        data class Frame(
-            val capturedAtMs: Double,
-            override val label: String,
-        ) : Clock
+        data class Frame(val moment: PictureMoment) : Latest {
+            override val label: String
+                get() = moment.clock.label
+        }
     }
 
     companion object {

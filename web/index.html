@@ -17,8 +17,8 @@
       <p class="start-help">
         Start asks for the camera and motion sensors. Location is only asked for when you create a scene, or save or
         find a scene's spot.
-        <a href="capabilities.html" target="_blank" rel="noopener">What this app needs</a>
       </p>
+      <a class="start-link" href="capabilities.html" target="_blank" rel="noopener">What this app needs</a>
       <section class="start-card" id="install" hidden>
         <p id="install-text"></p>
         <div class="row">
@@ -52,12 +52,26 @@
           <div class="walk-row" id="walk-row" hidden>
             <p class="walk-message" id="walk-message" role="status"></p>
             <button type="button" data-action="walk-start" id="walk-start" class="primary"></button>
+            <button type="button" data-action="walk-real-things" id="walk-real-things" hidden></button>
             <button type="button" data-action="walk-ground-again" id="walk-ground-again" hidden></button>
             <button type="button" data-action="walk-stop" id="walk-stop" hidden></button>
           </div>
           <p class="walk-video" id="walk-video" hidden></p>
           <div class="hud-banner" id="banner" hidden></div>
         </header>
+
+        <p id="camera-opening" class="working working-camera" role="status" hidden></p>
+
+        <section id="access-card" class="access-card" role="alert" hidden>
+          <strong id="access-title"></strong>
+          <p id="access-words"></p>
+          <div class="row">
+            <button type="button" data-action="access-try-again" id="access-try-again" class="primary"></button>
+            <button type="button" data-action="access-carry-on" id="access-carry-on"></button>
+          </div>
+        </section>
+
+        <p id="sphere-opening" class="working" role="status" data-sphere-text="opening" hidden></p>
 
         <div class="toolbar" id="lens-bar" hidden>
           <p id="lens-words" class="lens-words" role="status"></p>
@@ -84,6 +98,7 @@
         </div>
 
         <nav class="toolbar" id="toolbar-closed">
+          <button type="button" data-action="show-first-sphere" id="sphere-first"></button>
           <button type="button" data-action="show-scenes">Scenes</button>
           <button type="button" data-action="show-sphere" data-sphere-text="title"></button>
           <button type="button" data-action="new-scene" class="primary">New scene</button>
@@ -179,8 +194,9 @@
 
       <dialog id="lens-dialog" class="panel" aria-labelledby="lens-title">
         <h2 id="lens-title">Match the camera</h2>
+        <p id="lens-state" class="message"></p>
         <p>
-          If objects slide against the background when you turn, do this once on this phone. You tap the same faraway
+          If objects still slide against the background when you turn, match the camera by hand. You tap the same faraway
           thing twice: once in the middle, and once near the edge of the screen.
         </p>
         <div class="stack">

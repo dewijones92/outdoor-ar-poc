@@ -148,6 +148,7 @@ enum class AssetId(
     HORSE("Horse", AssetCategory.ANIMALS),
     SHEEP("Sheep", AssetCategory.ANIMALS),
     CROW("Crow", AssetCategory.ANIMALS, AnchorKind.SKY_DOME_3DOF),
+    FISH("Fish", AssetCategory.ANIMALS),
 
     WATCHTOWER("Watchtower", AssetCategory.ROMAN_FORT),
     PALISADE_WALL("Palisade Wall", AssetCategory.ROMAN_FORT),
@@ -157,6 +158,7 @@ enum class AssetId(
     ROMAN_STANDARD("Roman Standard", AssetCategory.ROMAN_FORT),
     STONE_CAIRN("Stone Cairn", AssetCategory.ROMAN_FORT),
     STONE_ARCHWAY("Stone Archway", AssetCategory.ROMAN_FORT),
+    ROMAN_WELL("Roman Well", AssetCategory.ROMAN_FORT),
 
     OAK_TREE("Oak Tree", AssetCategory.GARDEN),
     LAUREL_BUSH("Laurel Bush", AssetCategory.GARDEN),

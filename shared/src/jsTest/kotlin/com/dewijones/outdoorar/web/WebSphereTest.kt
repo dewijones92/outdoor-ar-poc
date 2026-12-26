@@ -12,7 +12,11 @@ import kotlin.test.assertTrue
 class WebSphereTest {
     @Test
     fun theCatalogGivesTheShellEverythingItDraws() {
-        assertEquals(listOf("sample_garden_sphere.png"), builtInSpheres().map { it.fileName })
+        assertEquals(
+            listOf("roman_fort_sphere.png", "sample_garden_sphere.png"),
+            builtInSpheres().map { it.fileName },
+        )
+        assertEquals(listOf("Roman fort"), builtInSpheres().filter { it.isOfferedFirst }.map { it.name })
         val mesh = WebSphereMesh()
         assertEquals(33 * 65 * mesh.strideBytes / Float.SIZE_BYTES, mesh.vertices.size)
         assertEquals(32 * 64 * 6, mesh.indices.size)
@@ -97,6 +101,21 @@ class WebSphereTest {
         assertNull(sphere.draw())
         assertFalse(sphere.openControls())
         assertEquals(0, sphere.openBuiltIn("no-such-picture"))
+    }
+
+    @Test
+    fun theViewSaysWhenAPictureIsOnItsWay() {
+        val sphere = WebSphere(upright())
+        assertTrue(sphere.isOff())
+        assertFalse(sphere.view().isOpening)
+
+        val fort = sphere.openBuiltIn("roman-fort")
+
+        assertTrue(sphere.view().isOpening)
+        assertFalse(sphere.isOff())
+        sphere.failed(fort, "not-fetched")
+        assertFalse(sphere.view().isOpening)
+        assertTrue(sphere.view().message.orEmpty().contains("couldn't be fetched"))
     }
 
     @Test

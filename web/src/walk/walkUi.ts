@@ -1,4 +1,4 @@
-import { WebWalk, WebWalkTexts, type WebEngine } from '../brain';
+import { WebRealThings, WebWalk, WebWalkTexts, type WebEngine } from '../brain';
 import { browserEnvironment } from '../capabilities/detect';
 import type { Diagnostics } from '../diagnostics/diagnostics';
 import { element } from '../dom';
@@ -24,8 +24,13 @@ export class WalkUi {
     'walk-start': () => this.start(),
     'walk-stop': () => this.leave(() => this.walk.requestStop()),
     'walk-ground-again': () => this.walk.findGroundAgain(),
+    'walk-real-things': () => {
+      this.realThings.switched();
+      this.around.onChanged();
+    },
   };
   private readonly walk: WebWalk;
+  private readonly realThings = new WebRealThings();
   private readonly texts = new WebWalkTexts();
   private readonly root = element('overlay');
   private isSupported = false;
@@ -33,6 +38,7 @@ export class WalkUi {
   private run: Promise<void> | null = null;
   private playing: WalkSession | null = null;
   private messageTimer: number | null = null;
+  private sawRealThings = false;
 
   constructor(
     engine: WebEngine,
@@ -67,8 +73,16 @@ export class WalkUi {
     element('walk-stop').hidden = !view.mayStop;
     element('walk-ground-again').hidden = !view.mayFindGroundAgain;
     element('walk-video').hidden = view.isOff;
+    this.renderRealThings(view.mayStop && this.realThings.areMeasured());
     element('lens-button').hidden = !view.isOff;
     this.forgetMessageLater(view.isOff && message !== '');
+  }
+
+  private renderRealThings(isOffered: boolean): void {
+    const control = element('walk-real-things');
+    control.hidden = !isOffered;
+    control.textContent = this.realThings.switchLabel();
+    control.setAttribute('aria-pressed', String(this.realThings.hideObjects()));
   }
 
   interrupt(): void {
@@ -147,10 +161,11 @@ export class WalkUi {
       endSession(session);
       return;
     }
-    const prepared = await WalkSession.prepare(session, this.walk, {
+    const prepared = await WalkSession.prepare(session, this.walk, this.realThings, {
       gl: renderer.gl,
       draw: (target, nowMs) => {
         this.around.draw(target);
+        this.noticeRealThings();
         this.note(this.walk.note(nowMs) ?? null);
       },
     });
@@ -166,6 +181,8 @@ export class WalkUi {
 
   private enter(session: XrSession): void {
     this.session = session;
+    this.realThings.walkStarted();
+    this.sawRealThings = false;
     this.root.addEventListener('beforexrselect', this.keepTapsToThePage);
     document.documentElement.classList.add('is-walking');
     // A sheet that opened before the overlay went full screen lies underneath it, where nobody can reach it.
@@ -178,6 +195,13 @@ export class WalkUi {
     this.session = null;
     this.root.removeEventListener('beforexrselect', this.keepTapsToThePage);
     document.documentElement.classList.remove('is-walking');
+  }
+
+  private noticeRealThings(): void {
+    if (this.sawRealThings || !this.realThings.areMeasured()) return;
+    this.sawRealThings = true;
+    this.around.diagnostics.event('walk', 'the phone measures how far away real things are');
+    this.around.onChanged();
   }
 
   private note(text: string | null): void {

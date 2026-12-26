@@ -1,6 +1,6 @@
 # ADR 0010: Web Lens, Picture Delay and a Shell That Holds Up Outdoors
 
-- **Status:** Accepted
+- **Status:** Accepted, extended by [ADR 0013](0013-web-matches-its-camera-and-hides-behind-real-things.md): the app now measures the lens and the delay by itself. The 66 degrees and 60 ms below are where it starts.
 - **Date:** 2026-12-25
 
 ## Context
@@ -27,6 +27,8 @@ The page also dimmed after a while, lost its objects for good if the browser too
 
 ### 3. A shell that holds up
 
+- **Camera and motion:** when the camera is refused, busy, missing or taken away, a card in the camera view says why and what to do, with **Try again**. A camera that another app took after more than five seconds is opened again without asking. Refused motion sensors get the same card.
+- **Touch:** pinching does not zoom the camera view, unless the page was already zoomed, so that it can be zoomed back. Buttons look pressed under a finger.
 - **Screen on:** a wake lock while the AR view is open, asked for again when the page returns.
 - **Graphics lost:** `MeshPainter` holds everything that belongs to one graphics context. When the context is lost it is dropped, and when it is restored a new one is built.
 - **Scenes kept:** after the first save the app calls `navigator.storage.persist()` and logs the answer. The browser may still say no.

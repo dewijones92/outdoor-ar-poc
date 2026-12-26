@@ -57,6 +57,47 @@ async function pickFile(page: Page, path: string): Promise<void> {
   await chooser.setFiles(path);
 }
 
+test('one tap shows the Roman fort over the camera', async ({ page }) => {
+  await openAr(page);
+
+  await page.getByRole('button', { name: 'Roman fort' }).click();
+
+  await expect(page.locator('#sphere-bar')).toBeVisible();
+  await expect(page.locator('#sphere-dialog')).toBeHidden();
+  await expect.poll(() => paintedPixels(page)).toBeGreaterThan(20_000);
+  expect((await sceneRow(page, 0.12))[206][3], 'the beam over the gateway is drawn').toBeGreaterThan(200);
+  expect((await sceneRow(page, 0.25))[206][3], 'the camera shows where the sky is').toBe(0);
+  await shot(page, '31-roman-fort-over-the-camera');
+  await page.locator('[data-action="close-sphere-controls"]').click();
+  await expect(page.locator('#toolbar-closed')).toBeVisible();
+  await expect(page.locator('#sphere-first'), 'it is already up').toBeHidden();
+});
+
+test('a slow picture says it is on its way, and a failed one says so and can be tried again', async ({ page }) => {
+  const answers: ((works: boolean) => void)[] = [];
+  await page.route('**/roman_fort_sphere*', async (route) => {
+    const works = await new Promise<boolean>((resolve) => answers.push(resolve));
+    await (works ? route.continue() : route.abort());
+  });
+  await openAr(page);
+
+  await page.locator('#sphere-first').click();
+  await expect(page.locator('#sphere-opening')).toBeVisible();
+  await expect(page.locator('#sphere-opening')).toHaveText('Getting the picture ready...');
+  await expect(page.locator('#sphere-first'), 'one tap is enough').toBeHidden();
+  await expect.poll(() => answers.length).toBe(1);
+  answers[0](false);
+  await expect(page.locator('#sphere-opening')).toBeHidden();
+  await expect(page.locator('#sphere-message')).toContainText("couldn't be fetched");
+
+  await page.locator('#sphere-built-in').getByRole('button', { name: 'Roman fort' }).click();
+  await expect(page.locator('#sphere-message')).toHaveText('Getting the picture ready...');
+  await expect.poll(() => answers.length).toBe(2);
+  answers[1](true);
+  await expect(page.locator('#sphere-bar')).toBeVisible();
+  await expect(page.locator('#sphere-dialog')).toBeHidden();
+});
+
 test('the built-in 360 picture shows over the camera without a scene', async ({ page }) => {
   await openAr(page);
   await expect(page.locator('#toolbar-closed')).toBeVisible();
@@ -301,7 +342,7 @@ test('without storage the picture still shows, and the app says it was not kept'
   await expect(page.locator('#sphere-dialog')).toBeHidden();
 });
 
-test('the app opens and shows the built-in picture without internet', async ({ page, context }) => {
+test('the app opens and shows the built-in pictures without internet', async ({ page, context }) => {
   await page.goto('./');
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
@@ -312,14 +353,16 @@ test('the app opens and shows the built-in picture without internet', async ({ p
     const caught = await Promise.all((await caches.keys()).map(async (name) => (await caches.open(name)).keys()));
     return caught.flat().map((request) => request.url);
   });
-  const samples = kept.filter((url) => url.includes('sample_garden_sphere'));
-  expect(samples, 'the sample is kept for offline use').toHaveLength(1);
+  for (const name of ['roman_fort_sphere', 'sample_garden_sphere']) {
+    const copies = kept.filter((url) => url.includes(name));
+    expect(copies, `${name} is kept for offline use`).toHaveLength(1);
+  }
   await context.setOffline(true);
   await page.reload();
   await startAr(page);
   await openPictureSheet(page);
 
-  await page.locator('#sphere-built-in button').first().click();
+  await page.locator('#sphere-built-in').getByRole('button', { name: 'Roman fort' }).click();
 
   await expect(page.locator('#sphere-bar')).toBeVisible();
   await context.setOffline(false);

@@ -13,6 +13,7 @@ export interface FakeWorld {
   answerAfterMs: number;
   restartsGraphics: boolean;
   pausesPage: boolean;
+  realThings: { left: number; right: number } | null;
 }
 
 interface FakeXrState {
@@ -40,12 +41,15 @@ const START: FakeWorld = {
   answerAfterMs: 0,
   restartsGraphics: false,
   pausesPage: false,
+  realThings: null,
 };
 
 // A stand-in for the browser's WebXR, which has no device on a computer. It keeps to the parts of the standard that
 // the app relies on: a tap is needed, one session at a time, only features that were asked for, no pictures before
 // there is a layer or while hidden, no pose at first, and an overlay in the top layer. A browser may also stop the
-// page's own pictures during a session, which `pausesPage` does. It draws on the page's canvas.
+// page's own pictures during a session, which `pausesPage` does. It draws on the page's canvas. `realThings` says how
+// many metres away the real things on the left and the right half of the picture are, with 0 for not measured. Like a
+// phone held upright, it hands them out in a buffer that lies on its side.
 export async function installFakeXr(page: Page, changes: Partial<FakeWorld> = {}): Promise<void> {
   await page.addInitScript((world: FakeWorld) => {
     const win = window as unknown as FakeWindow;
@@ -112,6 +116,21 @@ export async function installFakeXr(page: Page, changes: Partial<FakeWorld> = {}
       return [{ getPose: () => ({ transform, emulatedPosition: false }) }];
     };
 
+    const depthInformation = () => {
+      const { realThings } = world;
+      if (!realThings) return null;
+      const width = 80;
+      const height = 60;
+      const units = new Uint16Array(width * height);
+      for (let index = 0; index < units.length; index++) {
+        const fromTheLeft = 1 - (Math.floor(index / width) + 0.5) / height;
+        units[index] = Math.round((fromTheLeft < 0.5 ? realThings.left : realThings.right) * 1_000);
+      }
+      const matrix = new Float32Array([0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1]);
+      const normDepthBufferFromNormView = { matrix };
+      return { width, height, data: units.buffer, rawValueToMeters: 0.001, normDepthBufferFromNormView };
+    };
+
     const showOverlay = (root: HTMLElement) => {
       root.setAttribute('popover', 'manual');
       root.style.cssText =
@@ -130,7 +149,7 @@ export async function installFakeXr(page: Page, changes: Partial<FakeWorld> = {}
       };
     };
 
-    const openSession = (features: readonly string[], root: HTMLElement) => {
+    const openSession = (features: readonly string[], root: HTMLElement, measuresDepth: boolean) => {
       let layer: { framebufferWidth: number; framebufferHeight: number } | null = null;
       let waiting: Array<(timeMs: number, frame: unknown) => void> = [];
       let picturesWithoutPose = 2;
@@ -183,8 +202,15 @@ export async function installFakeXr(page: Page, changes: Partial<FakeWorld> = {}
         if (!layer || session.visibilityState === 'hidden') return;
         const callbacks = waiting;
         waiting = [];
-        const frame = { getViewerPose: viewerPose, getHitTestResults: groundAhead };
+        let isOnTime = true;
+        const getDepthInformation = () => {
+          if (!measuresDepth) throw refuse('NotSupportedError');
+          if (!isOnTime) throw refuse('InvalidStateError');
+          return depthInformation();
+        };
+        const frame = { getViewerPose: viewerPose, getHitTestResults: groundAhead, getDepthInformation };
         callbacks.forEach((callback) => callback(timeMs, frame));
+        isOnTime = false;
       };
       nextPicture(showPictures);
       state.sessionsOpen++;
@@ -195,7 +221,12 @@ export async function installFakeXr(page: Page, changes: Partial<FakeWorld> = {}
 
     const requestSession = async (
       mode: string,
-      options: { requiredFeatures: string[]; domOverlay?: { root: HTMLElement } },
+      options: {
+        requiredFeatures: string[];
+        optionalFeatures?: string[];
+        depthSensing?: { usagePreference: string[] };
+        domOverlay?: { root: HTMLElement };
+      },
     ) => {
       if (mode !== 'immersive-ar') throw refuse('NotSupportedError');
       if (!navigator.userActivation.isActive) throw refuse('SecurityError');
@@ -209,7 +240,10 @@ export async function installFakeXr(page: Page, changes: Partial<FakeWorld> = {}
         throw refuse(world.refusal ?? 'NotSupportedError');
       }
       state.cameraOnWhenGranted.push(document.querySelector<HTMLVideoElement>('#camera')?.srcObject != null);
-      return openSession(options.requiredFeatures, root);
+      const asksForDepth =
+        options.optionalFeatures?.includes('depth-sensing') === true &&
+        options.depthSensing?.usagePreference.includes('cpu-optimized') === true;
+      return openSession(options.requiredFeatures, root, asksForDepth && world.realThings !== null);
     };
 
     Object.defineProperty(navigator, 'xr', {
