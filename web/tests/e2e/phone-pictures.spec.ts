@@ -64,9 +64,11 @@ test('a 360 picture behind the controls looks as approved', async ({ page }) => 
 
 test('walking around an object looks as approved', async ({ page, context }) => {
   await installFakeXr(page);
-  await openScene(page, context);
+  await openAr(page);
   await startWalking(page);
   await findTheGround(page);
+  await createScene(page, SCENE);
+  await saveSpot(page, context, ONE_STEP_AWAY);
   await placeObject(page, 'Meter Cube', 0.5, 0.7);
   await page.locator('[data-action="clear-selection"]').click();
   await expect(page.locator('#toolbar-selected')).toBeHidden();
