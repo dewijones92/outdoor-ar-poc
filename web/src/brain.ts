@@ -5,6 +5,8 @@ export {
   WebDiagnosticsTexts,
   WebEngine,
   WebPose,
+  WebRealDepthShaders,
+  WebRealThings,
   WebRecordingPart,
   WebShaders,
   WebShellTexts,

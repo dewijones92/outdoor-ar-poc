@@ -1,6 +1,8 @@
-import { WebPose, type WebWalk } from '../brain';
+import { WebPose, type WebRealThings, type WebWalk } from '../brain';
+import type { RealDepth } from '../render/realDepthTexture';
 import type { DrawTarget } from '../render/sceneRenderer';
 import { errorName } from '../errorName';
+import { DepthReader } from './depthReader';
 import type {
   XrFrame,
   XrHitTestSource,
@@ -14,6 +16,13 @@ import type {
 } from './xrTypes';
 
 const REQUIRED_FEATURES = ['local', 'hit-test', 'dom-overlay'];
+const OPTIONAL_FEATURES = ['depth-sensing'];
+
+// The two formats are the same 16-bit numbers under two names, and phones with ARCore only hand them to the processor.
+const DEPTH_SENSING = {
+  usagePreference: ['cpu-optimized'],
+  dataFormatPreference: ['unsigned-short', 'luminance-alpha'],
+};
 
 export interface WalkPicture {
   readonly gl: WebGL2RenderingContext;
@@ -22,7 +31,12 @@ export interface WalkPicture {
 
 // The browser only grants a session while it handles the tap, so nothing may be awaited before this asks for it.
 export async function askForSession(xr: XrSystem, root: Element): Promise<XrSession> {
-  return xr.requestSession('immersive-ar', { requiredFeatures: REQUIRED_FEATURES, domOverlay: { root } });
+  return xr.requestSession('immersive-ar', {
+    requiredFeatures: REQUIRED_FEATURES,
+    optionalFeatures: OPTIONAL_FEATURES,
+    depthSensing: DEPTH_SENSING,
+    domOverlay: { root },
+  });
 }
 
 export function endSession(session: XrSession): void {
@@ -45,9 +59,15 @@ async function layerFor(session: XrSession, gl: WebGL2RenderingContext): Promise
 
 export class WalkSession {
   private viewport: XrViewport;
+  private readonly depth: DepthReader;
   private over = false;
 
-  static async prepare(session: XrSession, walk: WebWalk, picture: WalkPicture): Promise<WalkSession> {
+  static async prepare(
+    session: XrSession,
+    walk: WebWalk,
+    realThings: WebRealThings,
+    picture: WalkPicture,
+  ): Promise<WalkSession> {
     const layer = await layerFor(session, picture.gl);
     session.updateRenderState({ baseLayer: layer });
     const [space, viewer] = await Promise.all([
@@ -55,18 +75,20 @@ export class WalkSession {
       session.requestReferenceSpace('viewer'),
     ]);
     const hits = await session.requestHitTestSource({ space: viewer });
-    return new WalkSession(session, walk, picture, layer, space, hits);
+    return new WalkSession(session, walk, realThings, picture, layer, space, hits);
   }
 
   private constructor(
     private readonly session: XrSession,
     private readonly walk: WebWalk,
+    realThings: WebRealThings,
     private readonly picture: WalkPicture,
     private readonly layer: XrWebGlLayer,
     private readonly space: XrReferenceSpace,
     private readonly hits: XrHitTestSource,
   ) {
     this.viewport = { x: 0, y: 0, width: layer.framebufferWidth, height: layer.framebufferHeight };
+    this.depth = new DepthReader(realThings);
   }
 
   run(): void {
@@ -99,22 +121,24 @@ export class WalkSession {
     if (this.over) return;
     this.session.requestAnimationFrame(this.onFrame);
     const nowMs = performance.now();
-    this.follow(frame, nowMs);
-    this.picture.draw({ framebuffer: this.layer.framebuffer, viewport: this.viewport }, nowMs);
+    const realDepth = this.follow(frame, nowMs);
+    this.picture.draw({ framebuffer: this.layer.framebuffer, viewport: this.viewport, realDepth }, nowMs);
   };
 
-  private follow(frame: XrFrame, nowMs: number): void {
+  private follow(frame: XrFrame, nowMs: number): RealDepth | null {
     const viewer = frame.getViewerPose(this.space);
     const view = viewer?.views[0];
     if (!viewer || !view) {
       this.walk.frameWithoutPose(nowMs);
-      return;
+      return null;
     }
     this.viewport = this.layer.getViewport(view) ?? this.viewport;
     this.walk.frame(toPose(view.transform), view.projectionMatrix, !viewer.emulatedPosition, nowMs);
-    if (!this.walk.wantsGround()) return;
-    const hit = frame.getHitTestResults(this.hits)[0]?.getPose(this.space);
-    if (hit) this.walk.groundHit(toPose(hit.transform), nowMs);
+    if (this.walk.wantsGround()) {
+      const hit = frame.getHitTestResults(this.hits)[0]?.getPose(this.space);
+      if (hit) this.walk.groundHit(toPose(hit.transform), nowMs);
+    }
+    return viewer.emulatedPosition ? null : this.depth.read(frame, view);
   }
 
   private readonly onReset = (): void => {

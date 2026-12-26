@@ -27,7 +27,17 @@ export interface XrHitTestResult {
   getPose(baseSpace: XrReferenceSpace): XrPose | null | undefined;
 }
 
+// How far away the real things in the picture are, from the plane of the camera. It is only valid during its frame.
+export interface XrDepthInformation {
+  readonly width: number;
+  readonly height: number;
+  readonly data: ArrayBuffer;
+  readonly rawValueToMeters: number;
+  readonly normDepthBufferFromNormView: { readonly matrix: Float32Array };
+}
+
 export interface XrFrame {
+  getDepthInformation?(view: XrView): XrDepthInformation | null | undefined;
   getViewerPose(space: XrReferenceSpace): XrViewerPose | null | undefined;
   getHitTestResults(source: XrHitTestSource): readonly XrHitTestResult[];
 }
@@ -59,6 +69,11 @@ export interface XrSession extends EventTarget {
 
 export interface XrSessionOptions {
   readonly requiredFeatures: readonly string[];
+  readonly optionalFeatures: readonly string[];
+  readonly depthSensing: {
+    readonly usagePreference: readonly string[];
+    readonly dataFormatPreference: readonly string[];
+  };
   readonly domOverlay: { readonly root: Element };
 }
 
