@@ -2,6 +2,7 @@ import { combineBannerText } from './bannerText';
 import {
   WebCameraMatch,
   WebEngine,
+  WebSceneLight,
   WebShellTexts,
   WebSphere,
   assetCatalog,
@@ -67,7 +68,8 @@ export class App {
   private readonly video = element<HTMLVideoElement>('camera');
   private readonly canvas = element<HTMLCanvasElement>('scene');
   private readonly awake = new ScreenAwake(navigator.wakeLock);
-  private readonly cameraMatch = new CameraMatchUi(new WebCameraMatch(this.engine), this.video);
+  private readonly light = new WebSceneLight(this.engine);
+  private readonly cameraMatch = new CameraMatchUi(new WebCameraMatch(this.engine), this.light, this.video);
   private readonly access = new PhoneAccessUi(() => void this.askAgain());
   private readonly lens: LensUi;
   private readonly sphere: SphereUi;
@@ -116,6 +118,7 @@ export class App {
     this.walk = new WalkUi(this.engine, walkParts, {
       scene: this.canvas,
       renderer: () => this.renderer,
+      light: this.light,
       diagnostics,
       draw: (target) => this.drawWalk(target),
       releaseCamera: () => this.releaseCamera(),
@@ -345,8 +348,10 @@ export class App {
   }
 
   private draw(target: DrawTarget | null): void {
-    const draws = this.engine.draws(performance.now());
-    this.renderer?.draw(draws, this.sphere.draw(), target);
+    const nowMs = performance.now();
+    const draws = this.engine.draws(nowMs);
+    this.renderer?.draw({ draws, light: this.light.at(nowMs), sphere: this.sphere.draw() }, target);
+    this.light.drainNews().forEach((line) => console.info(line));
     this.lens.noteLens();
     this.diagnostics.frame(this.engine, this.survey !== null);
   }

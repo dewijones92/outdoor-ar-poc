@@ -9,26 +9,30 @@ object SceneObjectShaders {
             in vec3 aColor;
             out vec3 vNormal;
             out vec3 vColor;
+            out float vHeight;
             void main() {
                 gl_Position = uMvpMatrix * vec4(aPosition, 1.0);
                 vNormal = mat3(uModelMatrix) * aNormal;
                 vColor = aColor;
+                vHeight = aPosition.y * length(uModelMatrix[1].xyz);
             }
         """
 
-    const val FRAGMENT = """#version 300 es
-            precision mediump float;
+    internal const val FRAGMENT_START = """#version 300 es
+            precision highp float;
+            precision highp int;
+            precision highp usampler2D;
             uniform float uHighlight;
             in vec3 vNormal;
             in vec3 vColor;
+            in float vHeight;
             out vec4 fragColor;
+        """
+
+    const val FRAGMENT =
+        FRAGMENT_START + LightShaders.LIGHTING + """
             void main() {
-                vec3 n = normalize(vNormal);
-                vec3 sunDir = normalize(vec3(0.45, 0.85, 0.35));
-                float diffuse = max(dot(n, sunDir), 0.0);
-                float light = 0.42 + 0.58 * diffuse;
-                vec3 lit = clamp(vColor * light + vec3(uHighlight, uHighlight * 0.85, 0.0), 0.0, 1.0);
-                fragColor = vec4(lit, 1.0);
+                fragColor = vec4(lit(vColor, facing(vNormal), 1.0, uHighlight), 1.0);
             }
         """
 

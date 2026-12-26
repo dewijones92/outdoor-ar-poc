@@ -2,6 +2,8 @@ package com.dewijones.outdoorar.ar.scene.mesh
 
 import android.opengl.GLES30
 import android.opengl.Matrix
+import com.dewijones.outdoorar.ar.light.LinearColor
+import com.dewijones.outdoorar.ar.light.SceneLight
 import com.dewijones.outdoorar.ar.scene.AnchorKind
 import com.dewijones.outdoorar.ar.scene.AssetId
 import com.dewijones.outdoorar.ar.sphere.GlShaderUtils
@@ -43,6 +45,7 @@ class SceneObjectRenderer(
         modelMatrixHandle = GLES30.glGetUniformLocation(programId, SceneObjectShaders.MODEL_UNIFORM)
         highlightHandle = GLES30.glGetUniformLocation(programId, SceneObjectShaders.HIGHLIGHT_UNIFORM)
         selectionRingBuffers = toGlBuffers(ProceduralMeshCatalog.buildSelectionRingMesh())
+        useLight(SceneLight.NEUTRAL)
     }
 
     fun drawScene(
@@ -91,6 +94,25 @@ class SceneObjectRenderer(
         meshBufferCache.clear()
         selectionRingBuffers = null
     }
+
+    private fun useLight(light: SceneLight) {
+        GLES30.glUseProgram(programId)
+        val towardsLight = light.towardsLight
+        GLES30.glUniform3f(
+            GLES30.glGetUniformLocation(programId, LightShaders.TOWARDS_LIGHT_UNIFORM),
+            towardsLight.x,
+            towardsLight.y,
+            towardsLight.z,
+        )
+        useColor(LightShaders.SUN_COLOR_UNIFORM, light.sun)
+        useColor(LightShaders.SKY_COLOR_UNIFORM, light.sky)
+        useColor(LightShaders.GROUND_COLOR_UNIFORM, light.ground)
+    }
+
+    private fun useColor(
+        uniform: String,
+        color: LinearColor,
+    ) = GLES30.glUniform3f(GLES30.glGetUniformLocation(programId, uniform), color.r, color.g, color.b)
 
     private fun drawBuffers(
         buffers: GlMeshBuffers,

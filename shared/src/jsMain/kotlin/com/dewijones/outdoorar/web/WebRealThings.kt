@@ -10,7 +10,6 @@ import com.dewijones.outdoorar.ar.walk.RealThingsText
 
 @JsExport
 class WebRealDepthShaders {
-    val vertex: String = RealDepthShaders.VERTEX
     val fragment: String = RealDepthShaders.FRAGMENT
     val realDepthUniform: String = RealDepthShaders.REAL_DEPTH_UNIFORM
     val depthFromViewUniform: String = RealDepthShaders.DEPTH_FROM_VIEW_UNIFORM

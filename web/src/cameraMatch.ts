@@ -1,4 +1,4 @@
-import type { WebCameraMatch } from './brain';
+import type { WebCameraMatch, WebSceneLight } from './brain';
 import { errorName } from './errorName';
 import { remember, remembered } from './preferences';
 
@@ -12,6 +12,7 @@ export class CameraMatchUi {
 
   constructor(
     private readonly match: WebCameraMatch,
+    private readonly light: WebSceneLight,
     private readonly video: HTMLVideoElement,
   ) {}
 
@@ -35,14 +36,18 @@ export class CameraMatchUi {
 
   pictureShown(): void {
     const startedAt = performance.now();
-    if (this.hasFailed || !this.match.wantsPicture(startedAt)) return;
+    if (this.hasFailed) return;
+    const forMatch = this.match.wantsPicture(startedAt);
+    const forLight = this.light.wantsPicture(startedAt);
+    if (!forMatch && !forLight) return;
     try {
-      this.look(startedAt);
+      this.look({ forMatch, forLight }, startedAt);
     } catch (error) {
       this.hasFailed = true;
       console.warn(`dewidebug [camera-match] stopped reason=${errorName(error)}`);
       return;
     }
+    if (!forMatch) return;
     this.lastCostMs = performance.now() - startedAt;
     const news = this.match.drainNews();
     if (news.length === 0) return;
@@ -51,7 +56,7 @@ export class CameraMatchUi {
     if (memory !== null && memory !== remembered(MATCH_KEY)) remember(MATCH_KEY, memory);
   }
 
-  private look(nowMs: number): void {
+  private look({ forMatch, forLight }: { forMatch: boolean; forLight: boolean }, nowMs: number): void {
     const { videoWidth, videoHeight } = this.video;
     const shrink = this.match.pictureLongSide / Math.max(videoWidth, videoHeight, 1);
     const width = Math.round(videoWidth * shrink);
@@ -65,7 +70,8 @@ export class CameraMatchUi {
     if (!this.flat) throw new Error('No 2D canvas');
     this.flat.drawImage(this.video, 0, 0, width, height);
     const { data } = this.flat.getImageData(0, 0, width, height);
-    this.match.picture(width, height, greyLevels(data), this.lastCostMs, nowMs);
+    if (forLight) this.light.picture(new Int8Array(data.buffer), nowMs);
+    if (forMatch) this.match.picture(width, height, greyLevels(data), this.lastCostMs, nowMs);
   }
 }
 

@@ -1,4 +1,4 @@
-import { WebRealDepthShaders, WebShaders, meshFor, type WebDraw } from '../brain';
+import { WebLightUniforms, WebRealDepthShaders, WebShaders, meshFor, type WebDraw, type WebLight } from '../brain';
 import { buildProgram } from './glProgram';
 import { RealDepthTexture, type RealDepth } from './realDepthTexture';
 import type { DrawArea } from './sceneRenderer';
@@ -13,6 +13,7 @@ interface ObjectProgram {
   readonly mvp: WebGLUniformLocation | null;
   readonly model: WebGLUniformLocation | null;
   readonly highlight: WebGLUniformLocation | null;
+  readonly light: Readonly<Record<keyof WebLight, WebGLUniformLocation | null>>;
 }
 
 interface HidingProgram extends ObjectProgram {
@@ -25,6 +26,7 @@ interface HidingProgram extends ObjectProgram {
 
 export class MeshPainter {
   private readonly shaders = new WebShaders();
+  private readonly lightUniforms = new WebLightUniforms();
   private readonly plain: ObjectProgram;
   private hiding: HidingProgram | null = null;
   private cannotHide = false;
@@ -41,20 +43,20 @@ export class MeshPainter {
     };
   }
 
-  draw(draws: readonly WebDraw[]): void {
+  draw(draws: readonly WebDraw[], light: WebLight): void {
     if (draws.length === 0) return;
     this.gl.disable(this.gl.BLEND);
     this.gl.useProgram(this.plain.program);
-    this.drawMeshes(draws, this.plain);
+    this.drawMeshes(draws, light, this.plain);
   }
 
   // The colours are premultiplied, so an object that is half hidden lets half of what is behind it through.
-  drawBehind(draws: readonly WebDraw[], realDepth: RealDepth, area: DrawArea): void {
+  drawBehind(draws: readonly WebDraw[], light: WebLight, realDepth: RealDepth, area: DrawArea): void {
     if (draws.length === 0) return;
     const gl = this.gl;
     const hiding = this.hidingOrNull();
     if (!hiding) {
-      this.draw(draws);
+      this.draw(draws, light);
       return;
     }
     gl.enable(gl.BLEND);
@@ -66,13 +68,18 @@ export class MeshPainter {
     gl.uniformMatrix4fv(hiding.depthFromView, false, realDepth.fromView);
     gl.uniform4f(hiding.viewport, area.x, area.y, area.width, area.height);
     gl.uniform1f(hiding.metersPerUnit, realDepth.metersPerUnit);
-    this.drawMeshes(draws, hiding);
+    this.drawMeshes(draws, light, hiding);
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.disable(gl.BLEND);
   }
 
-  private drawMeshes(draws: readonly WebDraw[], { mvp, model, highlight }: ObjectProgram): void {
+  private drawMeshes(draws: readonly WebDraw[], light: WebLight, program: ObjectProgram): void {
     const gl = this.gl;
+    const { mvp, model, highlight } = program;
+    gl.uniform3fv(program.light.towardsLight, light.towardsLight);
+    gl.uniform3fv(program.light.sun, light.sun);
+    gl.uniform3fv(program.light.sky, light.sky);
+    gl.uniform3fv(program.light.ground, light.ground);
     gl.enable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
     for (const draw of draws) {
@@ -89,11 +96,19 @@ export class MeshPainter {
   }
 
   private objectProgram(program: WebGLProgram): ObjectProgram {
+    const { lightUniforms } = this;
+    const place = (name: string) => this.gl.getUniformLocation(program, name);
     return {
       program,
-      mvp: this.gl.getUniformLocation(program, this.shaders.mvpUniform),
-      model: this.gl.getUniformLocation(program, this.shaders.modelUniform),
-      highlight: this.gl.getUniformLocation(program, this.shaders.highlightUniform),
+      mvp: place(this.shaders.mvpUniform),
+      model: place(this.shaders.modelUniform),
+      highlight: place(this.shaders.highlightUniform),
+      light: {
+        towardsLight: place(lightUniforms.towardsLight),
+        sun: place(lightUniforms.sun),
+        sky: place(lightUniforms.sky),
+        ground: place(lightUniforms.ground),
+      },
     };
   }
 
@@ -112,7 +127,7 @@ export class MeshPainter {
   private hidingProgram(): HidingProgram {
     const gl = this.gl;
     const names = new WebRealDepthShaders();
-    const program = buildProgram(gl, names.vertex, names.fragment, {
+    const program = buildProgram(gl, this.shaders.vertex, names.fragment, {
       [this.shaders.positionAttribute]: this.attributes.position,
       [this.shaders.normalAttribute]: this.attributes.normal,
       [this.shaders.colorAttribute]: this.attributes.color,

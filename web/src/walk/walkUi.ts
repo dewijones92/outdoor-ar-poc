@@ -1,4 +1,4 @@
-import { WebRealThings, WebWalk, WebWalkTexts, type WebEngine } from '../brain';
+import { WebRealThings, WebWalk, WebWalkTexts, type WebEngine, type WebSceneLight } from '../brain';
 import type { Diagnostics } from '../diagnostics/diagnostics';
 import { element } from '../dom';
 import { errorName } from '../errorName';
@@ -21,6 +21,7 @@ export interface WalkParts {
 export interface WalkSurroundings {
   readonly scene: HTMLCanvasElement;
   readonly renderer: () => SceneRenderer | null;
+  readonly light: WebSceneLight;
   readonly diagnostics: Pick<Diagnostics, 'event' | 'fact' | 'isRecordingVideo'>;
   readonly draw: (target: DrawTarget) => void;
   readonly releaseCamera: () => void;
@@ -140,7 +141,7 @@ export class WalkUi {
   private framesOffered(): WalkFrames | null {
     if (this.choice.offer?.usesEighthWall) return this.eighthWall;
     const xr = xrSystemOf(navigator);
-    return xr ? new WebXrFrames(xr, this.walk, this.realThings) : null;
+    return xr ? new WebXrFrames(xr, this.walk, this.realThings, this.around.light) : null;
   }
 
   private start(): void {
@@ -220,7 +221,7 @@ export class WalkUi {
       return;
     }
     // The page's own canvas lies over the camera's picture, so its last look-around drawing has to go.
-    renderer.draw([]);
+    renderer.clear();
     this.playing = prepared;
     prepared.run();
   }

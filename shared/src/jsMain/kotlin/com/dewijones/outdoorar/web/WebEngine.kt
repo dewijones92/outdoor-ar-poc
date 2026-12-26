@@ -12,6 +12,7 @@ import com.dewijones.outdoorar.ar.geo.ScenePlacement
 import com.dewijones.outdoorar.ar.geo.SurveyOutcome
 import com.dewijones.outdoorar.ar.geo.SurveyProblem
 import com.dewijones.outdoorar.ar.geo.SurveySession
+import com.dewijones.outdoorar.ar.light.LightFollower
 import com.dewijones.outdoorar.ar.match.CameraMatcher
 import com.dewijones.outdoorar.ar.math.Degrees
 import com.dewijones.outdoorar.ar.math.DeviceOrientationMath
@@ -154,6 +155,7 @@ class WebEngine {
     private var survey: ActiveSurvey? = null
 
     internal val walk = WalkAround()
+    internal val light = LightFollower()
 
     fun changeCount(): Int = changes
 
@@ -236,6 +238,7 @@ class WebEngine {
         picture = null
         pictureTiming.pictureStopped()
         cameraMatch.pictureStopped()
+        light.sourceGone()
         fitLens()
     }
 
@@ -578,6 +581,8 @@ class WebEngine {
     internal fun pictureMoment(): PictureMoment? = pictureTiming.moment
 
     internal fun activeScene(): ArScene? = state.sceneEditor.activeScene
+
+    internal fun placement(): ScenePlacement = state.sceneEditor.placement
 
     internal fun groundFacing(): Degrees = camera().groundFacing()
 
