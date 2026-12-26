@@ -1,4 +1,5 @@
 export {
+  WebCameraMatch,
   WebCompassReading,
   WebDiagnostics,
   WebDiagnosticsTexts,

@@ -1,4 +1,5 @@
 import type { WebEngine, WebShellTexts } from './brain';
+import type { CameraMatchUi } from './cameraMatch';
 import type { NoteFact } from './diagnostics/facts';
 import { element } from './dom';
 import { remember, remembered } from './preferences';
@@ -15,19 +16,22 @@ export class LensUi {
   constructor(
     private readonly engine: WebEngine,
     private readonly texts: WebShellTexts,
+    private readonly match: CameraMatchUi,
     private readonly note: NoteFact,
     private readonly onChanged: () => void,
   ) {}
 
   restore(): void {
+    this.match.restore();
     const stored = remembered(LENS_KEY);
     const used = stored !== null && this.engine.useLensDegrees(Number.parseFloat(stored));
-    console.info(`dewidebug [lens] degrees=${this.engine.lensDegrees()} measuredOnThisPhone=${used}`);
-    this.noteLens(used);
+    console.info(`dewidebug [lens] degrees=${this.engine.lensDegrees()} matchedByHand=${used}`);
+    this.noteLens();
   }
 
   open(): void {
-    element('lens-reset').hidden = remembered(LENS_KEY) === null;
+    element('lens-reset').hidden = remembered(LENS_KEY) === null && !this.match.isRemembered;
+    element('lens-state').textContent = this.match.explanation;
     openSheet(this.dialog);
   }
 
@@ -40,13 +44,14 @@ export class LensUi {
     this.dialog.close();
     this.engine.resetLens();
     remember(LENS_KEY, null);
-    this.noteLens(false);
+    this.match.forget();
+    this.noteLens();
     this.say(this.texts.lensReset);
   }
 
   measured(): void {
     remember(LENS_KEY, String(this.engine.lensDegrees()));
-    this.noteLens(true);
+    this.noteLens();
     this.say(this.texts.lensMeasured);
   }
 
@@ -70,8 +75,7 @@ export class LensUi {
     this.onChanged();
   }
 
-  private noteLens(measured: boolean): void {
-    const origin = measured ? 'measured on this phone' : 'standard';
-    this.note('camera', 'lensDegrees', `${this.engine.lensDegrees()} ${origin}`);
+  private noteLens(): void {
+    this.note('camera', 'lensDegrees', `${this.engine.lensDegrees()} ${this.match.explanation}`);
   }
 }

@@ -1,6 +1,15 @@
 import { combineBannerText } from './bannerText';
-import { WebEngine, WebShellTexts, WebSphere, assetCatalog, type WebSceneFile, type WebSceneSummary } from './brain';
+import {
+  WebCameraMatch,
+  WebEngine,
+  WebShellTexts,
+  WebSphere,
+  assetCatalog,
+  type WebSceneFile,
+  type WebSceneSummary,
+} from './brain';
 import { followPicture, startRearCamera, stopCamera } from './camera';
+import { CameraMatchUi } from './cameraMatch';
 import {
   COMPASS_TYPES,
   CapabilityIds,
@@ -52,6 +61,7 @@ export class App {
   private readonly video = element<HTMLVideoElement>('camera');
   private readonly canvas = element<HTMLCanvasElement>('scene');
   private readonly awake = new ScreenAwake(navigator.wakeLock);
+  private readonly cameraMatch = new CameraMatchUi(new WebCameraMatch(this.engine), this.video);
   private readonly lens: LensUi;
   private readonly sphere: SphereUi;
   private readonly walk: WalkUi;
@@ -86,7 +96,7 @@ export class App {
     private readonly otherApps: OtherApps,
   ) {
     this.store = new SceneStore(window.localStorage);
-    this.lens = new LensUi(this.engine, this.texts, diagnostics.fact, () => this.renderHud());
+    this.lens = new LensUi(this.engine, this.texts, this.cameraMatch, diagnostics.fact, () => this.renderHud());
     this.sphere = new SphereUi(new WebSphere(this.engine), {
       renderer: () => this.renderer,
       diagnostics,
@@ -178,8 +188,10 @@ export class App {
         this.diagnostics.cameraStarted(stream);
         this.stopFollowingPicture = followPicture(this.video, {
           started: (width, height) => this.engine.pictureStarted(width, height),
-          shown: (width, height, capturedAtMs, shownAtMs) =>
-            this.engine.pictureShown(width, height, capturedAtMs, shownAtMs),
+          shown: (width, height, capturedAtMs, shownAtMs) => {
+            this.engine.pictureShown(width, height, capturedAtMs, shownAtMs);
+            this.cameraMatch.pictureShown();
+          },
         });
       },
     ).then((result) => {
