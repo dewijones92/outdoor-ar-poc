@@ -269,7 +269,15 @@ internal object ScenePlacementReducer {
     private fun settle(
         state: ArEngineState,
         placement: ScenePlacement,
-    ): ArEngineState = state.copy(sceneEditor = state.sceneEditor.copy(placement = placement, survey = null))
+    ): ArEngineState {
+        val editor = state.sceneEditor
+        val wasLocating = editor.placement is ScenePlacement.Locating
+        val waitingAsset = (editor.activeTool as? SceneTool.Place)?.assetId?.takeIf { wasLocating }
+        return state.copy(
+            sceneEditor = editor.copy(placement = placement, survey = null),
+            bannerMessage = waitingAsset?.let { ScenePlacementText.whereToTap(it, placement) } ?: state.bannerMessage,
+        )
+    }
 
     private fun startSurvey(
         state: ArEngineState,
