@@ -13,6 +13,7 @@ export interface SphereSurroundings {
   readonly diagnostics: Pick<Diagnostics, 'event' | 'fact'>;
   readonly onChanged: () => void;
   readonly onKept: () => void;
+  readonly openOtherApp: (action: () => void) => void;
 }
 
 export class SphereUi {
@@ -24,7 +25,7 @@ export class SphereUi {
     'turn-sphere-right': () => this.change(() => this.sphere.turn('RIGHT')),
     'put-sphere-middle': () => this.change(() => this.sphere.putMiddleHere()),
     'remove-sphere': () => this.remove(),
-    'choose-sphere-file': () => this.chooseFile(),
+    'choose-sphere-file': () => this.around.openOtherApp(() => this.chooseFile()),
     'show-kept-sphere': () => void this.present(this.sphere.openKept(), () => this.store.read()),
     'forget-kept-sphere': () => {
       this.change(() => this.sphere.forgetKept());

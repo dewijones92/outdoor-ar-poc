@@ -8,7 +8,9 @@ import com.dewijones.outdoorar.ar.math.UnitVec3
 import com.dewijones.outdoorar.ar.math.Vec3
 import com.dewijones.outdoorar.ar.math.ViewportFixture
 import com.dewijones.outdoorar.ar.math.ViewportRays
+import com.dewijones.outdoorar.ar.scene.mesh.GroundReference
 import com.dewijones.outdoorar.ar.scene.mesh.SceneRayPicker
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -140,6 +142,38 @@ class SceneRayPickerTest {
             )
         val nearFeet = SceneRayPicker.computePlacementPosition(steep.raysAt(540f, 1200f), AnchorKind.GROUND_6DOF)
         assertEquals(-1f, nearFeet.z, 1e-3f)
+    }
+
+    @Test
+    fun crouchingOrWalkingNeverMovesGroundThatWasFound() {
+        val ground = GroundReference.Fixed(Meters(-1.2f))
+        val spot = Vec3(0.5f, -1.2f, -3f)
+
+        for (camera in listOf(Vec3.ZERO, Vec3(0f, -0.8f, 0f), Vec3(2f, 0.3f, -1f))) {
+            val towards = requireNotNull((spot - camera).toUnitOrNull())
+            val placed =
+                SceneRayPicker.computePlacementPosition(
+                    rays = sharedRay(camera, towards),
+                    anchorKind = AnchorKind.GROUND_6DOF,
+                    ground = ground,
+                )
+            assertEquals(0f, spot.distanceTo(placed.toVec3()), 1e-2f, "From $camera it landed at $placed")
+        }
+    }
+
+    @Test
+    fun walkingAllowsPlacingCloserButKeepsTheFarLimit() {
+        val ground = GroundReference.Fixed(Meters(-1.2f))
+        val steep = sharedRay(Vec3.ZERO, requireNotNull(UnitVec3.fromOrNull(0f, -1.2f, -0.6f)))
+        val feet = sharedRay(Vec3.ZERO, requireNotNull(UnitVec3.fromOrNull(0f, -1.2f, -0.05f)))
+        val far = sharedRay(Vec3.ZERO, requireNotNull(UnitVec3.fromOrNull(0f, -1.2f, -40f)))
+        val placed =
+            listOf(steep, feet, far).map { rays ->
+                SceneRayPicker.computePlacementPosition(rays, AnchorKind.GROUND_6DOF, ground = ground)
+            }
+
+        assertEquals(listOf(-0.6f, -0.3f, -15f), placed.map { (it.z * 100f).roundToInt() / 100f })
+        placed.forEach { assertEquals(-1.2f, it.y, 1e-3f) }
     }
 
     @Test

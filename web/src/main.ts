@@ -9,6 +9,7 @@ import { RecordingUi } from './diagnostics/recordingUi';
 import { element } from './dom';
 import { InstallCard } from './install';
 import { bindSheets } from './sheets';
+import { OtherApps } from './walk/otherApps';
 
 const diagnostics = new Diagnostics();
 diagnostics.listen();
@@ -17,7 +18,8 @@ capabilityTexts().forEach((text) => diagnostics.fact('capabilities', text.id, 'n
 const notices = new CapabilityNotices(element('notices'), capabilityTexts(), import.meta.env.BASE_URL, (id) =>
   diagnostics.fact('capabilities', id, 'missing'),
 );
-const recordingUi = new RecordingUi(diagnostics);
+const otherApps = new OtherApps();
+const recordingUi = new RecordingUi(diagnostics, otherApps);
 const shellTexts = new WebShellTexts();
 
 async function checkCapabilities(): Promise<void> {
@@ -34,7 +36,7 @@ async function startApp(): Promise<void> {
   startError.hidden = true;
   let app: App | null = null;
   try {
-    app = new App(notices, diagnostics);
+    app = new App(notices, diagnostics, otherApps);
     await app.start();
     console.info('[app] started');
   } catch (error) {

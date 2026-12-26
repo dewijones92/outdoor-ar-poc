@@ -8,6 +8,11 @@ import com.dewijones.outdoorar.ar.math.RotationMath
 import com.dewijones.outdoorar.ar.math.Seconds
 import com.dewijones.outdoorar.ar.math.UnitQuaternion
 
+enum class WalkTracking(val label: String) {
+    FOUND("TRACKING"),
+    LOST("PAUSED"),
+}
+
 data class DiagnosticsFrame(
     val atMs: Double,
     val sensorMs: Double,
@@ -17,6 +22,7 @@ data class DiagnosticsFrame(
     val displayRotation: DisplayRotation,
     val yawNudge: Degrees,
     val frameDeltaMs: Float,
+    val walk: WalkTracking? = null,
 ) {
     fun toSample(startMs: Double): CaptureFrameSample {
         val drawnAngles = RotationMath.extractYawPitch(drawn)
@@ -27,9 +33,9 @@ data class DiagnosticsFrame(
                     min = 0.0001f,
                     max = 3600f,
                 ),
-            timestampNanos = ((if (hasMotion) sensorMs else atMs) * NANOS_PER_MILLI).toLong(),
-            sessionModeName = MODE,
-            trackingLabel = if (hasMotion) TRACKING_GYRO else TRACKING_NONE,
+            timestampNanos = ((if (hasMotion && walk == null) sensorMs else atMs) * NANOS_PER_MILLI).toLong(),
+            sessionModeName = if (walk == null) MODE else MODE_WALK_AROUND,
+            trackingLabel = walk?.label ?: if (hasMotion) TRACKING_GYRO else TRACKING_NONE,
             yaw = drawnAngles.yaw,
             pitch = drawnAngles.pitch,
             frameDeltaMs = frameDeltaMs,
@@ -42,6 +48,8 @@ data class DiagnosticsFrame(
 
     companion object {
         const val MODE = "pure_3dof"
+        const val MODE_WALK_AROUND = "web_walk_around"
+        const val MODE_BOTH = "pure_3dof_and_web_walk_around"
         const val TRACKING_GYRO = "GYRO_3DOF"
         const val TRACKING_NONE = "NO_MOTION"
         private const val MILLIS_PER_SECOND = 1_000.0

@@ -51,9 +51,10 @@ object SceneObjectDragger {
         placedObject: PlacedObject,
         rays: ViewportRays,
         transform: SceneTransform,
+        ground: GroundReference = GroundReference.BelowCamera,
     ): SceneDragStep =
         when (placedObject.anchorKind) {
-            AnchorKind.GROUND_6DOF -> stepGround(drag, placedObject, rays, transform)
+            AnchorKind.GROUND_6DOF -> stepGround(drag, placedObject, rays, transform, ground)
             AnchorKind.SKY_DOME_3DOF -> {
                 val target = rays.sky.direction * placedObject.position.toVec3().length()
                 SceneDragStep(drag, transform.toLocal(target, placedObject.anchorKind))
@@ -65,6 +66,7 @@ object SceneObjectDragger {
         placedObject: PlacedObject,
         rays: ViewportRays,
         transform: SceneTransform,
+        ground: GroundReference,
     ): SceneDragStep {
         val ignored = SceneDragStep(drag, position = null)
         val touch = SkyDomeMath.unitSphereToAzimuthElevation(rays.world.direction)
@@ -79,7 +81,7 @@ object SceneObjectDragger {
             if (cameraHeight < MIN_CAMERA_HEIGHT_FOR_PITCH.toMeters()) {
                 SceneRayPicker.horizontalDistance(camera, base)
             } else {
-                distanceFromPitch(touch.elevation + grip.pitchOffset, cameraHeight, grip.grabDistance)
+                distanceFromPitch(touch.elevation + grip.pitchOffset, cameraHeight, grip.grabDistance, ground)
             }
         val bearing = (touch.azimuth + grip.bearingOffset).toRadians().value
         val target =
@@ -112,8 +114,9 @@ object SceneObjectDragger {
         basePitch: Degrees,
         cameraHeight: Meters,
         grabDistance: Meters,
+        ground: GroundReference,
     ): Meters {
-        val nearest = minOf(SceneRayPicker.MIN_GROUND_DISTANCE.toMeters(), grabDistance)
+        val nearest = minOf(ground.nearest.toMeters(), grabDistance)
         val farthest = maxOf(SceneRayPicker.MAX_GROUND_DISTANCE.toMeters(), grabDistance)
         if (basePitch >= Degrees.ZERO) return farthest
         return Meters(cameraHeight.value / tan((-basePitch).toRadians().value)).coerceIn(nearest, farthest)

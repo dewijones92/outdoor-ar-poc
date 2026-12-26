@@ -35,215 +35,224 @@
       </section>
     </main>
 
-    <section id="ar" class="ar" hidden>
-      <video id="camera" class="camera" playsinline muted autoplay></video>
-      <canvas id="scene" class="scene"></canvas>
+    <div id="overlay">
+      <section id="ar" class="ar" hidden>
+        <video id="camera" class="camera" playsinline muted autoplay></video>
+        <canvas id="scene" class="scene"></canvas>
 
-      <header class="hud">
-        <div class="hud-row">
-          <div class="hud-words">
-            <div class="hud-title" id="scene-name">No scene open</div>
-            <div class="hud-status" id="scene-status" aria-live="polite"></div>
+        <header class="hud">
+          <div class="hud-row">
+            <div class="hud-words">
+              <div class="hud-title" id="scene-name">No scene open</div>
+              <div class="hud-status" id="scene-status" aria-live="polite"></div>
+            </div>
+            <button type="button" class="hud-button" data-action="show-lens" id="lens-button">Camera</button>
+            <button type="button" class="hud-button" data-record="record-menu">Record</button>
           </div>
-          <button type="button" class="hud-button" data-action="show-lens">Camera</button>
-          <button type="button" class="hud-button" data-record="record-menu">Record</button>
+          <div class="walk-row" id="walk-row" hidden>
+            <p class="walk-message" id="walk-message" role="status"></p>
+            <button type="button" data-action="walk-start" id="walk-start" class="primary"></button>
+            <button type="button" data-action="walk-ground-again" id="walk-ground-again" hidden></button>
+            <button type="button" data-action="walk-stop" id="walk-stop" hidden></button>
+          </div>
+          <p class="walk-video" id="walk-video" hidden></p>
+          <div class="hud-banner" id="banner" hidden></div>
+        </header>
+
+        <div class="toolbar" id="lens-bar" hidden>
+          <p id="lens-words" class="lens-words" role="status"></p>
+          <button type="button" data-action="cancel-lens" id="lens-cancel">Cancel</button>
         </div>
-        <div class="hud-banner" id="banner" hidden></div>
-      </header>
 
-      <div class="toolbar" id="lens-bar" hidden>
-        <p id="lens-words" class="lens-words" role="status"></p>
-        <button type="button" data-action="cancel-lens" id="lens-cancel">Cancel</button>
-      </div>
-
-      <div class="toolbar sphere-bar" id="sphere-bar" hidden>
-        <p id="sphere-hint" class="sphere-hint" role="status"></p>
-        <div class="sphere-row sphere-opacity-row">
-          <label for="sphere-opacity">
-            <span data-sphere-text="opacity"></span>
-            <span id="sphere-opacity-text"></span>
-          </label>
-          <input type="range" id="sphere-opacity" min="0" max="100" step="1" />
-          <button type="button" data-action="change-sphere" data-sphere-text="change"></button>
-          <button type="button" data-action="close-sphere-controls" data-sphere-text="done"></button>
+        <div class="toolbar sphere-bar" id="sphere-bar" hidden>
+          <p id="sphere-hint" class="sphere-hint" role="status"></p>
+          <div class="sphere-row sphere-opacity-row">
+            <label for="sphere-opacity">
+              <span data-sphere-text="opacity"></span>
+              <span id="sphere-opacity-text"></span>
+            </label>
+            <input type="range" id="sphere-opacity" min="0" max="100" step="1" />
+            <button type="button" data-action="change-sphere" data-sphere-text="change"></button>
+            <button type="button" data-action="close-sphere-controls" data-sphere-text="done"></button>
+          </div>
+          <div class="sphere-row">
+            <button type="button" data-action="turn-sphere-left" data-sphere-text="turn-left"></button>
+            <button type="button" data-action="put-sphere-middle" data-sphere-text="put-middle"></button>
+            <button type="button" data-action="turn-sphere-right" data-sphere-text="turn-right"></button>
+            <button type="button" data-action="remove-sphere" data-sphere-text="remove" class="danger"></button>
+          </div>
         </div>
-        <div class="sphere-row">
-          <button type="button" data-action="turn-sphere-left" data-sphere-text="turn-left"></button>
-          <button type="button" data-action="put-sphere-middle" data-sphere-text="put-middle"></button>
-          <button type="button" data-action="turn-sphere-right" data-sphere-text="turn-right"></button>
-          <button type="button" data-action="remove-sphere" data-sphere-text="remove" class="danger"></button>
-        </div>
-      </div>
 
-      <nav class="toolbar" id="toolbar-closed">
-        <button type="button" data-action="show-scenes">Scenes</button>
-        <button type="button" data-action="show-sphere" data-sphere-text="title"></button>
-        <button type="button" data-action="new-scene" class="primary">New scene</button>
-      </nav>
-
-      <div class="toolbar-stack" id="toolbar-stack">
-        <nav class="toolbar toolbar-secondary" id="toolbar-align" hidden>
-          <button type="button" data-move="LEFT">Left</button>
-          <button type="button" data-move="NEARER">Nearer</button>
-          <button type="button" data-move="FURTHER">Further</button>
-          <button type="button" data-move="RIGHT">Right</button>
-        </nav>
-
-        <nav class="toolbar toolbar-secondary" id="toolbar-selected" hidden>
-          <span id="selected-name"></span>
-          <button type="button" data-action="duplicate-object">Duplicate</button>
-          <button type="button" data-action="delete-object">Delete</button>
-          <button type="button" data-action="clear-selection">Done</button>
-        </nav>
-
-        <nav class="toolbar" id="toolbar-open" hidden>
-          <button type="button" data-action="show-assets" class="primary">+ Object</button>
+        <nav class="toolbar" id="toolbar-closed">
+          <button type="button" data-action="show-scenes">Scenes</button>
           <button type="button" data-action="show-sphere" data-sphere-text="title"></button>
-          <button type="button" data-action="toggle-align" id="align-button">Align</button>
-          <button type="button" data-action="save-spot" id="save-spot-button">Save spot</button>
-          <button type="button" data-action="locate-again" id="locate-button">Find again</button>
-          <button type="button" data-action="close-scene">Close</button>
+          <button type="button" data-action="new-scene" class="primary">New scene</button>
         </nav>
-      </div>
-    </section>
 
-    <dialog id="scenes-dialog" class="panel" aria-labelledby="scenes-title">
-      <h2 id="scenes-title" tabindex="-1">Scenes</h2>
-      <form id="new-scene-form" class="row">
-        <label for="new-scene-name" class="visually-hidden">New scene name</label>
-        <input id="new-scene-name" name="name" placeholder="New scene name" autocomplete="off" />
-        <button type="submit" class="primary">Create</button>
-      </form>
-      <p class="muted">
-        Creating a scene saves its spot from where you are now, when location is available, so you can find it again.
-      </p>
-      <ul id="scene-list" class="list"></ul>
-      <p id="scene-list-empty" class="muted">No scenes yet.</p>
-      <button type="button" data-close>Close</button>
-    </dialog>
+        <div class="toolbar-stack" id="toolbar-stack">
+          <nav class="toolbar toolbar-secondary" id="toolbar-align" hidden>
+            <button type="button" data-move="LEFT">Left</button>
+            <button type="button" data-move="NEARER">Nearer</button>
+            <button type="button" data-move="FURTHER">Further</button>
+            <button type="button" data-move="RIGHT">Right</button>
+          </nav>
 
-    <dialog id="rename-dialog" class="panel" aria-labelledby="rename-title">
-      <h2 id="rename-title">Rename scene</h2>
-      <form method="dialog">
-        <label for="rename-name" class="visually-hidden">New name</label>
-        <input id="rename-name" class="wide" autocomplete="off" required />
-        <div class="stack">
-          <button type="submit" value="yes" class="primary">Rename</button>
-          <button type="button" data-close>Cancel</button>
+          <nav class="toolbar toolbar-secondary" id="toolbar-selected" hidden>
+            <span id="selected-name"></span>
+            <button type="button" data-action="duplicate-object">Duplicate</button>
+            <button type="button" data-action="delete-object">Delete</button>
+            <button type="button" data-action="clear-selection">Done</button>
+          </nav>
+
+          <nav class="toolbar" id="toolbar-open" hidden>
+            <button type="button" data-action="show-assets" class="primary">+ Object</button>
+            <button type="button" data-action="show-sphere" data-sphere-text="title"></button>
+            <button type="button" data-action="toggle-align" id="align-button">Align</button>
+            <button type="button" data-action="save-spot" id="save-spot-button">Save spot</button>
+            <button type="button" data-action="locate-again" id="locate-button">Find again</button>
+            <button type="button" data-action="close-scene">Close</button>
+          </nav>
         </div>
-      </form>
-    </dialog>
+      </section>
 
-    <dialog id="delete-dialog" class="panel" aria-labelledby="delete-title">
-      <h2 id="delete-title">Delete this scene?</h2>
-      <p>Its objects and its saved spot go too. This cannot be undone.</p>
-      <form method="dialog" class="stack">
-        <button type="button" data-close>Keep it</button>
-        <button type="submit" value="yes" class="danger">Delete</button>
-      </form>
-    </dialog>
-
-    <dialog id="assets-dialog" class="panel" aria-labelledby="assets-title">
-      <h2 id="assets-title">Add an object</h2>
-      <div id="asset-groups"></div>
-      <button type="button" data-close>Close</button>
-    </dialog>
-
-    <dialog id="sphere-dialog" class="panel" aria-labelledby="sphere-title">
-      <h2 id="sphere-title" data-sphere-text="title"></h2>
-      <p data-sphere-text="intro"></p>
-      <p id="sphere-message" class="message" role="status" hidden></p>
-      <div id="sphere-kept" class="stack" hidden>
-        <button type="button" data-action="show-kept-sphere" data-sphere-text="show-kept" class="primary"></button>
-        <button type="button" data-action="forget-kept-sphere" data-sphere-text="forget-kept" class="danger"></button>
-      </div>
-      <div class="stack">
-        <button type="button" data-action="choose-sphere-file" data-sphere-text="choose"></button>
-        <input type="file" id="sphere-file" accept="image/*" hidden />
-        <p class="muted" data-sphere-text="choose-help"></p>
-      </div>
-      <p class="list-title" data-sphere-text="built-in"></p>
-      <div id="sphere-built-in" class="stack"></div>
-      <div class="stack">
-        <button type="button" data-close data-sphere-text="close"></button>
-      </div>
-    </dialog>
-
-    <dialog id="lens-dialog" class="panel" aria-labelledby="lens-title">
-      <h2 id="lens-title">Match the camera</h2>
-      <p>
-        If objects slide against the background when you turn, do this once on this phone. You tap the same faraway
-        thing twice: once in the middle, and once near the edge of the screen.
-      </p>
-      <div class="stack">
-        <button type="button" data-action="start-lens" class="primary">Match the camera</button>
-        <button type="button" data-action="reset-lens" id="lens-reset" hidden>Go back to the standard view</button>
+      <dialog id="scenes-dialog" class="panel" aria-labelledby="scenes-title">
+        <h2 id="scenes-title" tabindex="-1">Scenes</h2>
+        <form id="new-scene-form" class="row">
+          <label for="new-scene-name" class="visually-hidden">New scene name</label>
+          <input id="new-scene-name" name="name" placeholder="New scene name" autocomplete="off" />
+          <button type="submit" class="primary">Create</button>
+        </form>
+        <p class="muted">
+          Creating a scene saves its spot from where you are now, when location is available, so you can find it again.
+        </p>
+        <ul id="scene-list" class="list"></ul>
+        <p id="scene-list-empty" class="muted">No scenes yet.</p>
         <button type="button" data-close>Close</button>
-      </div>
-    </dialog>
+      </dialog>
 
-    <dialog id="record-dialog" class="panel" aria-labelledby="record-title">
-      <h2 id="record-title">Record a problem</h2>
-      <p>
-        Start recording, do what goes wrong, then tap Stop. You get a file to share. Nothing leaves this phone unless you
-        send it. A new recording replaces one you have not sent.
-      </p>
-      <p class="list-title">The file will contain:</p>
-      <ul id="record-contents" class="bullets"></ul>
-      <label class="tick">
-        <input type="checkbox" id="record-video" />
-        <span>
-          Also record the camera's picture, without sound. <strong>It may show people, or your home.</strong>
-        </span>
-      </label>
-      <p id="record-video-unsupported" class="muted" hidden></p>
-      <div class="stack">
-        <button type="button" data-record="record-start" class="primary">Start recording</button>
-        <button type="button" data-record="record-last-minute">Report a problem just now</button>
-        <p class="muted">Use that one when it has already happened: it keeps the last minute, without the picture.</p>
-        <button type="button" data-record="record-unsent" id="record-unsent" hidden>Open the recording not sent yet</button>
+      <dialog id="rename-dialog" class="panel" aria-labelledby="rename-title">
+        <h2 id="rename-title">Rename scene</h2>
+        <form method="dialog">
+          <label for="rename-name" class="visually-hidden">New name</label>
+          <input id="rename-name" class="wide" autocomplete="off" required />
+          <div class="stack">
+            <button type="submit" value="yes" class="primary">Rename</button>
+            <button type="button" data-close>Cancel</button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog id="delete-dialog" class="panel" aria-labelledby="delete-title">
+        <h2 id="delete-title">Delete this scene?</h2>
+        <p>Its objects and its saved spot go too. This cannot be undone.</p>
+        <form method="dialog" class="stack">
+          <button type="button" data-close>Keep it</button>
+          <button type="submit" value="yes" class="danger">Delete</button>
+        </form>
+      </dialog>
+
+      <dialog id="assets-dialog" class="panel" aria-labelledby="assets-title">
+        <h2 id="assets-title">Add an object</h2>
+        <div id="asset-groups"></div>
         <button type="button" data-close>Close</button>
-      </div>
-    </dialog>
+      </dialog>
 
-    <dialog id="capture-dialog" class="panel" aria-labelledby="capture-title">
-      <h2 id="capture-title">Your recording</h2>
-      <p id="capture-status" class="message" role="status" hidden></p>
-      <div data-needs-capture>
-        <label for="capture-note">What went wrong?</label>
-        <textarea id="capture-note" rows="3" placeholder="For example: the tent slid left when I turned right"></textarea>
-        <p class="list-title">The file contains:</p>
-        <ul id="capture-contents" class="bullets"></ul>
-        <p id="capture-size" class="muted"></p>
-        <div class="stack">
-          <button type="button" data-record="capture-share" class="primary">Share</button>
-          <button type="button" data-record="capture-save">Save to phone</button>
-          <button type="button" data-record="capture-delete" class="danger">Delete</button>
+      <dialog id="sphere-dialog" class="panel" aria-labelledby="sphere-title">
+        <h2 id="sphere-title" data-sphere-text="title"></h2>
+        <p data-sphere-text="intro"></p>
+        <p id="sphere-message" class="message" role="status" hidden></p>
+        <div id="sphere-kept" class="stack" hidden>
+          <button type="button" data-action="show-kept-sphere" data-sphere-text="show-kept" class="primary"></button>
+          <button type="button" data-action="forget-kept-sphere" data-sphere-text="forget-kept" class="danger"></button>
         </div>
-      </div>
-      <div class="stack">
-        <button type="button" data-close>Close</button>
-      </div>
-    </dialog>
+        <div class="stack">
+          <button type="button" data-action="choose-sphere-file" data-sphere-text="choose"></button>
+          <input type="file" id="sphere-file" accept="image/*" hidden />
+          <p class="muted" data-sphere-text="choose-help"></p>
+        </div>
+        <p class="list-title" data-sphere-text="built-in"></p>
+        <div id="sphere-built-in" class="stack"></div>
+        <div class="stack">
+          <button type="button" data-close data-sphere-text="close"></button>
+        </div>
+      </dialog>
 
-    <dialog id="unfinished-dialog" class="panel" aria-labelledby="unfinished-title">
-      <h2 id="unfinished-title">Unsent recording</h2>
-      <p id="unfinished-text"></p>
-      <div class="stack">
-        <button type="button" data-record="unfinished-keep" class="primary">Keep it</button>
-        <button type="button" data-record="unfinished-delete" class="danger">Delete it</button>
-      </div>
-    </dialog>
+      <dialog id="lens-dialog" class="panel" aria-labelledby="lens-title">
+        <h2 id="lens-title">Match the camera</h2>
+        <p>
+          If objects slide against the background when you turn, do this once on this phone. You tap the same faraway
+          thing twice: once in the middle, and once near the edge of the screen.
+        </p>
+        <div class="stack">
+          <button type="button" data-action="start-lens" class="primary">Match the camera</button>
+          <button type="button" data-action="reset-lens" id="lens-reset" hidden>Go back to the standard view</button>
+          <button type="button" data-close>Close</button>
+        </div>
+      </dialog>
 
-    <div id="recording-bar" class="recording-bar" hidden>
-      <span class="recording-dot" aria-hidden="true"></span>
-      <span>Recording <span id="recording-time">0:00</span></span>
-      <button type="button" data-record="record-stop">Stop</button>
+      <dialog id="record-dialog" class="panel" aria-labelledby="record-title">
+        <h2 id="record-title">Record a problem</h2>
+        <p>
+          Start recording, do what goes wrong, then tap Stop. You get a file to share. Nothing leaves this phone unless you
+          send it. A new recording replaces one you have not sent.
+        </p>
+        <p class="list-title">The file will contain:</p>
+        <ul id="record-contents" class="bullets"></ul>
+        <label class="tick">
+          <input type="checkbox" id="record-video" />
+          <span>
+            Also record the camera's picture, without sound. <strong>It may show people, or your home.</strong>
+          </span>
+        </label>
+        <p id="record-video-unsupported" class="muted" hidden></p>
+        <div class="stack">
+          <button type="button" data-record="record-start" class="primary">Start recording</button>
+          <button type="button" data-record="record-last-minute">Report a problem just now</button>
+          <p class="muted">Use that one when it has already happened: it keeps the last minute, without the picture.</p>
+          <button type="button" data-record="record-unsent" id="record-unsent" hidden>Open the recording not sent yet</button>
+          <button type="button" data-close>Close</button>
+        </div>
+      </dialog>
+
+      <dialog id="capture-dialog" class="panel" aria-labelledby="capture-title">
+        <h2 id="capture-title">Your recording</h2>
+        <p id="capture-status" class="message" role="status" hidden></p>
+        <div data-needs-capture>
+          <label for="capture-note">What went wrong?</label>
+          <textarea id="capture-note" rows="3" placeholder="For example: the tent slid left when I turned right"></textarea>
+          <p class="list-title">The file contains:</p>
+          <ul id="capture-contents" class="bullets"></ul>
+          <p id="capture-size" class="muted"></p>
+          <div class="stack">
+            <button type="button" data-record="capture-share" class="primary">Share</button>
+            <button type="button" data-record="capture-save">Save to phone</button>
+            <button type="button" data-record="capture-delete" class="danger">Delete</button>
+          </div>
+        </div>
+        <div class="stack">
+          <button type="button" data-close>Close</button>
+        </div>
+      </dialog>
+
+      <dialog id="unfinished-dialog" class="panel" aria-labelledby="unfinished-title">
+        <h2 id="unfinished-title">Unsent recording</h2>
+        <p id="unfinished-text"></p>
+        <div class="stack">
+          <button type="button" data-record="unfinished-keep" class="primary">Keep it</button>
+          <button type="button" data-record="unfinished-delete" class="danger">Delete it</button>
+        </div>
+      </dialog>
+
+      <div id="recording-bar" class="recording-bar" hidden>
+        <span class="recording-dot" aria-hidden="true"></span>
+        <span>Recording <span id="recording-time">0:00</span></span>
+        <button type="button" data-record="record-stop">Stop</button>
+      </div>
+
+      <div id="packing" class="packing" role="status" hidden>Making the file...</div>
+
+      <div id="notices" class="notices" aria-live="polite"></div>
     </div>
-
-    <div id="packing" class="packing" role="status" hidden>Making the file...</div>
-
-    <div id="notices" class="notices" aria-live="polite"></div>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

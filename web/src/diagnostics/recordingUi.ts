@@ -1,6 +1,7 @@
 import { WebDiagnosticsTexts } from '../brain';
 import { element, listItems } from '../dom';
 import { openSheet } from '../sheets';
+import type { OtherApps } from '../walk/otherApps';
 import type { Diagnostics } from './diagnostics';
 import type { PreparedCapture } from './preparedCapture';
 import { saveToPhone, shareOrSave, type SendOutcome } from './sendFile';
@@ -27,7 +28,10 @@ export class RecordingUi {
   private busy = false;
   private clock: number | null = null;
 
-  constructor(private readonly diagnostics: Diagnostics) {}
+  constructor(
+    private readonly diagnostics: Diagnostics,
+    private readonly otherApps: OtherApps,
+  ) {}
 
   bind(): void {
     const actions: Record<string, () => void> = {
@@ -36,8 +40,8 @@ export class RecordingUi {
       'record-stop': () => void this.stop(null),
       'record-last-minute': () => void this.reportLastMinute(),
       'record-unsent': () => this.showResult(null),
-      'capture-share': () => void this.share(),
-      'capture-save': () => this.save(),
+      'capture-share': () => this.otherApps.open(() => void this.share()),
+      'capture-save': () => this.otherApps.open(() => this.save()),
       'capture-delete': () => this.discard(),
       'unfinished-keep': () => {
         this.leftOver.close();
@@ -106,6 +110,7 @@ export class RecordingUi {
     const recording = this.diagnostics.isRecording;
     this.bar.hidden = !recording;
     document.body.classList.toggle('is-recording', recording);
+    document.body.classList.toggle('is-recording-video', this.diagnostics.isRecordingVideo);
     this.openers.forEach((opener) => (opener.disabled = recording));
     if (recording) element('recording-time').textContent = this.diagnostics.elapsedText;
   }

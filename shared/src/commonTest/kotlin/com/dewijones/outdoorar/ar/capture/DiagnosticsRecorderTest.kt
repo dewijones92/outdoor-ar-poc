@@ -191,6 +191,31 @@ class DiagnosticsRecorderTest {
         assertEquals(15_000_000L, snapshot.samples.single().timestampNanos)
     }
 
+    @Test
+    fun aRecordingSaysWhichFramesWereWalkedAndSurvivesBeingStored() {
+        val walked =
+            listOf(null, WalkTracking.FOUND, WalkTracking.LOST).flatMap { walk ->
+                listOf(true, false).map { hasMotion -> frameAt(20.0).copy(hasMotion = hasMotion, walk = walk) }
+            }
+
+        val restored = DiagnosticsPartCodec.framesFromNumbers(DiagnosticsPartCodec.framesToNumbers(walked))
+
+        assertEquals(walked.map { it.hasMotion to it.walk }, restored.map { it.hasMotion to it.walk })
+        assertEquals(
+            listOf("GYRO_3DOF", "NO_MOTION", "TRACKING", "TRACKING", "PAUSED", "PAUSED"),
+            restored.map { it.toSample(0.0).trackingLabel },
+        )
+        assertEquals("pure_3dof", modeIn(walked.take(2)))
+        assertEquals("web_walk_around", modeIn(walked.drop(2)))
+        assertEquals("pure_3dof_and_web_walk_around", modeIn(walked))
+    }
+
+    private fun modeIn(frames: List<DiagnosticsFrame>): String {
+        val snapshot = DiagnosticsSnapshot(0.0, 50.0, frames, readings = emptyList(), events = emptyList())
+        val metadata = filesOf(snapshot, "").first().text
+        return assertNotNull(Regex("\"mode\": \"([^\"]*)\"").find(metadata)).groupValues[1]
+    }
+
     private fun filesOf(
         snapshot: DiagnosticsSnapshot,
         note: String,

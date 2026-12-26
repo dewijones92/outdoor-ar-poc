@@ -1,6 +1,6 @@
 # Scene Editor
 
-A scene is a named set of 3D objects saved on the phone. Scenes work in both **3DoF Sphere** and **ARCore Hybrid** mode. Use ARCore Hybrid if you want to walk around the objects.
+A scene is a named set of 3D objects saved on the phone. Scenes work in both **3DoF Sphere** and **ARCore Hybrid** mode. Use ARCore Hybrid if you want to walk around the objects. In the web app that is **Walk around**, in Chrome on Android phones with Google Play Services for AR.
 
 ## Using It
 
@@ -74,4 +74,4 @@ Tap **Align** to show these controls:
 - **3DoF Sphere mode does not follow you as you walk.** It places the scene for where you were standing when it measured. Tap **Locate again** after you move, or use ARCore Hybrid mode.
 - **Scenes made before spots were saved have none.** They open around you, as before, until you tap **Save this spot**.
 - **Height is not saved from GPS.** Align cannot move the scene up or down. Use **Y-** and **Y+** on each object.
-- **The ground is assumed, not detected.** Ground objects are placed 1.2 m below the phone, so they can look too high or too low on slopes or if you hold the phone at a different height. Correct this with **Y-** and **Y+**.
+- **The ground is assumed, not detected,** except in the web app's walk-around AR, which looks for it before you can place anything. Everywhere else, ground objects are placed 1.2 m below the phone, so they can look too high or too low on slopes or if you hold the phone at a different height. Correct this with **Y-** and **Y+**.

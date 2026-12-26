@@ -23,7 +23,7 @@ Once GitHub Pages is switched on for this repository, the PWA is published from 
 
 | Browser | What you get |
 | --- | --- |
-| Chrome on Android | Look-around mode (3DoF) over the camera; compass and GPS to save and find a scene's spot. Walk-around AR (WebXR) is supported by the browser but not built into the PWA yet. |
+| Chrome on Android | Look-around mode (3DoF) over the camera; compass and GPS to save and find a scene's spot. On phones with Google Play Services for AR, **Walk around** in the camera view starts walk-around AR (6DoF, WebXR): objects stay put while you walk up to them. |
 | Safari on iPhone or iPad | Look-around mode over the camera. Safari asks for motion permission when you tap Start. Compass and GPS to save and find a scene's spot. No walk-around AR: iPhone browsers have no WebXR. |
 | Desktop browsers | The objects over a webcam, if there is one. No motion sensors or compass, so drag across the screen to look around; scenes cannot be saved to a real place. |
 
@@ -31,7 +31,7 @@ Tap **360 picture** to lay a see-through 360 picture over the camera: the built-
 
 If objects slide against the background as you turn, tap **Camera**, then **Match the camera**. If something goes wrong, tap **Record**: you get one file to send, as described in the [field capture guide](docs/field-capture-and-releases.md#5-recording-a-problem-in-the-web-app).
 
-When the browser lacks something, a short notice says what is missing and what that means; tap it for the [capabilities page](web/capabilities.html), which explains each one. The Android app is still the full experience, with walk-around AR through ARCore.
+When the browser lacks something, a short notice says what is missing and what that means; tap it for the [capabilities page](web/capabilities.html), which explains each one. The Android app is still the full experience.
 
 Each pull request's `web-ci` run builds the site and uploads it as the `github-pages` artifact, along with Playwright screenshots in `web-playwright`.
 
@@ -97,6 +97,7 @@ Every change is a pull request, by the [rules all of Dewi's repositories share](
 - [docs/adr/0009-web-diagnostics-recordings.md](docs/adr/0009-web-diagnostics-recordings.md) -- Recording a problem in the web app: what the file holds, and why it never says where you are.
 - [docs/adr/0010-web-picture-lens-delay-and-solid-shell.md](docs/adr/0010-web-picture-lens-delay-and-solid-shell.md) -- Web lens and picture delay, graphics loss, new versions, and Safari's engine in CI.
 - [docs/adr/0011-web-360-picture.md](docs/adr/0011-web-360-picture.md) -- The 360 picture in the web app: behind the objects, which pictures are accepted, and what is kept on the phone.
+- [docs/adr/0012-web-walk-around-ar.md](docs/adr/0012-web-walk-around-ar.md) -- Walk-around AR in the web app through WebXR: entering and leaving, one world for both modes, finding the ground, and what is still to be checked on a real phone.
 - [SECURITY.md](SECURITY.md) -- Privacy stance (on-device processing) and vulnerability reporting.
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -- Community participation standards.
 
