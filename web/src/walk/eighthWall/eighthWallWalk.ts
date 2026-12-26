@@ -136,7 +136,8 @@ export class EighthWallWalk implements OpenedWalk, PlayingWalk {
   private draw(): void {
     if (this.isOver || !this.picture) return;
     const { width, height } = this.picture.gl.canvas;
-    this.picture.draw({ framebuffer: null, viewport: { x: 0, y: 0, width, height }, realDepth: null }, performance.now());
+    const viewport = { x: 0, y: 0, width, height };
+    this.picture.draw({ framebuffer: null, viewport, realDepth: null }, performance.now());
   }
 
   private readonly onGraphicsLost = (): void => {

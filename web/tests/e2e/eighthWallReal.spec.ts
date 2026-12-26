@@ -66,7 +66,9 @@ async function watchForLeaks(context: BrowserContext, page: Page, home: string):
     console.log(`dewidebug [privacy] blocked ${what}`);
   });
   await context.addInitScript(() => {
-    const report = (kind: 'foreign' | 'blocked', what: string) => void (window as LeakWindow).noteForTheTest?.(kind, what);
+    const report = (kind: 'foreign' | 'blocked', what: string) => {
+      void (window as LeakWindow).noteForTheTest?.(kind, what);
+    };
     window.addEventListener('securitypolicyviolation', (event) =>
       report('blocked', `${event.violatedDirective} ${event.blockedURI} from ${event.sourceFile}`),
     );
@@ -128,11 +130,8 @@ for (const isLocked of [true, false]) {
   test.describe(isLocked ? 'with the lock on the page' : 'without the lock on the page', () => {
     test.use({ bypassCSP: !isLocked });
 
-    test(`the real engine contacts nobody ${isLocked ? 'and the lock stops nothing' : 'when nothing stops it'}`, async ({
-      page,
-      context,
-      baseURL,
-    }) => {
+    const title = `the real engine contacts nobody ${isLocked ? 'and the lock stops nothing' : 'when nothing stops it'}`;
+    test(title, async ({ page, context, baseURL }) => {
       const seen = await watchForLeaks(context, page, baseURL ?? '');
       await openWithTheExperimentOn(page);
       await useTheRealEngine(page);
