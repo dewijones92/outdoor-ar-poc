@@ -1,6 +1,6 @@
 # Scene Editor
 
-A scene is a named set of 3D objects saved on the phone. Scenes work in both **3DoF Sphere** and **ARCore Hybrid** mode. Use ARCore Hybrid if you want to walk around the objects. In the web app that is **Walk around**, in Chrome on Android phones with Google Play Services for AR.
+A scene is a named set of 3D objects saved on the phone. Scenes work in both **3DoF Sphere** and **ARCore Hybrid** mode. Use ARCore Hybrid if you want to walk around the objects. In the web app that is **Walk around**, in Chrome on Android phones with Google Play Services for AR. There, real things in front of an object hide it on phones that can measure how far away they are; **Hide behind real things** turns that off.
 
 ## Using It
 
@@ -18,6 +18,7 @@ The app then spends up to 15 seconds finding your position with GPS and north wi
 2. Tap the screen where you want it.
 
 - Ground objects stand where your touch meets the ground, between 1 m and 15 m away. If you tap at or above the horizon, the object goes 3.5 m away in that direction.
+- The Fish is a ground object: it swims just above the ground. The Roman Well stands on it and is about as tall as a person can reach.
 - Sky objects (Bird, Crow and Floating Ring) go 12 m away in the direction you tapped.
 
 ### Drag an object

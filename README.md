@@ -23,13 +23,13 @@ Once GitHub Pages is switched on for this repository, the PWA is published from 
 
 | Browser | What you get |
 | --- | --- |
-| Chrome on Android | Look-around mode (3DoF) over the camera; compass and GPS to save and find a scene's spot. On phones with Google Play Services for AR, **Walk around** in the camera view starts walk-around AR (6DoF, WebXR): objects stay put while you walk up to them. |
+| Chrome on Android | Look-around mode (3DoF) over the camera; compass and GPS to save and find a scene's spot. On phones with Google Play Services for AR, **Walk around** in the camera view starts walk-around AR (6DoF, WebXR): objects stay put while you walk up to them, and real things in front of them hide them on phones that can measure that. |
 | Safari on iPhone or iPad | Look-around mode over the camera. Safari asks for motion permission when you tap Start. Compass and GPS to save and find a scene's spot. No walk-around AR: iPhone browsers have no WebXR. |
 | Desktop browsers | The objects over a webcam, if there is one. No motion sensors or compass, so drag across the screen to look around; scenes cannot be saved to a real place. |
 
-Tap **360 picture** to lay a see-through 360 picture over the camera: the built-in garden sample, or one of your own that is twice as wide as it is high. Your own picture stays on the phone and is offered again next time, until you remove it. Point the phone and tap **Put the middle here** each time you open the app, because it cannot remember which way you were facing.
+Tap **360 picture** to lay a see-through 360 picture over the camera: the Roman fort (used with its maker's permission), the garden sample, or one of your own that is twice as wide as it is high. **Roman fort** also has its own button in the camera view, so it is one tap away. Your own picture stays on the phone and is offered again next time, until you remove it. Point the phone and tap **Put the middle here** each time you open the app, because it cannot remember which way you were facing.
 
-If objects slide against the background as you turn, tap **Camera**, then **Match the camera**. If something goes wrong, tap **Record**: you get one file to send, as described in the [field capture guide](docs/field-capture-and-releases.md#5-recording-a-problem-in-the-web-app).
+The app matches itself to the phone's camera while you turn, so objects stay put against the background. If they still slide, tap **Camera**, then **Match the camera**. If something goes wrong, tap **Record**: you get one file to send, as described in the [field capture guide](docs/field-capture-and-releases.md#5-recording-a-problem-in-the-web-app).
 
 When the browser lacks something, a short notice says what is missing and what that means; tap it for the [capabilities page](web/capabilities.html), which explains each one. The Android app is still the full experience.
 
