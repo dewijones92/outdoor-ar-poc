@@ -14,6 +14,7 @@ import {
   downloadedBytes,
   holdPhoneUpright,
   logBrowser,
+  loseAndRestoreGraphics,
   paintedPixels,
   placeCube,
   setHidden,
@@ -247,13 +248,18 @@ test('stopping or hiding the app before the phone has answered is safe', async (
   await expect(page.locator('#walk-message')).toContainText('Walk-around AR has stopped');
 });
 
-test('objects are still drawn when walk-around makes the graphics start again', async ({ page }) => {
+test('objects are still drawn when the graphics start again before or during walk-around', async ({ page }) => {
   await openWalkable(page, { restartsGraphics: true });
   await createScene(page, 'Walk');
   await placeCube(page);
 
   await startWalking(page);
 
+  await expect.poll(() => paintedPixels(page)).toBeGreaterThan(500);
+
+  await loseAndRestoreGraphics(page);
+  await expect(page.locator('#walk-message')).toContainText('Walk-around AR has stopped');
+  await expectLookingAround(page);
   await expect.poll(() => paintedPixels(page)).toBeGreaterThan(500);
 });
 

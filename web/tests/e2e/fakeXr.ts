@@ -223,8 +223,9 @@ export async function installFakeXr(page: Page, changes: Partial<FakeWorld> = {}
         if (this.isContextLost()) throw refuse('InvalidStateError');
         const extension = world.restartsGraphics ? this.getExtension('WEBGL_lose_context') : null;
         if (!extension) return;
+        const canvas: EventTarget = this.canvas;
         const happened = (type: string) =>
-          new Promise((resolve) => this.canvas.addEventListener(type, resolve, { once: true }));
+          new Promise((resolve) => canvas.addEventListener(type, resolve, { once: true }));
         const lost = happened('webglcontextlost');
         extension.loseContext();
         await lost;

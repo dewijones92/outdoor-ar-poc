@@ -40,7 +40,7 @@ The web app could only look around (3DoF): objects turn with the phone but slide
 
 - While a session draws, the page's own loop does everything except draw. The session's frame gives the pose, the projection and the viewport, and the picture and its pose belong together, so there is no lens setting, no picture delay and no smoothing.
 - `SceneRenderer.draw` sets the framebuffer and the viewport every time, so nothing of the session is left in the graphics state.
-- Making the context fit for XR may lose it once. The renderer builds everything again, as after any loss (ADR 0010).
+- Making the context fit for XR may lose it once. The renderer builds everything again, as after any loss (ADR 0010). A loss during the session ends it, because the session's framebuffer does not come back.
 
 ### 6. When the phone loses its place
 

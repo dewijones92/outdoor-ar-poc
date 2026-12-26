@@ -72,6 +72,7 @@ export class WalkSession {
   run(): void {
     this.space.addEventListener('reset', this.onReset);
     this.session.addEventListener('visibilitychange', this.onVisibility);
+    this.graphics.addEventListener('webglcontextlost', this.onGraphicsLost);
     this.session.requestAnimationFrame(this.onFrame);
   }
 
@@ -79,12 +80,20 @@ export class WalkSession {
     this.over = true;
     this.space.removeEventListener('reset', this.onReset);
     this.session.removeEventListener('visibilitychange', this.onVisibility);
+    this.graphics.removeEventListener('webglcontextlost', this.onGraphicsLost);
     try {
       this.hits.cancel();
     } catch (error) {
       console.info(`dewidebug [walk] the ground search was already over reason=${errorName(error)}`);
     }
   }
+
+  private get graphics(): EventTarget {
+    return this.picture.gl.canvas;
+  }
+
+  // The session's own framebuffer does not come back with the graphics, so there is nothing left to draw on.
+  private readonly onGraphicsLost = (): void => endSession(this.session);
 
   private readonly onFrame = (_timeMs: number, frame: XrFrame): void => {
     if (this.over) return;
