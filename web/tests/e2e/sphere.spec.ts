@@ -65,7 +65,8 @@ test('one tap shows the Roman fort over the camera', async ({ page }) => {
   await expect(page.locator('#sphere-bar')).toBeVisible();
   await expect(page.locator('#sphere-dialog')).toBeHidden();
   await expect.poll(() => paintedPixels(page)).toBeGreaterThan(20_000);
-  expect((await sceneRow(page, 0.12))[206][3], 'the camera shows where the sky is').toBe(0);
+  expect((await sceneRow(page, 0.12))[206][3], 'the beam over the gateway is drawn').toBeGreaterThan(200);
+  expect((await sceneRow(page, 0.25))[206][3], 'the camera shows where the sky is').toBe(0);
   await shot(page, '31-roman-fort-over-the-camera');
   await page.locator('[data-action="close-sphere-controls"]').click();
   await expect(page.locator('#toolbar-closed')).toBeVisible();
