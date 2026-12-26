@@ -239,8 +239,7 @@ class WebWalkTest {
     private fun objects(): List<SceneOffsetMeters> =
         SceneJsonCodec.parseJson(assertNotNull(engine.activeSceneFile()).json).objects.map { it.position }
 
-    private fun cubeDistance(): Float =
-        engine.draws(nowMs).first { it.meshKey == "METER_CUBE" }.mvpMatrix[15]
+    private fun cubeDistance(): Float = engine.draws(nowMs).first { it.meshKey == "METER_CUBE" }.mvpMatrix[15]
 
     private fun cubeOnScreen(): Float {
         val mvp = engine.draws(nowMs).first { it.meshKey == "METER_CUBE" }.mvpMatrix

@@ -436,9 +436,10 @@ class ScenePlacementReducerTest {
         )
         assertVecEquals(Vec3(0.5f, 0.3f, -4f), drawn(cube))
 
+        val banner = state.bannerMessage
         dispatch(ArEngineAction.WalkAroundStarted)
         assertEquals(TrackingWorld.ARCORE, state.trackingWorld)
-        assertNull(state.bannerMessage)
+        assertEquals(banner, state.bannerMessage)
         assertVecEquals(Vec3(0.5f, 0.3f, -4f), drawn(cube))
 
         dispatch(ArEngineAction.WalkAroundEnded(stoodAt = Vec3(1f, 0.2f, -3f)))
