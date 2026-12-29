@@ -117,11 +117,13 @@ internal class SimulatedPhone(
     fun lookAround(
         matcher: CameraMatcher,
         seconds: Double,
+        startAtMs: Double = 0.0,
         until: (CameraMatchState) -> Boolean = { false },
     ) {
-        matcher.pictureStarted()
-        var atMs = 0.0
-        while (atMs < seconds * 1_000.0 && !until(matcher.state)) {
+        if (matcher.state.phase is MatchPhase.NoPicture) matcher.pictureStarted()
+        var atMs = startAtMs
+        val endAtMs = startAtMs + seconds * 1_000.0
+        while (atMs < endAtMs && !until(matcher.state)) {
             matcher.turned(DisplayAlignedRotation(poseAt(atMs)), DisplayRotation.ROTATION_0, toNanos(atMs))
             matcher.timePassed(atMs, mayMove = true)
             if (matcher.wantsPicture(atMs)) {

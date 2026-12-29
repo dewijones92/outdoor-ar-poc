@@ -18,7 +18,7 @@ When the phone only turns, everything far away moves across the picture by an am
 
 - `web/src/cameraMatch.ts` copies the camera's picture to one small grey canvas, 160 pixels long, at most every 75 ms, and less often if copying is slow or the phone is still. All the rest is in `shared` (`ar/match`).
 - `CameraMatcher` keeps at most 30 of these pictures, for as long as it is looking. A picture that took long to look at makes it wait longer for the next one, but never more than 0.6 seconds while the phone turns: a slow phone would otherwise miss every turn. It pairs two that are 6 to 18 degrees and at most 2.5 seconds apart.
-- `PictureMatcher` finds how small blocks moved between the two. It leaves out what is more than 10 degrees below the horizon, because the ground is near. It gives a pair up when there is too little to hold on to, such as plain sky, or when the two do not look alike.
+- `PictureMatcher` finds how small blocks moved between the two. It leaves out what is more than 10 degrees below the horizon, because the ground is near, and picks well-spaced 2D textured corners in the overlapping area above the horizon rather than a fixed grid so sky and portrait cropping do not starve a pair. It searches ±5 pixels around the coarse prediction so an unmeasured camera delay does not push real matches off the edge of the search window, and gives a pair up when there is too little to hold on to, such as plain sky, or when the two do not look alike.
 - `CameraFit` looks for the one lens and the one delay that explain all pairs together.
 
 ### 2. It would rather say nothing than something wrong
@@ -40,7 +40,7 @@ The lens can be accepted without the delay: a perfectly steady turn shows the fi
 
 - A measured lens glides in at 2.5 degrees a second and the delay at 25 ms a second, and both wait while a finger moves something in the view.
 - **Match the camera** by hand always wins over the app. After **Go back to the standard view** the app leaves the camera alone until it is next opened.
-- The result is kept on the phone as one line of text and used from the first picture next time. The app looks again after 100 seconds, and changes only for more than 0.4 degrees or 4 ms. If 120 pairs give no answer, it rests for 30 seconds.
+- The result is kept on the phone as one line of text and used from the first picture next time. The app looks again after 100 seconds, and changes only for more than 0.4 degrees or 4 ms. If 120 pairs give no answer, it rests for 30 seconds; partial good pairs collected before reaching 10 are kept across that pause instead of starting over at zero.
 - The delay belongs to a clock. A browser either says when a picture was taken or only when it was shown, so a delay measured on one is not used on the other.
 - Nothing changes on the screen during a match by hand or while a scene's spot is being measured. In walk-around AR there is nothing to measure, because the page has no camera picture then.
 

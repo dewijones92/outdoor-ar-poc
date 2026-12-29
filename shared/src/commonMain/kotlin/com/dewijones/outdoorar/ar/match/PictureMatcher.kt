@@ -4,7 +4,6 @@ import com.dewijones.outdoorar.ar.math.PixelSize
 import com.dewijones.outdoorar.ar.math.UnitQuaternion
 import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
@@ -99,17 +98,10 @@ internal class PictureMatcher(
 
     private fun matchBlocks(longSideDegrees: Double): PairOutcome {
         val size = later.size
-        val isUpright = size.height >= size.width
-        val columns = if (isUpright) BLOCKS_ACROSS_SHORT_SIDE else BLOCKS_ALONG_LONG_SIDE
-        val rows = if (isUpright) BLOCKS_ALONG_LONG_SIDE else BLOCKS_ACROSS_SHORT_SIDE
-        val search = BlockSearch(earlier, later, TurnedView(turn, size, longSideDegrees))
+        val view = TurnedView(turn, size, longSideDegrees)
         val horizon = Horizon(laterPose, size, longSideDegrees)
-        val points =
-            (0 until rows * columns).mapNotNull { block ->
-                val x = ((block % columns + 0.5) * size.width / columns).roundToInt()
-                val y = ((block / columns + 0.5) * size.height / rows).roundToInt()
-                if (horizon.isNearGround(x.toDouble(), y.toDouble())) null else search.find(x, y)
-            }
+        val search = BlockSearch(earlier, later, view)
+        val points = pickCorners(later, view, horizon).mapNotNull { search.find(it.x, it.y) }
         return if (points.size < FEWEST_POINTS) {
             PairOutcome.Refused(PairProblem.FEW_POINTS)
         } else {
@@ -117,8 +109,83 @@ internal class PictureMatcher(
         }
     }
 
+    private fun pickCorners(
+        picture: GreyPicture,
+        view: TurnedView,
+        horizon: Horizon,
+    ): List<CornerCandidate> {
+        val size = picture.size
+        val scored = mutableListOf<CornerCandidate>()
+        for (y in CORNER_MARGIN until size.height - CORNER_MARGIN step CORNER_STEP) {
+            for (x in CORNER_MARGIN until size.width - CORNER_MARGIN step CORNER_STEP) {
+                if (!horizon.isNearGround(x.toDouble(), y.toDouble()) &&
+                    view.project(x.toDouble(), y.toDouble()) &&
+                    view.isInsideWithMargin(size, CORNER_MARGIN)
+                ) {
+                    val strength = cornerStrength(picture, x, y)
+                    if (strength >= MIN_CORNER_STRENGTH) scored += CornerCandidate(x, y, strength)
+                }
+            }
+        }
+        scored.sortByDescending { it.strength }
+        val picked = mutableListOf<CornerCandidate>()
+        for (candidate in scored) {
+            if (picked.all { spacedApart(it, candidate) }) {
+                picked += candidate
+                if (picked.size >= MAX_CORNERS) break
+            }
+        }
+        return picked
+    }
+
+    // Smaller eigenvalue of the 2x2 image gradient structure tensor (Shi-Tomasi): strong on 2D corners, zero on
+    // plain sky and straight 1D edges.
+    private fun cornerStrength(
+        picture: GreyPicture,
+        centerX: Int,
+        centerY: Int,
+    ): Double {
+        var gxx = 0.0
+        var gyy = 0.0
+        var gxy = 0.0
+        for (dy in -CORNER_WINDOW..CORNER_WINDOW step 2) {
+            val y = centerY + dy
+            for (dx in -CORNER_WINDOW..CORNER_WINDOW step 2) {
+                val x = centerX + dx
+                val ix = picture.level(x + 1, y) - picture.level(x - 1, y)
+                val iy = picture.level(x, y + 1) - picture.level(x, y - 1)
+                gxx += ix * ix
+                gyy += iy * iy
+                gxy += ix * iy
+            }
+        }
+        val trace = gxx + gyy
+        val diff = gxx - gyy
+        return 0.5 * (trace - sqrt(diff * diff + 4.0 * gxy * gxy))
+    }
+
+    private fun spacedApart(
+        first: CornerCandidate,
+        second: CornerCandidate,
+    ): Boolean {
+        val dx = first.x - second.x
+        val dy = first.y - second.y
+        return dx * dx + dy * dy >= MIN_CORNER_SPACING_SQ
+    }
+
     private fun TurnedView.isInside(size: PixelSize): Boolean =
         x >= 0.0 && y >= 0.0 && x < size.width - 1 && y < size.height - 1
+
+    private fun TurnedView.isInsideWithMargin(
+        size: PixelSize,
+        margin: Int,
+    ): Boolean = x >= margin && y >= margin && x < size.width - margin && y < size.height - margin
+
+    private class CornerCandidate(
+        val x: Int,
+        val y: Int,
+        val strength: Double,
+    )
 
     private sealed interface Coarse {
         class Found(val longSideDegrees: Double) : Coarse
@@ -134,8 +201,12 @@ internal class PictureMatcher(
         const val COARSE_SPACING = 3
         const val FEWEST_COARSE_SAMPLES = 60
         const val SMALLEST_COARSE_LIKENESS = 0.5
-        const val BLOCKS_ACROSS_SHORT_SIDE = 4
-        const val BLOCKS_ALONG_LONG_SIDE = 6
+        const val CORNER_MARGIN = 7
+        const val CORNER_STEP = 3
+        const val CORNER_WINDOW = 4
+        const val MIN_CORNER_STRENGTH = 120.0
+        const val MIN_CORNER_SPACING_SQ = 100
+        const val MAX_CORNERS = 24
         const val FEWEST_POINTS = 5
     }
 }
@@ -226,12 +297,12 @@ private class BlockSearch(
     }
 
     private companion object {
-        const val BLOCK = 16
-        const val REACH = 3
+        const val BLOCK = 14
+        const val REACH = 5
         const val SIDE = 2 * REACH + 1
-        const val FEWEST_SAMPLES = 40
-        const val SMALLEST_LIKENESS = 0.8
-        const val SMALLEST_SHARPNESS = 0.02
+        const val FEWEST_SAMPLES = 30
+        const val SMALLEST_LIKENESS = 0.72
+        const val SMALLEST_SHARPNESS = 0.01
     }
 }
 

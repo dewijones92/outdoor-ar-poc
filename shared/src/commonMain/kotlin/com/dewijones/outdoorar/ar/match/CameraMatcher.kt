@@ -175,8 +175,17 @@ class CameraMatcher {
         state = CameraMatchReducer.reduce(state, action)
         if (wasLooking && !state.isLooking) {
             forgetPictures()
-            matches.clear()
-            matchesSinceJudged = 0
+            val pausedWithPartialMatches =
+                action is CameraMatchAction.PairTried &&
+                    state.phase is MatchPhase.Resting &&
+                    matches.size < CameraFit.FEWEST_PAIRS
+            if (!pausedWithPartialMatches) {
+                matches.clear()
+                matchesSinceJudged = 0
+            }
+            if (action is CameraMatchAction.PairTried && state.phase is MatchPhase.Resting) {
+                news += "dewidebug camera match paused ${summary()}"
+            }
         }
     }
 
@@ -220,7 +229,7 @@ class CameraMatcher {
         const val SPEED_WINDOW_MS = 80.0
         const val SMALLEST_TURN = 6.0
         const val LARGEST_TURN = 18.0
-        const val BEST_TURN = 13.0
+        const val BEST_TURN = 10.5
         const val LONGEST_APART_MS = 2_500.0
         const val MOST_SPEED_COUNTED = 30.0
         const val SPEED_WEIGHT = 0.5
