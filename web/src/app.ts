@@ -26,6 +26,7 @@ import { button, element } from './dom';
 import { buzz } from './haptics';
 import { askToKeepStorage } from './keepStorage';
 import { LensUi } from './lensUi';
+import { OffscreenUi } from './offscreenUi';
 import { PhoneAccessUi } from './phoneAccessUi';
 import { PhotoUi } from './photo/photoUi';
 import { drawAssetPictures } from './render/assetPictures';
@@ -73,6 +74,7 @@ export class App {
   private readonly awake = new ScreenAwake(navigator.wakeLock);
   private readonly light = new WebSceneLight(this.engine);
   private readonly cameraMatch = new CameraMatchUi(new WebCameraMatch(this.engine), this.light, this.video);
+  private readonly offscreen = new OffscreenUi();
   private readonly access = new PhoneAccessUi(() => void this.askAgain());
   private readonly lens: LensUi;
   private readonly sphere: SphereUi;
@@ -308,6 +310,7 @@ export class App {
     this.persistActiveScene(true);
     this.photo.interrupt();
     this.walk.interrupt();
+    this.offscreen.clear();
     this.stopSensors();
     this.engine.pause();
   }
@@ -368,6 +371,7 @@ export class App {
   private draw(target: DrawTarget | null): void {
     const nowMs = performance.now();
     this.paint(this.engine.draws(nowMs), nowMs, target);
+    this.offscreen.render(this.engine.offScreenIndicators());
     this.slowestPicture.drawn(nowMs);
     this.light.drainNews().forEach((line) => console.info(line));
     this.lens.noteLens();

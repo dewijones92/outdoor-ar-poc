@@ -231,6 +231,54 @@ button.danger {
   touch-action: none;
 }
 
+.offscreen-indicators {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 6rem);
+  right: max(0.5rem, env(safe-area-inset-right));
+  bottom: calc(env(safe-area-inset-bottom) + 6.5rem);
+  left: max(0.5rem, env(safe-area-inset-left));
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.offscreen-pill {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 12rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(23, 33, 43, 0.16);
+}
+
+.offscreen-pill.is-right {
+  flex-direction: row-reverse;
+}
+
+.offscreen-pill.is-selected {
+  border-color: var(--accent);
+}
+
+.offscreen-arrow {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  fill: var(--accent);
+}
+
+.offscreen-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .hud {
   position: absolute;
   top: 0;
