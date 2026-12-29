@@ -111,6 +111,55 @@ class CameraMatcherTest {
     }
 
     @Test
+    fun anOutdoorPortraitHorizonWithSkyAndUnmeasuredCaptureDelayStillMatches() {
+        val horizonBand: (Look) -> Double = { look ->
+            when {
+                look.direction.y > 0.14f -> 215.0
+                look.direction.y < -0.17f -> 90.0
+                else -> TestPanorama.levelAt(look.direction)
+            }
+        }
+        SimulatedPhone(
+            lensDegrees = 70.0,
+            delayMs = 45.0,
+            clock = PictureClock.CAPTURED,
+            look = horizonBand,
+        ).lookAround(matcher, seconds = 12.0, until = { it.knowsBoth })
+
+        assertMeasured(lens = 70.0, delayMs = 45.0, clock = PictureClock.CAPTURED)
+    }
+
+    @Test
+    fun partialPairsSurviveARestPauseAfterManyRefusedPairs() {
+        SimulatedPhone(lensDegrees = 72.0, delayMs = 110.0)
+            .lookAround(matcher, seconds = 5.0, until = { matcher.summary().contains("match_pairs=5") })
+        assertTrue(matcher.summary().contains("match_pairs=5"), matcher.summary())
+        assertIs<LensSource.Standard>(matcher.state.lens)
+
+        val pausedFromMs = matcher.state.atMs
+        SimulatedPhone(lensDegrees = 72.0, delayMs = 110.0, look = { 200.0 })
+            .lookAround(
+                matcher,
+                seconds = 60.0,
+                startAtMs = pausedFromMs + 16.0,
+                until = { it.phase is MatchPhase.Resting },
+            )
+        assertIs<MatchPhase.Resting>(matcher.state.phase)
+        assertFalse(
+            matcher.summary().contains("match_pairs=0"),
+            "partial pairs should survive rest: ${matcher.summary()}",
+        )
+        assertTrue(matcher.drainNews().any { it.contains("camera match paused") })
+
+        val wakeAtMs = matcher.state.atMs + CameraMatchReducer.REST_WHEN_UNKNOWN_MS + 100.0
+        matcher.timePassed(wakeAtMs, mayMove = true)
+        SimulatedPhone(lensDegrees = 72.0, delayMs = 110.0)
+            .lookAround(matcher, seconds = 6.0, startAtMs = wakeAtMs + 16.0, until = { it.knowsBoth })
+
+        assertMeasured(lens = 72.0, delayMs = 110.0, clock = PictureClock.SHOWN)
+    }
+
+    @Test
     fun noPictureIsAskedForWhenThereIsNothingToLearn() {
         assertFalse(matcher.wantsPicture(1_000.0), "there is no camera yet")
         SimulatedPhone(lensDegrees = 72.0, delayMs = 110.0).lookAround(matcher, seconds = 8.0, until = { it.knowsBoth })

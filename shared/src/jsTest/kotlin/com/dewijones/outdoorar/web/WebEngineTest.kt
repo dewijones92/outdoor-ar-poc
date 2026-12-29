@@ -232,6 +232,29 @@ class WebEngineTest {
     }
 
     @Test
+    fun offScreenIndicatorsPointBackToAPlacedObjectWhenTurnedAway() {
+        val engine = engineWithACube()
+        engine.draws(1_000.0)
+        assertEquals(0, engine.offScreenIndicators().size)
+
+        // Turning right (alpha decreases to 270 deg) leaves the cube to the left.
+        engine.updateOrientationEuler(270.0, 90.0, 0.0, 0, 1_500.0)
+        engine.draws(1_500.0)
+        val left = engine.offScreenIndicators().single()
+        assertTrue(left.label.startsWith("Meter Cube"), left.label)
+        assertEquals(0.0, left.screenX, 1e-3)
+        assertEquals(true, left.isSelected)
+
+        engine.startLensSetup()
+        assertEquals(0, engine.offScreenIndicators().size)
+        engine.cancelLensSetup()
+
+        engine.updateOrientationEuler(0.0, 90.0, 0.0, 0, 2_000.0)
+        engine.draws(2_000.0)
+        assertEquals(0, engine.offScreenIndicators().size)
+    }
+
+    @Test
     fun aStoredLensIsOnlyUsedWhenItIsBelievable() {
         val engine = WebEngine()
         val standard = engine.lensDegrees()

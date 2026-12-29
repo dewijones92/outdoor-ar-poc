@@ -46,6 +46,7 @@ export type {
   WebEditorView,
   WebLight,
   WebMesh,
+  WebOffScreenIndicator,
   WebPhotoFrame,
   WebSceneFile,
   WebSceneSummary,
