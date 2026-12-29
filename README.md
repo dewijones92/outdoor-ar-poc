@@ -106,6 +106,7 @@ Every change is a pull request, by the [rules all of Dewi's repositories share](
 - [docs/adr/0015-walk-around-on-iphone-with-8th-wall.md](docs/adr/0015-walk-around-on-iphone-with-8th-wall.md) -- The walk-around experiment for iPhone and iPad: why it is off by default, how privacy is guarded, what the engine's licence asks for, and how to take it out.
 - [docs/adr/0016-light-shadows-surfaces-and-the-fort.md](docs/adr/0016-light-shadows-surfaces-and-the-fort.md) -- Light from the sun and the camera, real shadows, surfaces, the fort to walk through, and what is still to be checked on a real phone.
 - [docs/adr/0017-web-photo-button.md](docs/adr/0017-web-photo-button.md) -- The photo button in the web app: how the photo is put together, what happens while walking around, and why it never says where you are.
+- [docs/adr/0018-renovate-keeps-dependencies-up-to-date.md](docs/adr/0018-renovate-keeps-dependencies-up-to-date.md) -- What updates the dependencies, what merges by itself, and what waits for a person.
 - [SECURITY.md](SECURITY.md) -- Privacy stance (on-device processing) and vulnerability reporting.
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -- Community participation standards.
 
