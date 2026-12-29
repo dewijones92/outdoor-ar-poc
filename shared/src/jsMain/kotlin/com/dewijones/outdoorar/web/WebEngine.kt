@@ -41,6 +41,7 @@ import com.dewijones.outdoorar.ar.scene.AssetId
 import com.dewijones.outdoorar.ar.scene.PlacedObjectId
 import com.dewijones.outdoorar.ar.scene.SceneJsonCodec
 import com.dewijones.outdoorar.ar.scene.mesh.GroundReference
+import com.dewijones.outdoorar.ar.scene.mesh.OffScreenIndicators
 import com.dewijones.outdoorar.ar.scene.mesh.SceneDraw
 import com.dewijones.outdoorar.ar.scene.mesh.SceneDrawPlan
 import com.dewijones.outdoorar.ar.scene.mesh.SceneObjectDrag
@@ -69,6 +70,15 @@ class WebDraw(
     val modelMatrix: FloatArray,
     val highlight: Float,
     val takesShadow: Boolean,
+)
+
+@JsExport
+class WebOffScreenIndicator(
+    val label: String,
+    val screenX: Double,
+    val screenY: Double,
+    val angleDegrees: Double,
+    val isSelected: Boolean,
 )
 
 @JsExport
@@ -296,6 +306,23 @@ class WebEngine {
                     modelMatrix = draw.modelMatrix,
                     highlight = draw.highlight,
                     takesShadow = draw.takesShadow,
+                )
+            }.toTypedArray()
+    }
+
+    fun offScreenIndicators(): Array<WebOffScreenIndicator> {
+        if (!hasOrientation() || lensSetup.isActive) return emptyArray()
+        val snapshot = state.sceneEditor.toRenderSnapshot()
+        if (snapshot.objects.isEmpty()) return emptyArray()
+        return OffScreenIndicators
+            .compute(snapshot, camera())
+            .map { indicator ->
+                WebOffScreenIndicator(
+                    label = indicator.label,
+                    screenX = indicator.screenX.toDouble(),
+                    screenY = indicator.screenY.toDouble(),
+                    angleDegrees = indicator.angleDegrees.toDouble(),
+                    isSelected = indicator.isSelected,
                 )
             }.toTypedArray()
     }
