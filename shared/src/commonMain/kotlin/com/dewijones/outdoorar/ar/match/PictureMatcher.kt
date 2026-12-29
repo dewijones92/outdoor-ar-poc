@@ -118,24 +118,32 @@ internal class PictureMatcher(
         val scored = mutableListOf<CornerCandidate>()
         for (y in CORNER_MARGIN until size.height - CORNER_MARGIN step CORNER_STEP) {
             for (x in CORNER_MARGIN until size.width - CORNER_MARGIN step CORNER_STEP) {
-                if (!horizon.isNearGround(x.toDouble(), y.toDouble()) &&
-                    view.project(x.toDouble(), y.toDouble()) &&
-                    view.isInsideWithMargin(size, CORNER_MARGIN)
-                ) {
-                    val strength = cornerStrength(picture, x, y)
-                    if (strength >= MIN_CORNER_STRENGTH) scored += CornerCandidate(x, y, strength)
-                }
+                cornerAt(picture, view, horizon, x, y)?.let { scored += it }
             }
         }
         scored.sortByDescending { it.strength }
         val picked = mutableListOf<CornerCandidate>()
         for (candidate in scored) {
-            if (picked.all { spacedApart(it, candidate) }) {
-                picked += candidate
-                if (picked.size >= MAX_CORNERS) break
-            }
+            if (picked.size >= MAX_CORNERS) break
+            if (picked.all { spacedApart(it, candidate) }) picked += candidate
         }
         return picked
+    }
+
+    private fun cornerAt(
+        picture: GreyPicture,
+        view: TurnedView,
+        horizon: Horizon,
+        x: Int,
+        y: Int,
+    ): CornerCandidate? {
+        val isUsable =
+            !horizon.isNearGround(x.toDouble(), y.toDouble()) &&
+                view.project(x.toDouble(), y.toDouble()) &&
+                view.isInsideWithMargin(picture.size, CORNER_MARGIN)
+        if (!isUsable) return null
+        val strength = cornerStrength(picture, x, y)
+        return if (strength >= MIN_CORNER_STRENGTH) CornerCandidate(x, y, strength) else null
     }
 
     // Smaller eigenvalue of the 2x2 image gradient structure tensor (Shi-Tomasi): strong on 2D corners, zero on

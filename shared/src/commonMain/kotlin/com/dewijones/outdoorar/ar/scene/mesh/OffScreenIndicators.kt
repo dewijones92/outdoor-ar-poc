@@ -66,9 +66,11 @@ object OffScreenIndicators {
 
         // Use camera-space spherical angles divided by half-FoV so off-screen direction stays continuous across +/-90
         // deg and points horizontally around (never down at the ground) when an object sits directly behind the user.
+        // Scale the horizontal angle by cos(verticalAngle) so the azimuth pole vanishes smoothly near zenith/nadir.
+        val horizontalDistance = hypot(cameraPoint.x, cameraPoint.z)
         val safeX = if (abs(cameraPoint.x) < ZERO_EPSILON) 0f else cameraPoint.x
-        val horizontalAngle = atan2(safeX, -cameraPoint.z)
-        val verticalAngle = atan2(cameraPoint.y, hypot(cameraPoint.x, cameraPoint.z))
+        val horizontalAngle = atan2(safeX, -cameraPoint.z) * (horizontalDistance / distance)
+        val verticalAngle = atan2(cameraPoint.y, horizontalDistance)
         val dirX = horizontalAngle / halfFov.horizontal.value
         val dirY = verticalAngle / halfFov.vertical.value
         val maxAxis = max(abs(dirX), abs(dirY))

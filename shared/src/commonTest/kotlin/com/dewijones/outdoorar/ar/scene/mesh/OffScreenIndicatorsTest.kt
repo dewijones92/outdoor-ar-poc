@@ -67,6 +67,33 @@ class OffScreenIndicatorsTest {
     }
 
     @Test
+    fun overheadAndUnderfootObjectsStayOnTopAndBottomEdgesAcrossZenithAndNadir() {
+        val directlyOverhead =
+            OffScreenIndicators
+                .compute(snapshotOf(placed(AssetId.BIRD, x = 0f, y = 10f, z = 0f)), portraitCamera)
+                .single()
+        assertEquals(0f, directlyOverhead.screenY, 1e-3f)
+        assertEquals(0.5f, directlyOverhead.screenX, 1e-3f)
+        assertEquals(-90f, directlyOverhead.angleDegrees, 5f)
+
+        val justPastZenith =
+            OffScreenIndicators
+                .compute(snapshotOf(placed(AssetId.BIRD, x = 0f, y = 10f, z = 0.2f)), portraitCamera)
+                .single()
+        assertEquals(0f, justPastZenith.screenY, 1e-3f)
+        assertTrue(justPastZenith.screenX in 0.45f..0.6f, "expected top-center, got x=${justPastZenith.screenX}")
+        assertEquals(-90f, justPastZenith.angleDegrees, 10f)
+
+        val justPastNadir =
+            OffScreenIndicators
+                .compute(snapshotOf(placed(AssetId.TRAFFIC_CONE, x = 0f, y = -8f, z = 0.2f)), portraitCamera)
+                .single()
+        assertEquals(1f, justPastNadir.screenY, 1e-3f)
+        assertTrue(justPastNadir.screenX in 0.45f..0.6f, "expected bottom-center, got x=${justPastNadir.screenX}")
+        assertEquals(90f, justPastNadir.angleDegrees, 10f)
+    }
+
+    @Test
     fun objectDirectlyBehindPointsHorizontallyToTurnAroundEvenWhenBelowEyeLevel() {
         val behindLevel = placed(AssetId.METER_CUBE, x = 0f, y = -0.5f, z = 5f)
         val levelIndicator = OffScreenIndicators.compute(snapshotOf(behindLevel), portraitCamera).single()

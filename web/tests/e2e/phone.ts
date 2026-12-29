@@ -2,7 +2,7 @@ import { expect, type BrowserContext, type Download, type Page } from '@playwrig
 
 export const SHOTS = 'test-results/screenshots';
 
-type HeldWindow = Window & { heldAlpha?: number };
+type HeldWindow = Window & { heldAlpha?: number; heldBeta?: number };
 
 export function logBrowser(page: Page): void {
   page.on('console', (message) => console.log(`[browser ${message.type()}] ${message.text()}`));
@@ -17,8 +17,9 @@ export async function holdPhoneUpright(page: Page): Promise<void> {
   await page.evaluate(() => {
     const held = window as HeldWindow;
     held.heldAlpha = 0;
+    held.heldBeta = 90;
     window.setInterval(() => {
-      const pose = { alpha: held.heldAlpha ?? 0, beta: 90, gamma: 0 };
+      const pose = { alpha: held.heldAlpha ?? 0, beta: held.heldBeta ?? 90, gamma: 0 };
       window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { ...pose, absolute: false }));
       window.dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute', { ...pose, absolute: true }));
     }, 16);
@@ -42,10 +43,15 @@ export async function allowMotionSensors(page: Page): Promise<void> {
   });
 }
 
-export async function turnPhoneTo(page: Page, alpha: number): Promise<void> {
-  await page.evaluate((next) => {
-    (window as HeldWindow).heldAlpha = next;
-  }, alpha);
+export async function turnPhoneTo(page: Page, alpha: number, beta = 90): Promise<void> {
+  await page.evaluate(
+    ({ nextAlpha, nextBeta }) => {
+      const held = window as HeldWindow;
+      held.heldAlpha = nextAlpha;
+      held.heldBeta = nextBeta;
+    },
+    { nextAlpha: alpha, nextBeta: beta },
+  );
   await page.waitForTimeout(700);
 }
 

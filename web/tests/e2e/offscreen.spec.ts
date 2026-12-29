@@ -45,6 +45,24 @@ test('edge arrows appear when turning away from a placed object and hide when lo
   expect(behindEdgeX).toMatch(/^(0\.000|1\.000)$/);
   expect(behindEdgeY).toBeLessThan(0.85);
 
+  await turnPhoneTo(page, 0, 155);
+  await expect(visiblePills).toHaveCount(1);
+  await expect(visiblePills).toHaveAttribute('data-edge-y', '1.000');
+  const bottomPillBox = await visiblePills.boundingBox();
+  const toolbarBox = await page.locator('#toolbar-stack').boundingBox();
+  expect(bottomPillBox).not.toBeNull();
+  expect(toolbarBox).not.toBeNull();
+  if (bottomPillBox && toolbarBox) expect(bottomPillBox.y + bottomPillBox.height).toBeLessThanOrEqual(toolbarBox.y);
+
+  await turnPhoneTo(page, 0, 20);
+  await expect(visiblePills).toHaveCount(1);
+  await expect(visiblePills).toHaveAttribute('data-edge-y', '0.000');
+  const topPillBox = await visiblePills.boundingBox();
+  const hudBox = await page.locator('.hud').boundingBox();
+  expect(topPillBox).not.toBeNull();
+  expect(hudBox).not.toBeNull();
+  if (topPillBox && hudBox) expect(topPillBox.y).toBeGreaterThanOrEqual(hudBox.y + hudBox.height);
+
   await turnPhoneTo(page, 0);
   await expect(visiblePills).toHaveCount(0);
 
